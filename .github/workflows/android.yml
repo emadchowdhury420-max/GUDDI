@@ -121,24 +121,12 @@ jobs:
           print("Firebase google-services.json successfully validated for com.aistudio.guddi.ottstream.")
           '
 
-      - name: Prepare Release Keystore
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-        run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 --decode > my-upload-key.jks
-          fi
-
       - name: Process Google Services & Compile Kotlin
         run: |
           ./gradlew :app:processDebugGoogleServices :app:compileDebugKotlin --no-configuration-cache
           grep -q 'name="default_web_client_id"' app/build/generated/res/processDebugGoogleServices/values/values.xml
 
       - name: Run Unit Tests
-        env:
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          KEYSTORE_PATH: ${{ vars.KEYSTORE_PATH || 'my-upload-key.jks' }}
         run: ./gradlew :app:testDebugUnitTest --no-configuration-cache
 
       - name: Build Debug APK
