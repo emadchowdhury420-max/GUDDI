@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="guddi_downloads" />
+        <exclude domain="file" path="avatars" />
+        <exclude domain="database" path="guddi_offline.db" />
+        <exclude domain="sharedpref" path="guddi_fcm_prefs.xml" />
+        <exclude domain="sharedpref" path="guddi_download_prefs.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="guddi_downloads" />
+        <exclude domain="sharedpref" path="guddi_fcm_prefs.xml" />
+    </device-transfer>
+</data-extraction-rules>

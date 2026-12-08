@@ -1,0 +1,1270 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated GUDDI user account record",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "countryCode": { "type": "string" },
+        "isPhoneVerified": { "type": "boolean" },
+        "agreedToTerms": { "type": "boolean" },
+        "subscriptionTier": { "type": "string", "enum": ["FREE", "VIP_AD_FREE", "Ultra VIP"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "displayName", "agreedToTerms", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User profile, avatar, notification and streaming preferences",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "avatarUrl": { "type": "string" },
+        "bio": { "type": "string" },
+        "preferredLanguage": { "type": "string" },
+        "videoQualityPreference": { "type": "string" },
+        "downloadQuality": { "type": "string" },
+        "pushNotificationsEnabled": { "type": "boolean" },
+        "accountNotificationsEnabled": { "type": "boolean" },
+        "appearancePreference": { "type": "string", "enum": ["OBSIDIAN_DARK", "AMOLED_BLACK"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "createdAt", "updatedAt"]
+    },
+    "Content": {
+      "title": "Content",
+      "description": "OTT Movie, Drama, or Web Series catalog item managed by CMS",
+      "type": "object",
+      "properties": {
+        "contentId": { "type": "string" },
+        "title": { "type": "string" },
+        "originalTitle": { "type": "string" },
+        "synopsis": { "type": "string" },
+        "posterUrl": { "type": "string" },
+        "bannerUrl": { "type": "string" },
+        "videoUrl": { "type": "string" },
+        "trailerUrl": { "type": "string" },
+        "contentType": { "type": "string", "enum": ["MOVIE", "SERIES", "DRAMA", "SHORT"] },
+        "genres": { "type": "array" },
+        "languages": { "type": "array" },
+        "countries": { "type": "array" },
+        "industries": { "type": "array" },
+        "cast": { "type": "array" },
+        "director": { "type": "string" },
+        "releaseYear": { "type": "integer" },
+        "durationMinutes": { "type": "integer" },
+        "seasonsCount": { "type": "integer" },
+        "episodesCount": { "type": "integer" },
+        "quality": { "type": "string" },
+        "maturityRating": { "type": "string" },
+        "viewCount": { "type": "integer" },
+        "rating": { "type": "number" },
+        "isPublished": { "type": "boolean" },
+        "isFeatured": { "type": "boolean" },
+        "isGuddiOriginal": { "type": "boolean" },
+        "isAdult18Plus": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()" }
+      },
+      "required": ["contentId", "title", "contentType", "isPublished", "createdAt", "updatedAt"]
+    },
+    "Genre": {
+      "title": "Genre",
+      "description": "Content genre taxonomy",
+      "type": "object",
+      "properties": {
+        "genreId": { "type": "string" },
+        "name": { "type": "string" },
+        "emoji": { "type": "string" },
+        "coverUrl": { "type": "string" },
+        "displayOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["genreId", "name", "createdAt", "updatedAt"]
+    },
+    "Country": {
+      "title": "Country",
+      "description": "Origin country taxonomy",
+      "type": "object",
+      "properties": {
+        "countryId": { "type": "string" },
+        "name": { "type": "string" },
+        "code": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["countryId", "name", "createdAt", "updatedAt"]
+    },
+    "Industry": {
+      "title": "Industry",
+      "description": "Film/drama industry taxonomy (Dhallywood, Bollywood, etc.)",
+      "type": "object",
+      "properties": {
+        "industryId": { "type": "string" },
+        "name": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["industryId", "name", "createdAt", "updatedAt"]
+    },
+    "Language": {
+      "title": "Language",
+      "description": "Audio/subtitle language taxonomy",
+      "type": "object",
+      "properties": {
+        "languageId": { "type": "string" },
+        "name": { "type": "string" },
+        "nativeName": { "type": "string" },
+        "emoji": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["languageId", "name", "createdAt", "updatedAt"]
+    },
+    "ContentType": {
+      "title": "ContentType",
+      "description": "Content format classification",
+      "type": "object",
+      "properties": {
+        "typeId": { "type": "string" },
+        "name": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["typeId", "name", "createdAt", "updatedAt"]
+    },
+    "Banner": {
+      "title": "Banner",
+      "description": "Hero carousel promotional banner",
+      "type": "object",
+      "properties": {
+        "bannerId": { "type": "string" },
+        "contentId": { "type": "string" },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "isActive": { "type": "boolean" },
+        "priority": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bannerId", "title", "imageUrl", "isActive", "createdAt", "updatedAt"]
+    },
+    "Season": {
+      "title": "Season",
+      "description": "Season belonging to a series or drama",
+      "type": "object",
+      "properties": {
+        "seasonId": { "type": "string" },
+        "contentId": { "type": "string" },
+        "seasonNumber": { "type": "integer" },
+        "title": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seasonId", "contentId", "seasonNumber", "title", "createdAt", "updatedAt"]
+    },
+    "Episode": {
+      "title": "Episode",
+      "description": "Individual episode belonging to a season and series",
+      "type": "object",
+      "properties": {
+        "episodeId": { "type": "string" },
+        "seasonId": { "type": "string" },
+        "contentId": { "type": "string" },
+        "episodeNumber": { "type": "integer" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "thumbnailUrl": { "type": "string" },
+        "durationMinutes": { "type": "integer" },
+        "releaseDate": { "type": "string" },
+        "videoUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["episodeId", "seasonId", "contentId", "episodeNumber", "title", "createdAt", "updatedAt"]
+    },
+    "WatchHistory": {
+      "title": "WatchHistory",
+      "description": "User playback history and resume position",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "contentId": { "type": "string" },
+        "episodeId": { "type": "string" },
+        "title": { "type": "string" },
+        "positionMs": { "type": "integer" },
+        "durationMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "contentId", "positionMs", "durationMs", "createdAt", "updatedAt"]
+    },
+    "ContinueWatching": {
+      "title": "ContinueWatching",
+      "description": "Active resume-watching item per user and title",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "contentId": { "type": "string" },
+        "episodeId": { "type": "string" },
+        "title": { "type": "string" },
+        "posterUrl": { "type": "string" },
+        "positionMs": { "type": "integer" },
+        "durationMs": { "type": "integer" },
+        "progressPercentage": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "contentId", "progressPercentage", "createdAt", "updatedAt"]
+    },
+    "Watchlist": {
+      "title": "Watchlist",
+      "description": "User bookmarked title in My List",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "contentId": { "type": "string" },
+        "title": { "type": "string" },
+        "posterUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "contentId", "createdAt", "updatedAt"]
+    },
+    "ContentRating": {
+      "title": "ContentRating",
+      "description": "User rating on a movie or series",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "contentId": { "type": "string" },
+        "rating": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "contentId", "rating", "createdAt", "updatedAt"]
+    },
+    "Download": {
+      "title": "Download",
+      "description": "User offline download metadata record",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "contentId": { "type": "string" },
+        "episodeId": { "type": "string" },
+        "title": { "type": "string" },
+        "quality": { "type": "string" },
+        "status": { "type": "string", "enum": ["DOWNLOADING", "PAUSED", "COMPLETED", "FAILED"] },
+        "fileSizeMb": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "contentId", "quality", "status", "createdAt", "updatedAt"]
+    },
+    "Subscription": {
+      "title": "Subscription",
+      "description": "Ad-free subscription state (never restricts content access)",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "planName": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "TRIAL", "EXPIRED", "CANCELLED"] },
+        "adFreeActive": { "type": "boolean" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "planName", "status", "adFreeActive", "createdAt", "updatedAt"]
+    },
+    "PaymentRequest": {
+      "title": "PaymentRequest",
+      "description": "User manual/subscription payment verification request",
+      "type": "object",
+      "properties": {
+        "paymentId": { "type": "string" },
+        "userId": { "type": "string" },
+        "planName": { "type": "string" },
+        "amount": { "type": "number" },
+        "method": { "type": "string" },
+        "transactionId": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "rejectionReason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["paymentId", "userId", "amount", "method", "transactionId", "status", "createdAt", "updatedAt"]
+    },
+    "ReferralData": {
+      "title": "ReferralData",
+      "description": "User referral profile summary",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "referralCode": { "type": "string" },
+        "referralLink": { "type": "string" },
+        "invitedCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "referralCode", "createdAt", "updatedAt"]
+    },
+    "ReferralCode": {
+      "title": "ReferralCode",
+      "description": "Unique immutable referral code registry mapping code to owner UID",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "ownerUserId": { "type": "string" },
+        "referralLink": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "ownerUserId", "referralLink", "createdAt"]
+    },
+    "Referral": {
+      "title": "Referral",
+      "description": "One-time referral attribution record keyed by referredUserId",
+      "type": "object",
+      "properties": {
+        "referralId": { "type": "string" },
+        "referrerUserId": { "type": "string" },
+        "referredUserId": { "type": "string" },
+        "referralCode": { "type": "string" },
+        "referrerDisplayName": { "type": "string" },
+        "referredDisplayName": { "type": "string" },
+        "referredContact": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "QUALIFIED", "APPROVED", "REJECTED"] },
+        "hasLoggedIn": { "type": "boolean" },
+        "hasDramaOrSeriesActivity": { "type": "boolean" },
+        "qualifyingContentTitle": { "type": "string" },
+        "activeDateKeys": { "type": "array" },
+        "twoDayConditionMet": { "type": "boolean" },
+        "suspiciousFlags": { "type": "array" },
+        "rejectionReason": { "type": "string" },
+        "rewardGranted": { "type": "boolean" },
+        "rewardAmountBdt": { "type": "integer" },
+        "registeredAt": { "type": "string", "format": "date-time" },
+        "qualifiedAt": { "type": "string", "format": "date-time" },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "reviewedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "referralId",
+        "referrerUserId",
+        "referredUserId",
+        "referralCode",
+        "status",
+        "hasLoggedIn",
+        "hasDramaOrSeriesActivity",
+        "twoDayConditionMet",
+        "rewardGranted",
+        "rewardAmountBdt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReferralReward": {
+      "title": "ReferralReward",
+      "description": "Immutable ৳10 BDT referral reward record keyed by referredUserId",
+      "type": "object",
+      "properties": {
+        "rewardId": { "type": "string" },
+        "userId": { "type": "string" },
+        "referredUserId": { "type": "string" },
+        "referralId": { "type": "string" },
+        "rewardType": { "type": "string" },
+        "amountBdt": { "type": "integer" },
+        "status": { "type": "string", "enum": ["CREDITED"] },
+        "approvedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["rewardId", "userId", "referredUserId", "referralId", "rewardType", "amountBdt", "status", "createdAt", "updatedAt"]
+    },
+    "ReferralWallet": {
+      "title": "ReferralWallet",
+      "description": "Server/admin-maintained referral reward wallet per user (separate from subscriptions)",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "totalEarnedBdt": { "type": "number" },
+        "pendingRewardsBdt": { "type": "number" },
+        "approvedRewardsBdt": { "type": "number" },
+        "pendingWithdrawalBdt": { "type": "number" },
+        "withdrawnBdt": { "type": "number" },
+        "spentOnPremiumBdt": { "type": "number" },
+        "totalSuccessfulReferrals": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "totalEarnedBdt", "pendingRewardsBdt", "approvedRewardsBdt", "totalSuccessfulReferrals", "createdAt", "updatedAt"]
+    },
+    "ReferralTransaction": {
+      "title": "ReferralTransaction",
+      "description": "Immutable referral wallet credit, premium purchase, and withdrawal transaction ledger",
+      "type": "object",
+      "properties": {
+        "txId": { "type": "string" },
+        "userId": { "type": "string" },
+        "referralId": { "type": "string" },
+        "referredUserId": { "type": "string" },
+        "profitRewardId": { "type": "string" },
+        "withdrawalId": { "type": "string" },
+        "type": {
+          "type": "string",
+          "enum": [
+            "REFERRAL_REWARD_CREDIT",
+            "PROFIT_SHARE_REWARD",
+            "WALLET_PREMIUM_PURCHASE",
+            "WITHDRAWAL_REQUEST",
+            "WITHDRAWAL_PAID",
+            "WITHDRAWAL_REJECTED_REFUND"
+          ]
+        },
+        "amountBdt": { "type": "number" },
+        "status": { "type": "string", "enum": ["APPROVED", "PENDING", "COMPLETED", "PAID", "REFUNDED"] },
+        "description": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["txId", "userId", "type", "amountBdt", "status", "description", "createdAt"]
+    },
+    "ReferralSettings": {
+      "title": "ReferralSettings",
+      "description": "Admin-managed referral program settings including unresolved 2-day rule state",
+      "type": "object",
+      "properties": {
+        "configId": { "type": "string" },
+        "rewardAmountBdt": { "type": "integer" },
+        "qualificationDaysRequired": { "type": "integer" },
+        "twoDayRuleMode": { "type": "string", "enum": ["UNRESOLVED", "CONSECUTIVE_ACTIVE_DAYS", "ANY_TWO_ACTIVE_DAYS", "FORTY_EIGHT_HOURS_ELAPSED"] },
+        "requireLogin": { "type": "boolean" },
+        "requireDramaOrSeries": { "type": "boolean" },
+        "updatedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["configId", "rewardAmountBdt", "qualificationDaysRequired", "twoDayRuleMode", "requireLogin", "requireDramaOrSeries", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app notification entry for users across all 6 GUDDI notification categories",
+      "type": "object",
+      "properties": {
+        "notificationId": { "type": "string" },
+        "userId": { "type": "string" },
+        "category": { "type": "string", "enum": ["ACCOUNT_SECURITY", "SUBSCRIPTION_PAYMENT", "REFERRAL_WALLET", "CONTENT_UPDATES", "DOWNLOAD_UPDATES", "SUPPORT_UPDATES"] },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "type": { "type": "string" },
+        "targetRoute": { "type": "string" },
+        "contentId": { "type": "string" },
+        "ticketId": { "type": "string" },
+        "referralId": { "type": "string" },
+        "status": { "type": "string" },
+        "amountBdt": { "type": "integer" },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["notificationId", "userId", "title", "message", "isRead", "createdAt", "updatedAt"]
+    },
+    "NotificationPreference": {
+      "title": "NotificationPreference",
+      "description": "User notification category preferences",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "contentUpdates": { "type": "boolean" },
+        "promotionalAnnouncements": { "type": "boolean" },
+        "downloadUpdates": { "type": "boolean" },
+        "referralUpdates": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "contentUpdates", "promotionalAnnouncements", "downloadUpdates", "referralUpdates", "createdAt", "updatedAt"]
+    },
+    "NotificationToken": {
+      "title": "NotificationToken",
+      "description": "Registered device FCM token for push notifications",
+      "type": "object",
+      "properties": {
+        "tokenId": { "type": "string" },
+        "userId": { "type": "string" },
+        "fcmToken": { "type": "string" },
+        "deviceModel": { "type": "string" },
+        "platform": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tokenId", "userId", "fcmToken", "createdAt", "updatedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Admin broadcast or targeted announcement",
+      "type": "object",
+      "properties": {
+        "announcementId": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "category": { "type": "string" },
+        "targetGroup": { "type": "string", "enum": ["ALL", "FREE_USERS", "SUBSCRIBERS", "SELECTED_USER"] },
+        "targetUserId": { "type": "string" },
+        "deepLink": { "type": "string" },
+        "isPublished": { "type": "boolean" },
+        "scheduledAt": { "type": "string", "format": "date-time" },
+        "publishedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["announcementId", "title", "message", "category", "targetGroup", "isPublished", "createdAt", "updatedAt"]
+    },
+    "NotificationDeliveryLog": {
+      "title": "NotificationDeliveryLog",
+      "description": "Admin notification delivery audit & diagnostic log",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string" },
+        "announcementId": { "type": "string" },
+        "targetGroup": { "type": "string" },
+        "recipientCount": { "type": "integer" },
+        "successCount": { "type": "integer" },
+        "failureCount": { "type": "integer" },
+        "status": { "type": "string", "enum": ["DELIVERED", "PARTIAL", "FAILED", "DISPATCHED"] },
+        "errorMessage": { "type": "string" },
+        "deliveredAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["logId", "announcementId", "targetGroup", "recipientCount", "status", "deliveredAt"]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Global application configuration",
+      "type": "object",
+      "properties": {
+        "settingKey": { "type": "string" },
+        "value": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["settingKey", "value", "createdAt", "updatedAt"]
+    },
+    "Advertisement": {
+      "title": "Advertisement",
+      "description": "Advertisement unit shown only to free (non-subscribed) users",
+      "type": "object",
+      "properties": {
+        "adId": { "type": "string" },
+        "title": { "type": "string" },
+        "mediaUrl": { "type": "string" },
+        "targetUrl": { "type": "string" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adId", "title", "isActive", "createdAt", "updatedAt"]
+    },
+    "SupportSettings": {
+      "title": "SupportSettings",
+      "description": "Official support & community links (no private phone numbers exposed)",
+      "type": "object",
+      "properties": {
+        "configId": { "type": "string" },
+        "supportEmail": { "type": "string" },
+        "telegramLink": { "type": "string" },
+        "facebookGroupLink": { "type": "string" },
+        "whatsappLink": { "type": "string" },
+        "availabilityInfo": { "type": "string" },
+        "enabledCategories": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["configId", "createdAt", "updatedAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Authenticated user customer support & complaint ticket",
+      "type": "object",
+      "properties": {
+        "ticketId": { "type": "string" },
+        "userId": { "type": "string" },
+        "userDisplayName": { "type": "string" },
+        "userContact": { "type": "string" },
+        "category": { "type": "string" },
+        "subject": { "type": "string" },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "PENDING", "IN_PROGRESS", "RESOLVED", "CLOSED", "REJECTED"] },
+        "hasAttachment": { "type": "boolean" },
+        "attachmentCount": { "type": "integer" },
+        "assignedStaffEmail": { "type": "string" },
+        "assignedStaffName": { "type": "string" },
+        "lastMessagePreview": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ticketId", "userId", "userDisplayName", "category", "subject", "description", "status", "createdAt", "updatedAt"]
+    },
+    "SupportMessage": {
+      "title": "SupportMessage",
+      "description": "Chronological immutable message inside a support ticket conversation",
+      "type": "object",
+      "properties": {
+        "messageId": { "type": "string" },
+        "ticketId": { "type": "string" },
+        "ticketOwnerId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderRole": { "type": "string", "enum": ["USER", "ADMIN", "STAFF"] },
+        "body": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["messageId", "ticketId", "ticketOwnerId", "senderId", "senderName", "senderRole", "body", "createdAt"]
+    },
+    "SupportAttachment": {
+      "title": "SupportAttachment",
+      "description": "Optional compressed screenshot or attachment linked to a support ticket",
+      "type": "object",
+      "properties": {
+        "attachmentId": { "type": "string" },
+        "ticketId": { "type": "string" },
+        "userId": { "type": "string" },
+        "fileName": { "type": "string" },
+        "mimeType": { "type": "string" },
+        "byteSize": { "type": "integer" },
+        "imageDataBase64": { "type": "string" },
+        "storagePath": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["attachmentId", "ticketId", "userId", "fileName", "mimeType", "byteSize", "createdAt"]
+    },
+    "SupportInternalNote": {
+      "title": "SupportInternalNote",
+      "description": "Admin-only internal notes invisible to regular users",
+      "type": "object",
+      "properties": {
+        "noteId": { "type": "string" },
+        "ticketId": { "type": "string" },
+        "adminId": { "type": "string" },
+        "adminEmail": { "type": "string" },
+        "noteText": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["noteId", "ticketId", "adminId", "noteText", "createdAt"]
+    },
+    "SupportFaq": {
+      "title": "SupportFaq",
+      "description": "Admin-managed Frequently Asked Questions entry",
+      "type": "object",
+      "properties": {
+        "faqId": { "type": "string" },
+        "category": { "type": "string" },
+        "question": { "type": "string" },
+        "answer": { "type": "string" },
+        "displayOrder": { "type": "integer" },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["faqId", "category", "question", "answer", "isPublished", "createdAt", "updatedAt"]
+    },
+    "SupportNotification": {
+      "title": "SupportNotification",
+      "description": "User and Admin support ticket activity notifications",
+      "type": "object",
+      "properties": {
+        "notificationId": { "type": "string" },
+        "userId": { "type": "string" },
+        "ticketId": { "type": "string" },
+        "audience": { "type": "string", "enum": ["USER", "ADMIN"] },
+        "type": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "ticketStatus": { "type": "string" },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["notificationId", "userId", "ticketId", "audience", "type", "title", "message", "isRead", "createdAt", "updatedAt"]
+    },
+    "AccountDeletionRequest": {
+      "title": "AccountDeletionRequest",
+      "description": "User-submitted account deletion request awaiting secure backend processing",
+      "type": "object",
+      "properties": {
+        "requestId": { "type": "string" },
+        "userId": { "type": "string" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "PROCESSED", "CANCELLED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requestId", "userId", "status", "createdAt", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized CMS administrator allowlist document",
+      "type": "object",
+      "properties": {
+        "adminId": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string" },
+        "permissions": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminId", "email", "role", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable admin action audit log",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string" },
+        "adminId": { "type": "string" },
+        "adminEmail": { "type": "string" },
+        "action": { "type": "string" },
+        "details": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["logId", "adminId", "action", "details", "createdAt"]
+    },
+    "AdSettings": {
+      "title": "AdSettings",
+      "description": "Admin-managed 3-network (Advertica, Adsterra, Start.io), 5-placement routing, verbatim code/URL config, and frequency cap policy",
+      "type": "object",
+      "properties": {
+        "configId": { "type": "string" },
+        "startIoEnabled": { "type": "boolean" },
+        "adverticaEnabled": { "type": "boolean" },
+        "adsterraEnabled": { "type": "boolean" },
+        "activeProvider": { "type": "string", "enum": ["START_IO", "ADVERTICA", "ADSTERRA", "NONE"] },
+        "fallbackEnabled": { "type": "boolean" },
+        "testModeEnabled": { "type": "boolean" },
+        "homeBannerEnabled": { "type": "boolean" },
+        "browseBannerEnabled": { "type": "boolean" },
+        "detailBannerEnabled": { "type": "boolean" },
+        "downloadsAudioSlotEnabled": { "type": "boolean" },
+        "preWatchInterstitialEnabled": { "type": "boolean" },
+        "bannerWidth": { "type": "integer" },
+        "bannerHeight": { "type": "integer" },
+        "startIoAppId": { "type": "string" },
+        "adsterraSmartlinkId": { "type": "string" },
+        "adsterraSmartlinkUrl": { "type": "string" },
+        "adverticaBannerHtml": { "type": "string" },
+        "adverticaSmartlinkUrl": { "type": "string" },
+        "adverticaDirectSmartlinkUrl": { "type": "string" },
+        "adverticaPopupScript": { "type": "string" },
+        "adverticaRedirectScript": { "type": "string" },
+        "homePlacementProvider": { "type": "string", "enum": ["START_IO", "ADVERTICA", "ADSTERRA", "NONE"] },
+        "homePlacementFormat": { "type": "string", "enum": ["BANNER_320X50", "SMARTLINK", "DIRECT_SMARTLINK", "POPUP", "REDIRECT"] },
+        "browsePlacementProvider": { "type": "string", "enum": ["START_IO", "ADVERTICA", "ADSTERRA", "NONE"] },
+        "browsePlacementFormat": { "type": "string", "enum": ["BANNER_320X50", "SMARTLINK", "DIRECT_SMARTLINK", "POPUP", "REDIRECT"] },
+        "detailPlacementProvider": { "type": "string", "enum": ["START_IO", "ADVERTICA", "ADSTERRA", "NONE"] },
+        "detailPlacementFormat": { "type": "string", "enum": ["BANNER_320X50", "SMARTLINK", "DIRECT_SMARTLINK", "POPUP", "REDIRECT"] },
+        "downloadsAudioPlacementProvider": { "type": "string", "enum": ["START_IO", "ADVERTICA", "ADSTERRA", "NONE"] },
+        "downloadsAudioPlacementFormat": { "type": "string", "enum": ["BANNER_320X50", "SMARTLINK", "DIRECT_SMARTLINK", "POPUP", "REDIRECT"] },
+        "preWatchPlacementProvider": { "type": "string", "enum": ["START_IO", "ADVERTICA", "ADSTERRA", "NONE"] },
+        "preWatchPlacementFormat": { "type": "string", "enum": ["BANNER_320X50", "SMARTLINK", "DIRECT_SMARTLINK", "POPUP", "REDIRECT"] },
+        "popupMaxPerSession": { "type": "integer" },
+        "popupCooldownSeconds": { "type": "integer" },
+        "redirectMaxPerSession": { "type": "integer" },
+        "redirectCooldownSeconds": { "type": "integer" },
+        "forceSuppressAllAds": { "type": "boolean" },
+        "updatedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "configId",
+        "startIoEnabled",
+        "adverticaEnabled",
+        "activeProvider",
+        "fallbackEnabled",
+        "testModeEnabled",
+        "homeBannerEnabled",
+        "browseBannerEnabled",
+        "detailBannerEnabled",
+        "bannerWidth",
+        "bannerHeight",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdDiagnostic": {
+      "title": "AdDiagnostic",
+      "description": "Admin-only ad SDK loading diagnostics and failure logs",
+      "type": "object",
+      "properties": {
+        "diagId": { "type": "string" },
+        "userId": { "type": "string" },
+        "provider": { "type": "string", "enum": ["START_IO", "ADVERTICA", "ADSTERRA", "SYSTEM"] },
+        "placement": { "type": "string" },
+        "status": { "type": "string", "enum": ["LOADED", "FAILED", "FALLBACK", "BLOCKED"] },
+        "message": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["diagId", "userId", "provider", "placement", "status", "createdAt"]
+    },
+    "PremiumSale": {
+      "title": "PremiumSale",
+      "description": "Immutable verified Premium subscription sale recorded strictly upon Owner/Admin payment approval",
+      "type": "object",
+      "properties": {
+        "saleId": { "type": "string" },
+        "paymentId": { "type": "string" },
+        "userId": { "type": "string" },
+        "subscriptionPackage": { "type": "string" },
+        "paymentMethod": { "type": "string" },
+        "approvedAmountBdt": { "type": "number" },
+        "transactionReference": { "type": "string" },
+        "durationDays": { "type": "integer" },
+        "approvedBy": { "type": "string" },
+        "approvedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["saleId", "paymentId", "userId", "subscriptionPackage", "paymentMethod", "approvedAmountBdt", "transactionReference", "durationDays", "approvedBy", "approvedAt", "createdAt"]
+    },
+    "AdRevenueRecord": {
+      "title": "AdRevenueRecord",
+      "description": "Admin-only ad network revenue and analytics entry separating API_CONFIRMED, MANUAL_VERIFIED, and ESTIMATED figures",
+      "type": "object",
+      "properties": {
+        "recordId": { "type": "string" },
+        "network": { "type": "string", "enum": ["START_IO", "ADVERTICA", "ADSTERRA"] },
+        "placementName": { "type": "string" },
+        "reportDate": { "type": "string" },
+        "currency": { "type": "string", "enum": ["USD", "BDT"] },
+        "revenueUsd": { "type": "number" },
+        "verificationStatus": { "type": "string", "enum": ["API_CONFIRMED", "MANUAL_VERIFIED", "ESTIMATED"] },
+        "impressions": { "type": "integer" },
+        "clicks": { "type": "integer" },
+        "ecpmUsd": { "type": "number" },
+        "notes": { "type": "string" },
+        "syncBatchId": { "type": "string" },
+        "enteredBy": { "type": "string" },
+        "isCorrected": { "type": "boolean" },
+        "correctionReason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recordId", "network", "placementName", "reportDate", "currency", "revenueUsd", "verificationStatus", "enteredBy", "createdAt", "updatedAt"]
+    },
+    "AdNetworkSyncStatus": {
+      "title": "AdNetworkSyncStatus",
+      "description": "Per-network reporting API availability, last successful sync time, and synchronization errors",
+      "type": "object",
+      "properties": {
+        "networkId": { "type": "string", "enum": ["START_IO", "ADVERTICA", "ADSTERRA"] },
+        "displayName": { "type": "string" },
+        "identifierLabel": { "type": "string" },
+        "apiStatus": { "type": "string", "enum": ["ACTIVE_SYNCED", "CREDENTIALS_MISSING", "API_UNAVAILABLE", "SYNC_ERROR", "MANUAL_ONLY"] },
+        "lastAttemptAt": { "type": "string", "format": "date-time" },
+        "lastSuccessAt": { "type": "string", "format": "date-time" },
+        "lastErrorMessage": { "type": "string" },
+        "supportsAutoSync": { "type": "boolean" },
+        "updatedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["networkId", "displayName", "identifierLabel", "apiStatus", "supportsAutoSync", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "RevenueSettings": {
+      "title": "RevenueSettings",
+      "description": "Admin-only non-secret trusted backend sync URL and optional verified USD-to-BDT reference rate",
+      "type": "object",
+      "properties": {
+        "configId": { "type": "string" },
+        "backendSyncEndpointUrl": { "type": "string" },
+        "usdToBdtRate": { "type": "number" },
+        "updatedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["configId", "createdAt", "updatedAt"]
+    },
+    "BusinessExpense": {
+      "title": "BusinessExpense",
+      "description": "Owner/Admin manually entered business expense, fee, refund, tax, or adjustment ledger entry",
+      "type": "object",
+      "properties": {
+        "expenseId": { "type": "string" },
+        "category": { "type": "string", "enum": ["EXPENSE", "FEE", "REFUND", "TAX", "ADJUSTMENT"] },
+        "subCategory": { "type": "string" },
+        "description": { "type": "string" },
+        "currency": { "type": "string", "enum": ["BDT", "USD"] },
+        "amount": { "type": "number" },
+        "paymentDate": { "type": "string" },
+        "receiptReference": { "type": "string" },
+        "status": { "type": "string", "enum": ["CONFIRMED", "PENDING_ADJUSTMENT", "VOIDED"] },
+        "enteredBy": { "type": "string" },
+        "editReason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["expenseId", "category", "description", "currency", "amount", "paymentDate", "status", "enteredBy", "createdAt", "updatedAt"]
+    },
+    "FinanceSettings": {
+      "title": "FinanceSettings",
+      "description": "Admin-only financial policy settings including configurable referral net profit share percentage (default 20%)",
+      "type": "object",
+      "properties": {
+        "configId": { "type": "string" },
+        "referralRewardRatePercent": { "type": "number" },
+        "minWithdrawalBdt": { "type": "number" },
+        "walletPremiumPriceBdt": { "type": "number" },
+        "backendFinanceEndpointUrl": { "type": "string" },
+        "updatedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["configId", "referralRewardRatePercent", "minWithdrawalBdt", "walletPremiumPriceBdt", "createdAt", "updatedAt"]
+    },
+    "ReferralProfitReward": {
+      "title": "ReferralProfitReward",
+      "description": "Backend-calculated referral cash reward based strictly on actual attributable net profit awaiting Admin approval",
+      "type": "object",
+      "properties": {
+        "rewardCalcId": { "type": "string" },
+        "referrerUserId": { "type": "string" },
+        "periodKey": { "type": "string" },
+        "periodType": { "type": "string", "enum": ["DAILY", "WEEKLY", "MONTHLY", "ALL_TIME"] },
+        "attributableRevenueBdt": { "type": "number" },
+        "attributableExpensesBdt": { "type": "number" },
+        "attributableNetProfitBdt": { "type": "number" },
+        "rewardRatePercent": { "type": "number" },
+        "eligibleReferralsCount": { "type": "integer" },
+        "calculatedRewardBdt": { "type": "number" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "rejectionReason": { "type": "string" },
+        "reviewedBy": { "type": "string" },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["rewardCalcId", "referrerUserId", "periodKey", "periodType", "attributableNetProfitBdt", "rewardRatePercent", "calculatedRewardBdt", "status", "createdAt", "updatedAt"]
+    },
+    "WithdrawalRequest": {
+      "title": "WithdrawalRequest",
+      "description": "User cash withdrawal request (min 500 BDT via bKash or Nagad) requiring manual Admin approval",
+      "type": "object",
+      "properties": {
+        "withdrawalId": { "type": "string" },
+        "userId": { "type": "string" },
+        "amountBdt": { "type": "number" },
+        "method": { "type": "string", "enum": ["bKash", "Nagad"] },
+        "accountNumber": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "PAID", "REJECTED"] },
+        "payoutReference": { "type": "string" },
+        "rejectionReason": { "type": "string" },
+        "reviewedBy": { "type": "string" },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["withdrawalId", "userId", "amountBdt", "method", "accountNumber", "status", "createdAt", "updatedAt"]
+    },
+    "MilestoneClaim": {
+      "title": "MilestoneClaim",
+      "description": "Single-claim-per-tier referral Premium milestone unlock (5->7d, 10->15d, 20->30d)",
+      "type": "object",
+      "properties": {
+        "claimId": { "type": "string" },
+        "userId": { "type": "string" },
+        "milestoneCount": { "type": "integer" },
+        "rewardDays": { "type": "integer" },
+        "successfulReferralsSnapshot": { "type": "integer" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["claimId", "userId", "milestoneCount", "rewardDays", "successfulReferralsSnapshot", "expiresAt", "createdAt"]
+    },
+    "RewardedAdSettings": {
+      "title": "RewardedAdSettings",
+      "description": "Admin-configurable rewarded-ad to Ad-Free hours conversion rate (ads removal only)",
+      "type": "object",
+      "properties": {
+        "configId": { "type": "string" },
+        "isEnabled": { "type": "boolean" },
+        "requiredAdsCount": { "type": "integer" },
+        "rewardDurationHours": { "type": "integer" },
+        "verificationEndpointUrl": { "type": "string" },
+        "updatedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["configId", "isEnabled", "requiredAdsCount", "rewardDurationHours", "createdAt", "updatedAt"]
+    },
+    "RewardedAdCredit": {
+      "title": "RewardedAdCredit",
+      "description": "Server-verified rewarded-ad completion credit (never recorded in premium_sales)",
+      "type": "object",
+      "properties": {
+        "creditId": { "type": "string" },
+        "userId": { "type": "string" },
+        "adNetwork": { "type": "string" },
+        "nonce": { "type": "string" },
+        "verifiedByBackend": { "type": "boolean" },
+        "grantedAdFreeHours": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["creditId", "userId", "adNetwork", "nonce", "verifiedByBackend", "createdAt"]
+    },
+    "BhootAudioStory": {
+      "title": "BhootAudioStory",
+      "description": "Bhoot.com horror audio story stream entry managed by Admin",
+      "type": "object",
+      "properties": {
+        "storyId": { "type": "string" },
+        "title": { "type": "string" },
+        "synopsis": { "type": "string" },
+        "artistName": { "type": "string" },
+        "artistAvatarUrl": { "type": "string" },
+        "coverUrl": { "type": "string" },
+        "audioUrl": { "type": "string" },
+        "durationSeconds": { "type": "integer" },
+        "releaseDate": { "type": "string" },
+        "copyrightInfo": { "type": "string" },
+        "isFeatured": { "type": "boolean" },
+        "isPublished": { "type": "boolean" },
+        "viewCount": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["storyId", "title", "audioUrl", "durationSeconds", "isPublished", "createdAt", "updatedAt"]
+    },
+    "BhootArtist": {
+      "title": "BhootArtist",
+      "description": "Bhoot.com horror audio narrator profile",
+      "type": "object",
+      "properties": {
+        "artistId": { "type": "string" },
+        "name": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "bio": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["artistId", "name", "createdAt", "updatedAt"]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "GUDDI part-time staff member roster record",
+      "type": "object",
+      "properties": {
+        "staffId": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["MANAGER", "MOVIE_SERIES", "DRAMA_AUDIO", "CUSTOMER_SUPPORT", "SOCIAL_MEDIA"] },
+        "gender": { "type": "string", "enum": ["MALE", "FEMALE"] },
+        "workingHours": { "type": "string" },
+        "active": { "type": "boolean" },
+        "weeklySalaryAmount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["staffId", "name", "role", "gender", "active", "weeklySalaryAmount", "createdAt", "updatedAt"]
+    },
+    "StaffTask": {
+      "title": "StaffTask",
+      "description": "Assigned staff operational task and deliverable progress",
+      "type": "object",
+      "properties": {
+        "taskId": { "type": "string" },
+        "title": { "type": "string" },
+        "assignedStaffId": { "type": "string" },
+        "assignedStaffName": { "type": "string" },
+        "description": { "type": "string" },
+        "startDate": { "type": "string" },
+        "deadline": { "type": "string" },
+        "priority": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "URGENT"] },
+        "targetQuantity": { "type": "integer" },
+        "submittedQuantity": { "type": "integer" },
+        "proofAttachmentUrl": { "type": "string" },
+        "reviewStatus": { "type": "string", "enum": ["ASSIGNED", "IN_PROGRESS", "SUBMITTED", "APPROVED", "REVISION_REQUIRED", "REJECTED"] },
+        "actorUid": { "type": "string" },
+        "updatedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["taskId", "title", "assignedStaffId", "priority", "targetQuantity", "submittedQuantity", "reviewStatus", "actorUid", "createdAt", "updatedAt"]
+    },
+    "StaffSubmission": {
+      "title": "StaffSubmission",
+      "description": "Content research submission awaiting Manager review and Owner publish approval",
+      "type": "object",
+      "properties": {
+        "submissionId": { "type": "string" },
+        "staffId": { "type": "string" },
+        "staffName": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "contentTitle": { "type": "string" },
+        "contentType": { "type": "string", "enum": ["MOVIE", "SERIES", "DRAMA", "HORROR_AUDIO"] },
+        "description": { "type": "string" },
+        "genre": { "type": "string" },
+        "posterUrl": { "type": "string" },
+        "thumbnailUrl": { "type": "string" },
+        "releaseYear": { "type": "string" },
+        "castInfo": { "type": "string" },
+        "runtimeMinutes": { "type": "integer" },
+        "seasonEpisodeInfo": { "type": "string" },
+        "sourceInfo": { "type": "string" },
+        "reviewStatus": { "type": "string", "enum": ["SUBMITTED", "MANAGER_APPROVED", "OWNER_APPROVED", "REJECTED"] },
+        "managerComment": { "type": "string" },
+        "reviewedByUid": { "type": "string" },
+        "createdAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["submissionId", "staffId", "actorUid", "contentTitle", "contentType", "runtimeMinutes", "reviewStatus", "createdAt", "updatedAt"]
+    },
+    "StaffTicket": {
+      "title": "StaffTicket",
+      "description": "Internal staff customer support queue ticket",
+      "type": "object",
+      "properties": {
+        "ticketId": { "type": "string" },
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "category": { "type": "string", "enum": ["LOGIN", "REGISTRATION", "STREAMING", "DOWNLOAD", "PAYMENT", "SUBSCRIPTION", "GENERAL"] },
+        "subject": { "type": "string" },
+        "message": { "type": "string" },
+        "status": { "type": "string", "enum": ["NEW", "OPEN", "IN_PROGRESS", "WAITING_FOR_ADMIN", "RESOLVED", "CLOSED"] },
+        "assignedStaffId": { "type": "string" },
+        "adminNote": { "type": "string" },
+        "createdAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ticketId", "userId", "category", "subject", "message", "status", "createdAt", "updatedAt"]
+    },
+    "StaffAttendance": {
+      "title": "StaffAttendance",
+      "description": "Daily staff attendance check-in record (4-hour BST shift)",
+      "type": "object",
+      "properties": {
+        "attendanceId": { "type": "string" },
+        "staffId": { "type": "string" },
+        "staffName": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "dateLabel": { "type": "string" },
+        "checkInTime": { "type": "string" },
+        "checkOutTime": { "type": "string" },
+        "status": { "type": "string", "enum": ["PRESENT", "LATE", "EARLY_LEAVE", "ABSENT", "HOLIDAY"] },
+        "hoursWorked": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["attendanceId", "staffId", "staffName", "actorUid", "status", "hoursWorked", "createdAt", "updatedAt"]
+    },
+    "StaffSalary": {
+      "title": "StaffSalary",
+      "description": "Weekly bKash staff salary payout record approved solely by Owner",
+      "type": "object",
+      "properties": {
+        "salaryId": { "type": "string" },
+        "staffId": { "type": "string" },
+        "staffName": { "type": "string" },
+        "periodLabel": { "type": "string" },
+        "approvedAmountBdt": { "type": "number" },
+        "paymentMethod": { "type": "string" },
+        "transactionId": { "type": "string" },
+        "paymentStatus": { "type": "string", "enum": ["PENDING", "PAID", "FAILED"] },
+        "managerRecommended": { "type": "boolean" },
+        "paymentDateMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["salaryId", "staffId", "staffName", "approvedAmountBdt", "paymentStatus", "createdAt", "updatedAt"]
+    },
+    "StaffAuditLog": {
+      "title": "StaffAuditLog",
+      "description": "Immutable staff management audit trail",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string" },
+        "actorId": { "type": "string" },
+        "actorName": { "type": "string" },
+        "action": { "type": "string" },
+        "details": { "type": "string" },
+        "timestampMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["logId", "actorId", "action", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/User" }, "description": "User account records" },
+    "/user_profiles/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "User streaming preferences" },
+    "/content/{contentId}": { "schema": { "$ref": "#/entities/Content" }, "description": "Movies, dramas, and web series catalog" },
+    "/genres/{genreId}": { "schema": { "$ref": "#/entities/Genre" }, "description": "Genre taxonomy" },
+    "/countries/{countryId}": { "schema": { "$ref": "#/entities/Country" }, "description": "Country taxonomy" },
+    "/industries/{industryId}": { "schema": { "$ref": "#/entities/Industry" }, "description": "Industry taxonomy" },
+    "/languages/{languageId}": { "schema": { "$ref": "#/entities/Language" }, "description": "Language taxonomy" },
+    "/content_types/{typeId}": { "schema": { "$ref": "#/entities/ContentType" }, "description": "Content type taxonomy" },
+    "/banners/{bannerId}": { "schema": { "$ref": "#/entities/Banner" }, "description": "Featured hero banners" },
+    "/seasons/{seasonId}": { "schema": { "$ref": "#/entities/Season" }, "description": "Series/drama seasons" },
+    "/episodes/{episodeId}": { "schema": { "$ref": "#/entities/Episode" }, "description": "Episodes belonging to seasons" },
+    "/watch_history/{historyId}": { "schema": { "$ref": "#/entities/WatchHistory" }, "description": "Playback history records" },
+    "/continue_watching/{watchId}": { "schema": { "$ref": "#/entities/ContinueWatching" }, "description": "Continue watching progress" },
+    "/watchlist/{watchlistItemId}": { "schema": { "$ref": "#/entities/Watchlist" }, "description": "User My List bookmarks" },
+    "/content_ratings/{ratingId}": { "schema": { "$ref": "#/entities/ContentRating" }, "description": "User content ratings" },
+    "/downloads/{downloadId}": { "schema": { "$ref": "#/entities/Download" }, "description": "Offline download sync records" },
+    "/subscriptions/{subId}": { "schema": { "$ref": "#/entities/Subscription" }, "description": "Ad-free subscriptions" },
+    "/payment_requests/{paymentId}": { "schema": { "$ref": "#/entities/PaymentRequest" }, "description": "Subscription payment requests" },
+    "/referral_codes/{code}": { "schema": { "$ref": "#/entities/ReferralCode" }, "description": "Unique referral code ownership index" },
+    "/referral_data/{referralId}": { "schema": { "$ref": "#/entities/ReferralData" }, "description": "User referral summary" },
+    "/referrals/{referredUserId}": { "schema": { "$ref": "#/entities/Referral" }, "description": "Immutable referral attribution & qualification progress" },
+    "/referral_rewards/{rewardId}": { "schema": { "$ref": "#/entities/ReferralReward" }, "description": "Referral rewards ledger" },
+    "/referral_wallets/{userId}": { "schema": { "$ref": "#/entities/ReferralWallet" }, "description": "Referral reward wallet balances" },
+    "/referral_transactions/{txId}": { "schema": { "$ref": "#/entities/ReferralTransaction" }, "description": "Referral wallet credit transactions" },
+    "/referral_settings/{configId}": { "schema": { "$ref": "#/entities/ReferralSettings" }, "description": "Referral program settings" },
+    "/notifications/{notificationId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "User notifications across 6 categories" },
+    "/notification_preferences/{userId}": { "schema": { "$ref": "#/entities/NotificationPreference" }, "description": "User notification category preferences" },
+    "/notification_tokens/{tokenId}": { "schema": { "$ref": "#/entities/NotificationToken" }, "description": "Registered device FCM push tokens" },
+    "/announcements/{announcementId}": { "schema": { "$ref": "#/entities/Announcement" }, "description": "Admin broadcast and targeted announcements" },
+    "/notification_delivery_logs/{logId}": { "schema": { "$ref": "#/entities/NotificationDeliveryLog" }, "description": "Admin notification delivery logs" },
+    "/app_settings/{settingId}": { "schema": { "$ref": "#/entities/AppSettings" }, "description": "Global app configuration" },
+    "/advertisements/{adId}": { "schema": { "$ref": "#/entities/Advertisement" }, "description": "Ad placements for free users" },
+    "/ad_settings/{configId}": { "schema": { "$ref": "#/entities/AdSettings" }, "description": "Admin-managed ad provider and placement settings" },
+    "/ad_diagnostics/{diagId}": { "schema": { "$ref": "#/entities/AdDiagnostic" }, "description": "Admin-only ad loading diagnostics" },
+    "/support_settings/{configId}": { "schema": { "$ref": "#/entities/SupportSettings" }, "description": "Community & support links" },
+    "/support_tickets/{ticketId}": { "schema": { "$ref": "#/entities/SupportTicket" }, "description": "User support tickets & complaints" },
+    "/support_messages/{messageId}": { "schema": { "$ref": "#/entities/SupportMessage" }, "description": "Immutable ticket conversation messages" },
+    "/support_attachments/{attachmentId}": { "schema": { "$ref": "#/entities/SupportAttachment" }, "description": "Ticket screenshot/file attachments" },
+    "/support_internal_notes/{noteId}": { "schema": { "$ref": "#/entities/SupportInternalNote" }, "description": "Admin-only internal support notes" },
+    "/support_faqs/{faqId}": { "schema": { "$ref": "#/entities/SupportFaq" }, "description": "Admin-managed Help Center FAQs" },
+    "/support_notifications/{notificationId}": { "schema": { "$ref": "#/entities/SupportNotification" }, "description": "Support ticket status & reply alerts" },
+    "/account_deletion_requests/{userId}": { "schema": { "$ref": "#/entities/AccountDeletionRequest" }, "description": "Account deletion requests awaiting backend review" },
+    "/admin_users/{adminId}": { "schema": { "$ref": "#/entities/AdminUser" }, "description": "Authorized admin records" },
+    "/audit_logs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Admin CMS audit trail" },
+    "/premium_sales/{saleId}": { "schema": { "$ref": "#/entities/PremiumSale" }, "description": "Admin-approved Premium subscription sales ledger" },
+    "/ad_revenue_records/{recordId}": { "schema": { "$ref": "#/entities/AdRevenueRecord" }, "description": "Admin-only ad network revenue and performance records" },
+    "/ad_network_sync_status/{networkId}": { "schema": { "$ref": "#/entities/AdNetworkSyncStatus" }, "description": "Ad network reporting API sync status and errors" },
+    "/revenue_settings/{configId}": { "schema": { "$ref": "#/entities/RevenueSettings" }, "description": "Admin-only revenue sync backend endpoint and verified FX rate" },
+    "/business_expenses/{expenseId}": { "schema": { "$ref": "#/entities/BusinessExpense" }, "description": "Admin-only manual business expenses, fees, refunds, taxes, and adjustments" },
+    "/finance_settings/{configId}": { "schema": { "$ref": "#/entities/FinanceSettings" }, "description": "Admin-only referral profit-share rate and financial policy settings" },
+    "/referral_profit_rewards/{rewardCalcId}": { "schema": { "$ref": "#/entities/ReferralProfitReward" }, "description": "Trusted backend net-profit referral cash reward calculations" },
+    "/withdrawal_requests/{withdrawalId}": { "schema": { "$ref": "#/entities/WithdrawalRequest" }, "description": "User bKash/Nagad cash withdrawal requests (min 500 BDT)" },
+    "/milestone_claims/{claimId}": { "schema": { "$ref": "#/entities/MilestoneClaim" }, "description": "One-time referral Premium milestone claims" },
+    "/rewarded_ad_settings/{configId}": { "schema": { "$ref": "#/entities/RewardedAdSettings" }, "description": "Configurable rewarded-ad to Ad-Free hours conversion policy" },
+    "/rewarded_ad_credits/{creditId}": { "schema": { "$ref": "#/entities/RewardedAdCredit" }, "description": "Server-verified rewarded-ad ad-free completion credits" },
+    "/bhoot_audio_stories/{storyId}": { "schema": { "$ref": "#/entities/BhootAudioStory" }, "description": "Bhoot.com horror audio stories" },
+    "/bhoot_artists/{artistId}": { "schema": { "$ref": "#/entities/BhootArtist" }, "description": "Bhoot.com horror audio narrators" },
+    "/staff_members/{staffId}": { "schema": { "$ref": "#/entities/StaffMember" }, "description": "GUDDI part-time staff roster" },
+    "/staff_tasks/{taskId}": { "schema": { "$ref": "#/entities/StaffTask" }, "description": "Assigned staff operational tasks" },
+    "/staff_submissions/{submissionId}": { "schema": { "$ref": "#/entities/StaffSubmission" }, "description": "Staff content research submissions" },
+    "/staff_tickets/{ticketId}": { "schema": { "$ref": "#/entities/StaffTicket" }, "description": "Staff customer support ticket queue" },
+    "/staff_attendance/{attendanceId}": { "schema": { "$ref": "#/entities/StaffAttendance" }, "description": "Daily staff attendance records" },
+    "/staff_salaries/{salaryId}": { "schema": { "$ref": "#/entities/StaffSalary" }, "description": "Owner-paid weekly bKash staff salaries" },
+    "/staff_audit_logs/{logId}": { "schema": { "$ref": "#/entities/StaffAuditLog" }, "description": "Immutable staff management audit logs" }
+  }
+}
