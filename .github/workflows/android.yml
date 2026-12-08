@@ -121,8 +121,11 @@ jobs:
           print("Firebase google-services.json successfully validated for com.aistudio.guddi.ottstream.")
           '
 
-      - name: Process Google Services & Compile Kotlin
+      - name: Generate Debug Keystore & Process Google Services
         run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug, O=Android, C=US"
+          fi
           ./gradlew :app:processDebugGoogleServices :app:compileDebugKotlin --no-configuration-cache
           grep -q 'name="default_web_client_id"' app/build/generated/res/processDebugGoogleServices/values/values.xml
 
