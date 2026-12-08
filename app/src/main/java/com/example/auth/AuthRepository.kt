@@ -1,5 +1,6 @@
 package com.example.auth
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.os.Build
@@ -71,10 +72,9 @@ class AuthRepository(
             return Result.success(GoogleSignInResult(user = existing, isNewUser = false))
         }
 
-        val clientId = try {
-            appContext.getString(R.string.default_web_client_id)
-        } catch (e: Exception) {
-            Log.w(TAG, "default_web_client_id missing for silent sign-in", e)
+        val clientId = resolveDefaultWebClientId()
+        if (clientId == null) {
+            Log.w(TAG, "default_web_client_id missing for silent sign-in")
             return Result.success(null)
         }
 
@@ -127,13 +127,10 @@ class AuthRepository(
      * (GetSignInWithGoogleOption with Activity context and single CredentialOption).
      */
     suspend fun signInWithGoogleInteractive(activity: Activity): Result<GoogleSignInResult> {
-        val clientId = try {
-            appContext.getString(R.string.default_web_client_id)
-        } catch (e: Exception) {
-            return Result.failure(
+        val clientId = resolveDefaultWebClientId()
+            ?: return Result.failure(
                 IllegalStateException("Google Sign-In configuration missing (default_web_client_id). Check google-services.json.")
             )
-        }
 
         return try {
             val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
@@ -392,6 +389,19 @@ class AuthRepository(
                 auth.signOut()
             }
         }
+    }
+
+    @SuppressLint("DiscouragedApi")
+    private fun resolveDefaultWebClientId(): String? {
+        val resId = appContext.resources.getIdentifier(
+            "default_web_client_id",
+            "string",
+            appContext.packageName
+        )
+        if (resId == 0) return null
+        return runCatching { appContext.getString(resId).trim() }
+            .getOrNull()
+            ?.takeIf { it.isNotEmpty() }
     }
 
     companion object {

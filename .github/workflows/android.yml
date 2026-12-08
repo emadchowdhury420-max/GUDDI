@@ -34,6 +34,25 @@ jobs:
             echo "GEMINI_API_KEY=" >> .env
           fi
 
+      - name: Prepare Firebase Configuration
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ ! -f app/google-services.json ]; then
+            if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+              echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+            elif [ -n "$GOOGLE_SERVICES_JSON" ]; then
+              printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            fi
+          fi
+          if [ ! -s app/google-services.json ]; then
+            echo "::error::Missing app/google-services.json. Add GOOGLE_SERVICES_JSON_BASE64 (or GOOGLE_SERVICES_JSON) in Repository Secrets."
+            exit 1
+          fi
+          python3 -c 'import json, sys; data = json.load(open("app/google-services.json", "r", encoding="utf-8")); project_id = data.get("project_info", {}).get("project_id", ""); clients = data.get("client", []); target = next((c for c in clients if c.get("client_info", {}).get("android_client_info", {}).get("package_name") == "com.aistudio.guddi.ottstream"), None); oauth_types = {o.get("client_type") for o in (target or {}).get("oauth_client", [])}; sys.exit(0 if (project_id and target is not None and 3 in oauth_types) else 1)'
+          echo "Firebase google-services.json validated for com.aistudio.guddi.ottstream."
+
       - name: Prepare Release Keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -41,6 +60,11 @@ jobs:
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 --decode > my-upload-key.jks
           fi
+
+      - name: Process Google Services & Compile Kotlin
+        run: |
+          ./gradlew :app:processDebugGoogleServices :app:compileDebugKotlin --no-configuration-cache
+          grep -q 'name="default_web_client_id"' app/build/generated/res/processDebugGoogleServices/values/values.xml
 
       - name: Run Unit Tests
         env:
