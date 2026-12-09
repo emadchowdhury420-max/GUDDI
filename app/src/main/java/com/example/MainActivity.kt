@@ -86,6 +86,7 @@ import com.example.auth.AuthUiState
 import com.example.auth.AuthViewModel
 import com.example.auth.GmailAuthPopupDialog
 import com.example.auth.PendingAuthAction
+import com.example.auth.findActivity
 import com.example.notifications.GuddiNotificationItem
 import com.example.data.GuddiCatalogRepository
 import com.example.data.GuddiFirestoreRepository
@@ -168,7 +169,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun GuddiApp(incomingReferralUri: String? = null) {
     val context = LocalContext.current
-    val activity = context as? Activity
+    val activity = remember(context) { context.findActivity() }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -568,6 +569,26 @@ private fun GuddiMainShell(
     LaunchedEffect(userId, showStaffPortalModal, activeStaffRole) {
         if (userId != null) {
             staffViewModel.ensureLoaded(userId, includeAdminAuditLogs = isCurrentUserAdmin)
+        }
+    }
+
+    LaunchedEffect(userId) {
+        if (userId == null) {
+            showAdminPanel = false
+            showStaffPortalModal = false
+            activeStaffRole = null
+            activeStaffId = ""
+            showProfileModal = false
+            showLibraryModal = false
+            walletModalTab = null
+            devicesSettingsModalTab = null
+            supportLegalModalTab = null
+            showReferralModal = false
+            showNotificationsModal = false
+            showEmployeeApplicationModal = false
+            if (currentTab == NavigationTab.MY_GUDDI) {
+                currentTab = NavigationTab.HOME
+            }
         }
     }
 
@@ -1355,6 +1376,45 @@ private fun GuddiMainShell(
                                 },
                                 onSignOut = onSignOut
                             )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(GuddiBackground)
+                                    .padding(24.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Text(
+                                        text = "SIGN IN FOR MY GUDDI",
+                                        fontFamily = BebasNeueFontFamily,
+                                        fontSize = 22.sp,
+                                        color = Color.White
+                                    )
+                                    Text(
+                                        text = "Sign in with your Google (Gmail) account to view your profile, library, and role dashboard.",
+                                        fontFamily = OutfitFontFamily,
+                                        fontSize = 13.sp,
+                                        color = GuddiTextSecondary
+                                    )
+                                    Button(
+                                        onClick = {
+                                            authViewModel.requestAuthForAction(
+                                                action = PendingAuthAction.OpenMyGuddi,
+                                                reason = "Sign in with Gmail to access My GUDDI."
+                                            )
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = GuddiRedPrimary),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.height(48.dp)
+                                    ) {
+                                        Text("CONTINUE WITH GOOGLE", fontFamily = BebasNeueFontFamily, fontSize = 15.sp)
+                                    }
+                                }
+                            }
                         }
                     }
                 }

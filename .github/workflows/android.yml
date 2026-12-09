@@ -34,6 +34,17 @@ jobs:
             echo "GEMINI_API_KEY=" >> .env
           fi
 
+      - name: Prepare Release Keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ "$KEYSTORE_BASE64" != "null" ]; then
+            echo "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > my-upload-key.jks 2>/dev/null || echo "Warning: KEYSTORE_BASE64 decode failed, using default fallback"
+          fi
+          if [ ! -f my-upload-key.jks ]; then
+            keytool -genkey -v -keystore my-upload-key.jks -storepass android -alias upload -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Release, O=Android, C=US" 2>/dev/null || true
+          fi
+
       - name: Prepare Firebase Configuration
         env:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}

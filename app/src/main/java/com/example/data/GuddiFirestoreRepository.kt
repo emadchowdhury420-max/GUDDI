@@ -1025,39 +1025,77 @@ class GuddiFirestoreRepository(
     private fun docToMediaItem(doc: DocumentSnapshot): MediaItem? {
         val title = doc.getString("title")?.takeIf { it.isNotBlank() } ?: return null
         val contentType = (doc.getString("contentType") ?: "MOVIE").uppercase()
-        val genres = (doc.get("genres") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
-        val languages = (doc.get("languages") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
-        val countries = (doc.get("countries") as? List<*>)?.mapNotNull { it as? String } ?: listOf("Bangladesh")
-        val industries = (doc.get("industries") as? List<*>)?.mapNotNull { it as? String } ?: listOf("Dhallywood")
-        val cast = (doc.get("cast") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
-        val quality = doc.getString("quality") ?: "4K WEB-DL"
+        val genres = (doc.get("genres") as? List<*>)?.mapNotNull { (it as? String)?.takeIf { s -> s.isNotBlank() } } ?: emptyList()
+        val languages = (doc.get("languages") as? List<*>)?.mapNotNull { (it as? String)?.takeIf { s -> s.isNotBlank() } } ?: emptyList()
+        val countries = (doc.get("countries") as? List<*>)?.mapNotNull { (it as? String)?.takeIf { s -> s.isNotBlank() } } ?: emptyList()
+        val industries = (doc.get("industries") as? List<*>)?.mapNotNull { (it as? String)?.takeIf { s -> s.isNotBlank() } } ?: emptyList()
+        val cast = (doc.get("cast") as? List<*>)?.mapNotNull { (it as? String)?.takeIf { s -> s.isNotBlank() } } ?: emptyList()
+        val subtitleLangs = (doc.get("subtitleLanguages") as? List<*>)?.mapNotNull { (it as? String)?.takeIf { s -> s.isNotBlank() } } ?: emptyList()
+        val quality = doc.getString("quality")?.trim().orEmpty()
+        val realRating = (doc.get("rating") as? Number)?.toDouble()?.takeIf { it > 0.0 } ?: 0.0
+        val realViewCount = formatViewCountFromFirestore(doc.get("viewCount"))
+        val updatedTs = (doc.get("updatedAt") as? Timestamp) ?: (doc.get("createdAt") as? Timestamp)
+        val realTimeAgo = formatTimeAgo(updatedTs)
+        val isPinnedDoc = doc.getBoolean("isPinned") ?: doc.getBoolean("isFeatured") ?: false
+        val isTop10Doc = doc.getBoolean("isTop10") ?: false
+        val seasonsCount = (doc.get("seasonsCount") as? Number)?.toInt()?.takeIf { it > 0 }
+        val episodesCount = (doc.get("episodesCount") as? Number)?.toInt()?.takeIf { it > 0 }
+        val explicitEpInfo = doc.getString("seriesEpisodeInfo")?.trim()?.takeIf { it.isNotBlank() }
+        val derivedEpInfo = explicitEpInfo ?: if ((contentType == "SERIES" || contentType == "DRAMA") && episodesCount != null) {
+            val sLabel = (seasonsCount ?: 1).toString().padStart(2, '0')
+            "S$sLabel | Ep 1-$episodesCount"
+        } else {
+            null
+        }
+        val explicitLangTag = doc.getString("languageTag")?.trim()?.uppercase()?.takeIf { it.isNotBlank() }
+            ?: when {
+                languages.size >= 2 -> "DUAL [${languages.take(2).joinToString("-").uppercase()}]"
+                languages.size == 1 -> languages.first().uppercase()
+                else -> ""
+            }
+        val hasSub = doc.getBoolean("hasSubtitle") ?: subtitleLangs.isNotEmpty()
+        val isUpcomingDoc = doc.getBoolean("isUpcoming") ?: false
+        val releaseDateLabel = doc.getString("releaseDateLabel")?.trim().orEmpty()
 
         return MediaItem(
             id = doc.getString("contentId")?.ifBlank { doc.id } ?: doc.id,
             title = title,
             originalTitle = doc.getString("originalTitle") ?: "",
+            tagline = doc.getString("tagline") ?: "",
             synopsis = doc.getString("synopsis") ?: "",
             posterUrl = doc.getString("posterUrl") ?: "",
             backdropUrl = doc.getString("bannerUrl")?.ifBlank { doc.getString("posterUrl") ?: "" } ?: "",
             videoUrl = doc.getString("videoUrl") ?: "",
             trailerUrl = doc.getString("trailerUrl") ?: "",
             releaseYear = (doc.get("releaseYear") as? Number)?.toInt() ?: 2026,
-            durationMinutes = (doc.get("durationMinutes") as? Number)?.toInt() ?: 120,
-            episodesCount = (doc.get("episodesCount") as? Number)?.toInt(),
-            seasonsCount = (doc.get("seasonsCount") as? Number)?.toInt(),
-            maturityRating = doc.getString("maturityRating") ?: "U/A",
-            qualityBadges = listOf(quality),
-            genres = genres.ifEmpty { listOf("Drama") },
+            durationMinutes = (doc.get("durationMinutes") as? Number)?.toInt() ?: 0,
+            episodesCount = episodesCount,
+            seasonsCount = seasonsCount,
+            maturityRating = doc.getString("maturityRating")?.takeIf { it.isNotBlank() } ?: "U/A",
+            qualityBadges = if (quality.isNotBlank()) listOf(quality) else emptyList(),
+            genres = genres,
             countries = countries,
             industries = industries,
-            imdbRating = (doc.get("rating") as? Number)?.toDouble() ?: 8.5,
+            matchScore = (doc.get("matchScore") as? Number)?.toInt()?.takeIf { it > 0 } ?: 0,
+            imdbRating = realRating,
             isGuddiOriginal = doc.getBoolean("isGuddiOriginal") ?: false,
+            isTrending = doc.getBoolean("isFeatured") ?: false,
+            isTop10 = isTop10Doc,
+            top10Rank = (doc.get("top10Rank") as? Number)?.toInt(),
             cast = cast,
             director = doc.getString("director") ?: "",
-            audioLanguages = languages.ifEmpty { listOf("Bangla") },
+            audioLanguages = languages,
+            subtitleLanguages = subtitleLangs,
+            isPinned = isPinnedDoc,
             qualityTag = quality,
-            languageTag = languages.firstOrNull()?.uppercase() ?: "BANGLA",
+            hasSubtitle = hasSub,
+            viewCount = realViewCount,
+            languageTag = explicitLangTag,
             contentTypeTag = contentType,
+            timeAgo = realTimeAgo,
+            seriesEpisodeInfo = derivedEpInfo,
+            isUpcoming = isUpcomingDoc,
+            releaseDateLabel = releaseDateLabel,
             isAdult18Plus = doc.getBoolean("isAdult18Plus") ?: false,
             isPublished = doc.getBoolean("isPublished") ?: true
         )
@@ -1068,6 +1106,42 @@ class GuddiFirestoreRepository(
 
         fun sanitizeDocId(raw: String): String {
             return raw.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(80).ifBlank { "item" }
+        }
+
+        fun formatViewCountFromFirestore(raw: Any?): String {
+            return when (raw) {
+                is Number -> {
+                    val count = raw.toDouble()
+                    when {
+                        count <= 0.0 -> ""
+                        count >= 1_000_000.0 -> String.format(java.util.Locale.US, "%.2fM", count / 1_000_000.0)
+                            .replace(".00M", "M")
+                        count >= 1_000.0 -> String.format(java.util.Locale.US, "%.2fK", count / 1_000.0)
+                            .replace(".00K", "K")
+                        else -> count.toLong().toString()
+                    }
+                }
+                is String -> raw.trim()
+                else -> ""
+            }
+        }
+
+        fun formatTimeAgo(ts: Timestamp?): String {
+            ts ?: return ""
+            val diffMs = (System.currentTimeMillis() - ts.toDate().time).coerceAtLeast(0L)
+            val minutes = diffMs / 60_000L
+            val hours = diffMs / 3_600_000L
+            val days = diffMs / 86_400_000L
+            return when {
+                minutes < 1 -> "Just now"
+                minutes < 60 -> if (minutes == 1L) "1 min ago" else "$minutes mins ago"
+                hours < 24 -> if (hours == 1L) "1 hour ago" else "$hours hours ago"
+                days < 30 -> if (days == 1L) "1 day ago" else "$days days ago"
+                else -> {
+                    val months = days / 30L
+                    if (months <= 1L) "1 month ago" else "$months months ago"
+                }
+            }
         }
     }
 }

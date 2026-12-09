@@ -56,6 +56,7 @@ class AuthViewModel(
 
     private var activeProfileUid: String? = null
     private var hasAttemptedSilentSignIn = false
+    private var inFlightSignInCount = 0
 
     init {
         observeAuthState()
@@ -64,6 +65,10 @@ class AuthViewModel(
     private fun observeAuthState() {
         viewModelScope.launch {
             repository.authStateFlow().collect { user ->
+                if (inFlightSignInCount > 0) {
+                    // Explicit sign-in callback delivers exact isNewUser metadata and triggers profile load
+                    return@collect
+                }
                 if (user != null) {
                     onFirebaseUserAuthenticated(user, isNewAuthUser = false)
                 } else {
@@ -105,17 +110,22 @@ class AuthViewModel(
      * Attempts silent Credential Manager Google sign-in once using Activity context when available.
      */
     fun attemptSilentAutoSignIn(activity: Activity? = null) {
-        if (repository.currentUser != null || hasAttemptedSilentSignIn) return
+        if (repository.currentUser != null || hasAttemptedSilentSignIn || inFlightSignInCount > 0) return
         hasAttemptedSilentSignIn = true
         viewModelScope.launch {
-            val result = if (activity != null) {
-                repository.attemptSilentGoogleSignIn(activity)
-            } else {
-                repository.attemptSilentGoogleSignIn()
-            }
-            val signInResult = result.getOrNull()
-            if (signInResult != null) {
-                onFirebaseUserAuthenticated(signInResult.user, isNewAuthUser = signInResult.isNewUser)
+            inFlightSignInCount++
+            try {
+                val result = if (activity != null) {
+                    repository.attemptSilentGoogleSignIn(activity)
+                } else {
+                    repository.attemptSilentGoogleSignIn()
+                }
+                val signInResult = result.getOrNull()
+                if (signInResult != null) {
+                    onFirebaseUserAuthenticated(signInResult.user, isNewAuthUser = signInResult.isNewUser)
+                }
+            } finally {
+                inFlightSignInCount = (inFlightSignInCount - 1).coerceAtLeast(0)
             }
         }
     }
@@ -321,20 +331,30 @@ class AuthViewModel(
 
         _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
         viewModelScope.launch {
-            val result = repository.signInWithGoogleInteractive(activity)
-            result.onSuccess { signInResult ->
-                onFirebaseUserAuthenticated(signInResult.user, isNewAuthUser = signInResult.isNewUser)
-            }.onFailure { error ->
-                if (error is GoogleSignInCancelledException) {
-                    _uiState.update { it.copy(isLoading = false) }
-                } else {
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            errorMessage = error.localizedMessage ?: "Google Sign-In failed. Please try again."
-                        )
+            inFlightSignInCount++
+            try {
+                val result = repository.signInWithGoogleInteractive(activity)
+                result.onSuccess { signInResult ->
+                    onFirebaseUserAuthenticated(signInResult.user, isNewAuthUser = signInResult.isNewUser)
+                }.onFailure { error ->
+                    if (error is GoogleSignInCancelledException) {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                errorMessage = "Google Sign-In was cancelled. Please select a Google account to continue."
+                            )
+                        }
+                    } else {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                errorMessage = error.localizedMessage ?: "Google Sign-In failed. Please try again."
+                            )
+                        }
                     }
                 }
+            } finally {
+                inFlightSignInCount = (inFlightSignInCount - 1).coerceAtLeast(0)
             }
         }
     }
@@ -342,15 +362,17 @@ class AuthViewModel(
     fun refreshProfile() {
         val user = repository.currentUser ?: return
         viewModelScope.launch {
-            val refreshed = repository.getUserProfile(user.uid)
-            if (refreshed != null) {
-                _uiState.update { it.copy(currentUserProfile = refreshed) }
-            }
+            val loaded = repository.loadOrCreateUserProfile(
+                user = user,
+                fallbackName = _uiState.value.fullName
+            )
+            _uiState.update { it.copy(currentUserProfile = loaded.profile, isProfileLoading = false) }
         }
     }
 
     fun signOut() {
         activeProfileUid = null
+        hasAttemptedSilentSignIn = true
         viewModelScope.launch {
             repository.signOut()
             _uiState.update {

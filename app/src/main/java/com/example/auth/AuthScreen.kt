@@ -89,7 +89,7 @@ fun GmailAuthPopupDialog(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val activity = context as? Activity
+    val activity = remember(context) { context.findActivity() }
     val focusManager = LocalFocusManager.current
 
     var showTermsModal by remember { mutableStateOf(false) }

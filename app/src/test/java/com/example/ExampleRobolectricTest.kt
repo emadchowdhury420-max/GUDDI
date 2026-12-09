@@ -16,6 +16,7 @@ import com.example.downloads.DownloadStatus
 import com.example.downloads.GuddiDownloadManager
 import com.example.model.NavigationTab
 import com.example.model.UserProfile
+import com.example.auth.findActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -1273,11 +1274,10 @@ class ExampleRobolectricTest {
         )
         assertEquals(listOf("m_1", "m_2", "m_7"), starred.map { it.id })
 
-        // Pagination (8 items @ 6/page = 2 pages; page 2 has 2 items; out-of-range page clamps safely)
-        assertEquals(2, com.example.ui.components.RecentlyUpdatedHelper.totalPages(sampleItems.size))
-        assertEquals(6, com.example.ui.components.RecentlyUpdatedHelper.slicePage(sampleItems, 1).size)
-        assertEquals(2, com.example.ui.components.RecentlyUpdatedHelper.slicePage(sampleItems, 2).size)
-        assertEquals(2, com.example.ui.components.RecentlyUpdatedHelper.slicePage(sampleItems, 99).size)
+        // Pagination (8 items @ 30/page = 1 page; out-of-range page clamps safely)
+        assertEquals(1, com.example.ui.components.RecentlyUpdatedHelper.totalPages(sampleItems.size))
+        assertEquals(8, com.example.ui.components.RecentlyUpdatedHelper.slicePage(sampleItems, 1).size)
+        assertEquals(8, com.example.ui.components.RecentlyUpdatedHelper.slicePage(sampleItems, 99).size)
     }
 
     @Test
@@ -1392,7 +1392,128 @@ class ExampleRobolectricTest {
         )
         assertFalse(normalUiState.currentRole == "OWNER")
     }
+
+    @Test
+    fun `verify HomeCatalogFilterHelper isolates Upcoming, combines filters, and paginates at 30 items`() {
+        val items = (1..35).map { idx ->
+            com.example.model.MediaItem(
+                id = "c_$idx",
+                title = when (idx) {
+                    1 -> "Anime Zone: Psyren"
+                    2 -> "South Indian Vikram"
+                    3 -> "K-Drama Signal"
+                    4 -> "Upcoming Future Film"
+                    else -> "Feature Title $idx"
+                },
+                synopsis = "Synopsis $idx",
+                releaseYear = if (idx == 4) 2027 else 2026,
+                genres = when (idx) {
+                    1 -> listOf("Anime", "Animation")
+                    2 -> listOf("Action")
+                    3 -> listOf("Drama")
+                    else -> listOf("Thriller")
+                },
+                industries = if (idx == 1) listOf("Anime") else emptyList(),
+                languageTag = when (idx) {
+                    2 -> "TAMIL"
+                    3 -> "KOREAN"
+                    else -> "BANGLA"
+                },
+                contentTypeTag = if (idx % 2 == 1) "SERIES" else "MOVIE",
+                isPinned = idx <= 3,
+                isTop10 = idx <= 10,
+                isUpcoming = idx == 4,
+                isAdult18Plus = idx == 5,
+                seriesEpisodeInfo = if (idx == 3) "S01 | Ep 1-8" else null
+            )
+        }
+
+        val generalCatalog = items.filter { com.example.ui.screens.HomeCatalogFilterHelper.isGeneralCatalogItem(it) }
+        val upcomingCatalog = items.filter { com.example.ui.screens.HomeCatalogFilterHelper.isUpcomingItem(it) }
+
+        // Upcoming (c_4) and Adult 18+ (c_5) are excluded from general catalog
+        assertEquals(33, generalCatalog.size)
+        assertFalse(generalCatalog.any { it.id == "c_4" || it.id == "c_5" })
+        assertEquals(listOf("c_4"), upcomingCatalog.map { it.id })
+
+        // Pagination @ 30 items per page
+        assertEquals(2, com.example.ui.components.RecentlyUpdatedHelper.totalPages(generalCatalog.size))
+        assertEquals(30, com.example.ui.components.RecentlyUpdatedHelper.slicePage(generalCatalog, 1).size)
+        assertEquals(3, com.example.ui.components.RecentlyUpdatedHelper.slicePage(generalCatalog, 2).size)
+
+        // Category & combined filtering
+        val animeMatches = com.example.ui.screens.HomeCatalogFilterHelper.filterItems(
+            items = generalCatalog,
+            activeGenreFilter = "Anime Zone"
+        )
+        assertEquals(listOf("c_1"), animeMatches.map { it.id })
+
+        val southIndianCombined = com.example.ui.screens.HomeCatalogFilterHelper.filterItems(
+            items = generalCatalog,
+            selectedContentType = "Movies",
+            activeGenreFilter = "South Indian",
+            activeLanguageFilter = "TAMIL"
+        )
+        assertEquals(listOf("c_2"), southIndianCombined.map { it.id })
+
+        val dramaOngoing = com.example.ui.screens.HomeCatalogFilterHelper.filterItems(
+            items = generalCatalog,
+            selectedContentType = "Series",
+            activeGenreFilter = "Ongoing Series"
+        )
+        assertEquals(listOf("c_3"), dramaOngoing.map { it.id })
+    }
+
+    @Test
+    fun `verify MediaItem has zero fake defaults and GuddiFirestoreRepository formats only real counts and times`() {
+        val blankItem = com.example.model.MediaItem(
+            id = "real_1",
+            title = "Real Admin Upload",
+            synopsis = "Real description"
+        )
+        assertEquals(0, blankItem.matchScore)
+        assertEquals(0.0, blankItem.imdbRating, 0.0)
+        assertEquals("", blankItem.qualityTag)
+        assertEquals("", blankItem.viewCount)
+        assertEquals("", blankItem.languageTag)
+        assertEquals("", blankItem.timeAgo)
+        assertFalse(blankItem.hasSubtitle)
+
+        assertEquals("", com.example.data.GuddiFirestoreRepository.formatViewCountFromFirestore(null))
+        assertEquals("", com.example.data.GuddiFirestoreRepository.formatViewCountFromFirestore(0))
+        assertEquals("750", com.example.data.GuddiFirestoreRepository.formatViewCountFromFirestore(750))
+        assertEquals("121.99K", com.example.data.GuddiFirestoreRepository.formatViewCountFromFirestore(121_990))
+        assertEquals("1.50M", com.example.data.GuddiFirestoreRepository.formatViewCountFromFirestore(1_500_000))
+        assertEquals("", com.example.data.GuddiFirestoreRepository.formatTimeAgo(null))
+    }
+
+    @Test
+    fun `verify Auth GoogleSignInCancelledException and Owner vs Normal UserProfile session defaults`() {
+        val cancelled = com.example.auth.GoogleSignInCancelledException()
+        assertTrue(cancelled.message?.contains("cancelled", ignoreCase = true) == true)
+
+        val ownerProfile = UserProfile(
+            id = "owner_uid",
+            userId = "owner_uid",
+            email = "emadchowdhury420@gmail.com",
+            displayName = "Owner",
+            agreedToTerms = true
+        )
+        val normalProfile = UserProfile(
+            id = "user_uid",
+            userId = "user_uid",
+            email = "normaluser@gmail.com",
+            displayName = "Normal User",
+            agreedToTerms = true
+        )
+        assertEquals("FREE", ownerProfile.toCreateMap()["subscriptionTier"])
+        assertEquals("FREE", normalProfile.toCreateMap()["subscriptionTier"])
+        assertFalse(ownerProfile.toCreateMap().containsKey("isAdmin"))
+        assertFalse(normalProfile.toCreateMap().containsKey("role"))
+    }
 }
+
+
 
 
 

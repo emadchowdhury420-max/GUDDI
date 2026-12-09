@@ -298,13 +298,15 @@ fun MediaDetailModal(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.padding(vertical = 8.dp)
                 ) {
-                    Text(
-                        text = "${item.matchScore}% Match",
-                        fontFamily = OutfitFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        color = GuddiGreen
-                    )
+                    if (item.matchScore > 0) {
+                        Text(
+                            text = "${item.matchScore}% Match",
+                            fontFamily = OutfitFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = GuddiGreen
+                        )
+                    }
                     Text(
                         text = "${item.releaseYear}",
                         fontFamily = OutfitFontFamily,
@@ -324,27 +326,31 @@ fun MediaDetailModal(
                             color = GuddiTextSecondary
                         )
                     }
-                    Text(
-                        text = if (seasons.isNotEmpty()) "${seasons.size} Seasons" else if (item.seasonsCount != null) "${item.seasonsCount} Seasons" else "${item.durationMinutes}m",
-                        fontFamily = OutfitFontFamily,
-                        fontSize = 12.sp,
-                        color = GuddiTextMuted
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Star,
-                            contentDescription = "Rating",
-                            tint = GuddiGold,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(2.dp))
+                    if (seasons.isNotEmpty() || item.seasonsCount != null || item.durationMinutes > 0) {
                         Text(
-                            text = "${item.imdbRating}",
+                            text = if (seasons.isNotEmpty()) "${seasons.size} Seasons" else if (item.seasonsCount != null) "${item.seasonsCount} Seasons" else "${item.durationMinutes}m",
                             fontFamily = OutfitFontFamily,
-                            fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
-                            color = GuddiGold
+                            color = GuddiTextMuted
                         )
+                    }
+                    if (item.imdbRating > 0.0) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Star,
+                                contentDescription = "Rating",
+                                tint = GuddiGold,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(2.dp))
+                            Text(
+                                text = "${item.imdbRating}",
+                                fontFamily = OutfitFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                color = GuddiGold
+                            )
+                        }
                     }
                 }
 

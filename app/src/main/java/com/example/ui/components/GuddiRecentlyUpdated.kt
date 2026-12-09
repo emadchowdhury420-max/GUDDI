@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -45,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,7 +62,7 @@ import com.example.ui.theme.GuddiTextSecondary
 import com.example.ui.theme.OutfitFontFamily
 
 object RecentlyUpdatedHelper {
-    const val ITEMS_PER_PAGE = 6
+    const val ITEMS_PER_PAGE = 30
 
     fun isNewUpload(item: MediaItem): Boolean =
         item.releaseYear >= 2025 ||
@@ -129,7 +131,10 @@ object RecentlyUpdatedHelper {
 fun GuddiRecentlyUpdated(
     items: List<MediaItem>,
     onMediaClick: (MediaItem) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    sectionTitle: String = "RECENTLY UPDATED",
+    activeFilterSummary: String? = null,
+    onClearFilter: (() -> Unit)? = null
 ) {
     var selectedFilterTab by remember { mutableStateOf("All") }
     var currentPage by remember { mutableIntStateOf(1) }
@@ -245,7 +250,7 @@ fun GuddiRecentlyUpdated(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // 2. Section Header: Bar + RECENTLY UPDATED + dynamic count + Controls
+        // 2. Section Header: Bar + Title + dynamic count + Controls
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -253,7 +258,10 @@ fun GuddiRecentlyUpdated(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
                 Box(
                     modifier = Modifier
                         .width(4.dp)
@@ -264,11 +272,14 @@ fun GuddiRecentlyUpdated(
                 Spacer(modifier = Modifier.width(8.dp))
 
                 Text(
-                    text = "RECENTLY UPDATED",
+                    text = sectionTitle,
                     fontFamily = BebasNeueFontFamily,
                     fontSize = 20.sp,
                     letterSpacing = 1.sp,
-                    color = Color.White
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
 
                 Spacer(modifier = Modifier.width(8.dp))
@@ -289,6 +300,8 @@ fun GuddiRecentlyUpdated(
                     )
                 }
             }
+
+            Spacer(modifier = Modifier.width(6.dp))
 
             // Controls on right: Sort Toggle, Featured/Top-Rated Toggle, Pagination < 1/N >
             Row(
@@ -393,6 +406,46 @@ fun GuddiRecentlyUpdated(
             }
         }
 
+        // Active Filter banner directly inside the Display Area when a Category/Genre/Search is active
+        if (!activeFilterSummary.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xFF141A24))
+                    .border(1.dp, Color(0xFF00BFA5).copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "$activeFilterSummary (${processedItems.size} found)",
+                    fontFamily = OutfitFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (onClearFilter != null) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Clear Filter ✕",
+                        fontFamily = OutfitFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        color = GuddiRedPrimary,
+                        modifier = Modifier
+                            .clickable(onClick = onClearFilter)
+                            .testTag("recently_updated_clear_filter")
+                    )
+                }
+            }
+        }
+
         Spacer(modifier = Modifier.height(14.dp))
 
         // 3. Content Grid / Compact List or Empty State
@@ -415,17 +468,20 @@ fun GuddiRecentlyUpdated(
                     color = Color.White
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                Button(
-                    onClick = {
-                        selectedFilterTab = "All"
-                        sortByPopular = false
-                        topRatedOnly = false
-                        currentPage = 1
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = GuddiRedPrimary),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text("Reset Section Filters", fontFamily = OutfitFontFamily, fontSize = 12.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            selectedFilterTab = "All"
+                            sortByPopular = false
+                            topRatedOnly = false
+                            currentPage = 1
+                            onClearFilter?.invoke()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = GuddiRedPrimary),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text("Reset Filters", fontFamily = OutfitFontFamily, fontSize = 12.sp)
+                    }
                 }
             }
         } else if (isCompactListView) {
@@ -443,7 +499,7 @@ fun GuddiRecentlyUpdated(
         } else {
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 val chunked = pageItems.chunked(2)
                 chunked.forEach { pair ->
@@ -465,6 +521,87 @@ fun GuddiRecentlyUpdated(
                 }
             }
         }
+
+        // Bottom Reference Pagination Bar when more than 30 items exist
+        if (totalPages > 1) {
+            Spacer(modifier = Modifier.height(18.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PaginationTile(
+                    label = "‹",
+                    isSelected = false,
+                    enabled = clampedPage > 1,
+                    onClick = { if (clampedPage > 1) currentPage = clampedPage - 1 }
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                val visiblePages = buildList {
+                    add(1)
+                    if (totalPages >= 2) add(2)
+                    if (totalPages >= 3) add(3)
+                    if (clampedPage > 3 && clampedPage < totalPages) add(clampedPage)
+                    if (totalPages > 3) add(totalPages)
+                }.distinct().sorted()
+                visiblePages.forEachIndexed { idx, p ->
+                    if (idx > 0 && p - visiblePages[idx - 1] > 1) {
+                        Text(
+                            text = "...",
+                            fontFamily = OutfitFontFamily,
+                            fontSize = 12.sp,
+                            color = GuddiTextMuted,
+                            modifier = Modifier.padding(horizontal = 6.dp)
+                        )
+                    }
+                    PaginationTile(
+                        label = "$p",
+                        isSelected = p == clampedPage,
+                        enabled = true,
+                        onClick = { currentPage = p }
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+                PaginationTile(
+                    label = "›",
+                    isSelected = false,
+                    enabled = clampedPage < totalPages,
+                    onClick = { if (clampedPage < totalPages) currentPage = clampedPage + 1 }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PaginationTile(
+    label: String,
+    isSelected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (isSelected) Color(0xFF00C896) else Color(0xFF2B303A))
+            .border(
+                1.dp,
+                if (isSelected) Color(0xFF00E5B0) else Color(0xFF3E4552),
+                RoundedCornerShape(8.dp)
+            )
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            fontFamily = OutfitFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp,
+            color = if (enabled) Color.White else GuddiTextMuted
+        )
     }
 }
 
@@ -512,20 +649,24 @@ private fun RecentlyUpdatedCompactRow(
                         color = Color.White
                     )
                 }
-                Text(
-                    text = item.qualityTag,
-                    fontFamily = OutfitFontFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 10.sp,
-                    color = Color(0xFF64B5F6)
-                )
-                Text(
-                    text = "★ ${item.imdbRating}",
-                    fontFamily = OutfitFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp,
-                    color = Color(0xFFFFC107)
-                )
+                if (item.qualityTag.isNotBlank()) {
+                    Text(
+                        text = item.qualityTag,
+                        fontFamily = OutfitFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 10.sp,
+                        color = Color(0xFF64B5F6)
+                    )
+                }
+                if (item.imdbRating > 0.0) {
+                    Text(
+                        text = "★ ${item.imdbRating}",
+                        fontFamily = OutfitFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        color = Color(0xFFFFC107)
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
@@ -537,16 +678,23 @@ private fun RecentlyUpdatedCompactRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = "${item.languageTag} • ${item.viewCount} views • ${item.timeAgo}",
-                fontFamily = OutfitFontFamily,
-                fontSize = 10.sp,
-                color = GuddiTextMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (item.seriesEpisodeInfo != null) {
+            val metaLine = buildList {
+                if (item.languageTag.isNotBlank()) add(item.languageTag)
+                if (item.viewCount.isNotBlank()) add("${item.viewCount} views")
+                if (item.timeAgo.isNotBlank()) add(item.timeAgo)
+            }.joinToString(" • ")
+            if (metaLine.isNotBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = metaLine,
+                    fontFamily = OutfitFontFamily,
+                    fontSize = 10.sp,
+                    color = GuddiTextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (!item.seriesEpisodeInfo.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(3.dp))
                 Text(
                     text = item.seriesEpisodeInfo,
@@ -570,16 +718,16 @@ fun RecentlyUpdatedCard(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(GuddiSurface)
-            .border(1.dp, GuddiBorder, RoundedCornerShape(10.dp))
+            .background(Color(0xFF0A0B0F))
+            .border(1.dp, Color(0xFF1F242E), RoundedCornerShape(10.dp))
             .clickable { onClick(item) }
             .testTag("recently_updated_card_${item.id}")
     ) {
-        // Poster with badges
+        // Poster with reference aspect ratio (2:3 portrait cover) & real badges
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(205.dp)
+                .aspectRatio(0.68f)
                 .clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp))
         ) {
             AsyncImage(
@@ -589,60 +737,107 @@ fun RecentlyUpdatedCard(
                 modifier = Modifier.fillMaxSize()
             )
 
-            // Gradient at bottom of image
+            // Bottom subtle vignette for readability of lower badges
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
+                                Color(0x22000000),
                                 Color.Transparent,
-                                Color(0x33000000),
-                                Color(0xEE0D0D14)
+                                Color(0xCC0A0B0F)
                             )
                         )
                     )
             )
 
-            // Top-Left Badge: PINNED
-            if (item.isPinned) {
+            // Top-Left Badges: PINNED and/or real IMDb Rating (★) and/or 18+ badge
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (item.isAdult18Plus) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0xFFD81B60))
+                            .padding(horizontal = 5.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "18+ ADULT",
+                            fontFamily = OutfitFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 8.sp,
+                            color = Color.White
+                        )
+                    }
+                } else if (item.isPinned) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0xFFFFD600))
+                            .padding(horizontal = 5.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "PINNED",
+                            fontFamily = OutfitFontFamily,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 8.sp,
+                            color = Color.Black
+                        )
+                    }
+                }
+                if (item.imdbRating > 0.0) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0xFFF50057))
+                            .padding(horizontal = 5.dp, vertical = 2.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Star,
+                            contentDescription = "IMDb Rating",
+                            tint = Color(0xFFFFEB3B),
+                            modifier = Modifier.size(10.dp)
+                        )
+                        Spacer(modifier = Modifier.width(2.dp))
+                        Text(
+                            text = "${item.imdbRating}",
+                            fontFamily = OutfitFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.sp,
+                            color = Color.White
+                        )
+                    }
+                }
+            }
+
+            // Top-Right Badge: 4K WEB-DL / WEB-DL / Blu-Ray (real only)
+            if (item.qualityTag.isNotBlank()) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopStart)
+                        .align(Alignment.TopEnd)
                         .padding(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(Color(0xFFFFB300))
-                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color(0xFF103F7F))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Text(
-                        text = "PINNED",
+                        text = item.qualityTag,
                         fontFamily = OutfitFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 8.sp,
-                        color = Color.Black
+                        color = Color.White
                     )
                 }
             }
 
-            // Top-Right Badge: 4K WEB-DL / WEB-DL
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(Color(0xFF0D47A1))
-                    .padding(horizontal = 5.dp, vertical = 2.dp)
-            ) {
-                Text(
-                    text = item.qualityTag,
-                    fontFamily = OutfitFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 8.sp,
-                    color = Color.White
-                )
-            }
-
-            // Bottom-Left Badges: [CC E-Sub] and [Eye Icon View Count]
+            // Bottom Poster Overlay: [CC E-Sub] on left and [👁 View Count] on right (real only)
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -652,14 +847,30 @@ fun RecentlyUpdatedCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (item.hasSubtitle) {
-                    Box(
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(3.dp))
+                            .clip(RoundedCornerShape(4.dp))
                             .background(Color(0xFFD81B60))
                             .padding(horizontal = 5.dp, vertical = 2.dp)
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(Color.White)
+                                .padding(horizontal = 3.dp, vertical = 0.5.dp)
+                        ) {
+                            Text(
+                                text = "CC",
+                                fontFamily = OutfitFontFamily,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 7.sp,
+                                color = Color(0xFFD81B60)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(3.dp))
                         Text(
-                            text = "CC  E-Sub",
+                            text = "E-Sub",
                             fontFamily = OutfitFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 8.sp,
@@ -670,67 +881,80 @@ fun RecentlyUpdatedCard(
                     Spacer(modifier = Modifier.width(1.dp))
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(Color(0x99000000))
-                        .padding(horizontal = 4.dp, vertical = 1.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Visibility,
-                        contentDescription = "Views",
-                        tint = Color.White,
-                        modifier = Modifier.size(10.dp)
-                    )
-                    Spacer(modifier = Modifier.width(3.dp))
-                    Text(
-                        text = item.viewCount,
-                        fontFamily = OutfitFontFamily,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 9.sp,
-                        color = Color.White
-                    )
+                if (item.viewCount.isNotBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0xAA000000))
+                            .padding(horizontal = 5.dp, vertical = 2.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Visibility,
+                            contentDescription = "Views",
+                            tint = Color.White,
+                            modifier = Modifier.size(10.dp)
+                        )
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text(
+                            text = item.viewCount,
+                            fontFamily = OutfitFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 9.sp,
+                            color = Color.White
+                        )
+                    }
                 }
             }
         }
 
-        // Details Section Below Poster
-        Column(
+        // Language Badge (Left) + Content Type Badge (Right) flush on card divider line
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(8.dp)
+                .padding(horizontal = 6.dp)
+                .padding(top = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            if (item.languageTag.isNotBlank()) {
                 Box(
                     modifier = Modifier
+                        .weight(1f, fill = false)
                         .clip(RoundedCornerShape(3.dp))
-                        .background(Color(0xFF00C853))
-                        .padding(horizontal = 5.dp, vertical = 1.5.dp)
+                        .background(Color(0xFF00B248))
+                        .padding(horizontal = 5.dp, vertical = 2.dp)
                 ) {
                     Text(
                         text = item.languageTag,
                         fontFamily = OutfitFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 8.sp,
-                        color = Color.Black,
-                        maxLines = 1
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+            } else {
+                Spacer(modifier = Modifier.width(1.dp))
+            }
 
-                val typeColor = if (item.contentTypeTag == "MOVIE") Color(0xFFD50000) else Color(0xFF2979FF)
+            Spacer(modifier = Modifier.width(4.dp))
+
+            if (item.contentTypeTag.isNotBlank()) {
+                val typeColor = when {
+                    item.contentTypeTag.equals("SERIES", true) -> Color(0xFF1E88E5)
+                    item.contentTypeTag.equals("DRAMA", true) -> Color(0xFFE53935)
+                    else -> Color(0xFFD50000)
+                }
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(3.dp))
                         .background(typeColor)
-                        .padding(horizontal = 5.dp, vertical = 1.5.dp)
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Text(
-                        text = item.contentTypeTag,
+                        text = item.contentTypeTag.uppercase(),
                         fontFamily = OutfitFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 8.sp,
@@ -738,25 +962,35 @@ fun RecentlyUpdatedCard(
                     )
                 }
             }
+        }
 
-            Spacer(modifier = Modifier.height(6.dp))
+        // Card Footer: Centered Updated Time, Episode Update Info, and Title
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            if (item.timeAgo.isNotBlank()) {
+                Text(
+                    text = item.timeAgo,
+                    fontFamily = OutfitFontFamily,
+                    fontSize = 10.sp,
+                    color = GuddiTextMuted,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1
+                )
+            }
 
-            Text(
-                text = item.timeAgo,
-                fontFamily = OutfitFontFamily,
-                fontSize = 10.sp,
-                color = GuddiTextMuted
-            )
-
-            if (item.seriesEpisodeInfo != null) {
-                Spacer(modifier = Modifier.height(4.dp))
+            if (!item.seriesEpisodeInfo.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(5.dp))
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(4.dp))
-                        .background(Color(0xFF141A29))
-                        .border(0.5.dp, Color(0xFF2E3D5C), RoundedCornerShape(4.dp))
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                        .background(Color(0xFF101920))
+                        .border(0.75.dp, Color(0xFF2E5C4E), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 6.dp, vertical = 3.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -764,21 +998,24 @@ fun RecentlyUpdatedCard(
                         fontFamily = OutfitFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 9.sp,
-                        color = Color(0xFF64B5F6),
-                        maxLines = 1
+                        color = Color(0xFFE0F2F1),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             Text(
                 text = item.title,
                 fontFamily = OutfitFontFamily,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
                 color = Color.White,
+                textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )

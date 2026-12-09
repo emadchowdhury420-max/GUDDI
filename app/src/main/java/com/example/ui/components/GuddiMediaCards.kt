@@ -127,23 +127,25 @@ fun PortraitMediaCard(
                 }
             }
 
-            // Quality Badge (e.g., 4K) top right
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(GuddiBlack.copy(alpha = 0.7f))
-                    .border(0.5.dp, Color(0x44FFFFFF), RoundedCornerShape(3.dp))
-                    .padding(horizontal = 4.dp, vertical = 1.dp)
-            ) {
-                Text(
-                    text = "4K",
-                    fontFamily = OutfitFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 8.sp,
-                    color = GuddiRedPrimary
-                )
+            // Quality Badge top right (real item metadata only)
+            if (item.qualityTag.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(GuddiBlack.copy(alpha = 0.78f))
+                        .border(0.5.dp, Color(0x44FFFFFF), RoundedCornerShape(3.dp))
+                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                ) {
+                    Text(
+                        text = item.qualityTag,
+                        fontFamily = OutfitFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 8.sp,
+                        color = Color.White
+                    )
+                }
             }
 
             // Bottom title overlay for quick scanning
@@ -162,13 +164,23 @@ fun PortraitMediaCard(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                Text(
-                    text = "${item.matchScore}% Match",
-                    fontFamily = OutfitFontFamily,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 10.sp,
-                    color = GuddiGreen
-                )
+                val subMeta = when {
+                    item.imdbRating > 0.0 -> "★ ${item.imdbRating} • ${item.contentTypeTag}"
+                    item.languageTag.isNotBlank() -> "${item.languageTag} • ${item.contentTypeTag}"
+                    item.contentTypeTag.isNotBlank() -> item.contentTypeTag
+                    else -> ""
+                }
+                if (subMeta.isNotBlank()) {
+                    Text(
+                        text = subMeta,
+                        fontFamily = OutfitFontFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 10.sp,
+                        color = GuddiGreen,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }
@@ -297,49 +309,38 @@ fun Top10RankedCard(
     onClick: (MediaItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(
+    Box(
         modifier = modifier
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(bounded = true, color = GuddiRedPrimary),
-                onClick = { onClick(item) }
-            )
-            .testTag("top10_card_${rank}_${item.id}"),
-        verticalAlignment = Alignment.Bottom
+            .padding(start = 24.dp)
+            .testTag("top10_card_${rank}_${item.id}")
     ) {
-        // Giant Stylized Ranking Number in Bebas Neue with GUDDI Red shadow
-        Box(
-            modifier = Modifier
-                .offset(x = 12.dp)
-                .height(180.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            // Shadow layer in GUDDI Red
-            Text(
-                text = "$rank",
-                fontFamily = BebasNeueFontFamily,
-                fontSize = 100.sp,
-                fontWeight = FontWeight.Bold,
-                color = GuddiRedDark.copy(alpha = 0.7f),
-                modifier = Modifier.offset(x = 2.dp, y = 2.dp)
-            )
-
-            // Front layer in metallic silver/white
-            Text(
-                text = "$rank",
-                fontFamily = BebasNeueFontFamily,
-                fontSize = 100.sp,
-                fontWeight = FontWeight.Bold,
-                color = GuddiTextPrimary
-            )
-        }
-
-        // Poster Card
-        PortraitMediaCard(
+        RecentlyUpdatedCard(
             item = item,
             onClick = onClick,
-            cardWidth = 125,
-            cardHeight = 185
+            modifier = Modifier.width(166.dp)
         )
+
+        // Giant Stylized Ranking Number overlapping the bottom-left poster edge (matching reference)
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .offset(x = (-22).dp, y = 26.dp)
+        ) {
+            Text(
+                text = "$rank",
+                fontFamily = BebasNeueFontFamily,
+                fontSize = 74.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF0A141C),
+                modifier = Modifier.offset(x = 2.dp, y = 2.dp)
+            )
+            Text(
+                text = "$rank",
+                fontFamily = BebasNeueFontFamily,
+                fontSize = 74.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF4DD0E1)
+            )
+        }
     }
 }

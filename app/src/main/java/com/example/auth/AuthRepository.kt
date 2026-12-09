@@ -1,8 +1,8 @@
 package com.example.auth
 
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.os.Build
 import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
@@ -10,6 +10,7 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
 import com.example.BuildConfig
 import com.example.R
@@ -21,7 +22,9 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.UserProfileChangeRequest
@@ -36,6 +39,12 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
 class GoogleSignInCancelledException(message: String = "Google Sign-In was cancelled.") : Exception(message)
+
+tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 data class GoogleSignInResult(
     val user: FirebaseUser,
@@ -157,17 +166,26 @@ class AuthRepository(
                 Result.failure(IllegalStateException("Unexpected credential type returned by Google Sign-In."))
             }
         } catch (e: GetCredentialCancellationException) {
-            Log.w(TAG, "Google Sign-In cancelled or dismissed: ${e.message}", e)
+            Log.w(TAG, "Google Sign-In cancelled/aborted (${e.type}): ${e.errorMessage ?: e.message}", e)
             Result.failure(GoogleSignInCancelledException())
         } catch (e: NoCredentialException) {
-            Log.w(TAG, "No Google credential available on device: ${e.message}", e)
+            Log.w(TAG, "No Google credential available on device (${e.type}): ${e.errorMessage ?: e.message}", e)
             Result.failure(
                 IllegalStateException("No Google/Gmail account found on this device. Add a Google account in device settings and try again.")
             )
+        } catch (e: GoogleIdTokenParsingException) {
+            Log.e(TAG, "Invalid Google ID Token returned by Credential Manager: ${e.message}", e)
+            Result.failure(IllegalStateException("Invalid Google ID token received. Check Web Client ID configuration."))
+        } catch (e: GetCredentialException) {
+            Log.e(TAG, "Credential Manager error (${e.type}): ${e.errorMessage ?: e.message}", e)
+            Result.failure(IllegalStateException(e.errorMessage?.toString() ?: e.localizedMessage ?: "Google Sign-In failed."))
+        } catch (e: FirebaseAuthException) {
+            Log.e(TAG, "FirebaseAuth error [${e.errorCode}]: ${e.message}", e)
+            Result.failure(e)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Google Sign-In failed", e)
+            Log.e(TAG, "Google Sign-In failed [${e::class.java.simpleName}]: ${e.localizedMessage}", e)
             Result.failure(e)
         }
     }
@@ -391,20 +409,13 @@ class AuthRepository(
         }
     }
 
-    @SuppressLint("DiscouragedApi")
     private fun resolveDefaultWebClientId(): String? {
-        val resId = appContext.resources.getIdentifier(
-            "default_web_client_id",
-            "string",
-            appContext.packageName
-        )
-        if (resId == 0) return null
-        return runCatching { appContext.getString(resId).trim() }
+        return runCatching { appContext.getString(R.string.default_web_client_id).trim() }
             .getOrNull()
-            ?.takeIf { it.isNotEmpty() }
+            ?.takeIf { it.isNotEmpty() && !it.startsWith("REPLACE") }
     }
 
     companion object {
-        private const val TAG = "AuthRepository"
+        private const val TAG = "Auth"
     }
 }

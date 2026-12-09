@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,20 +19,27 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CollectionsBookmark
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -58,14 +66,18 @@ import com.example.ui.components.GuddiLanguagesSection
 import com.example.ui.components.GuddiRecentlyUpdated
 import com.example.ui.components.GuddiShortcutsAndSearch
 import com.example.ui.components.GuddiSupportAndFaq
+import com.example.ui.components.RecentlyUpdatedCard
+import com.example.ui.components.RecentlyUpdatedHelper
+import com.example.ui.components.Top10RankedCard
 import com.example.ui.theme.BebasNeueFontFamily
 import com.example.ui.theme.GuddiBackground
+import com.example.ui.theme.GuddiBorder
 import com.example.ui.theme.GuddiRedPrimary
 import com.example.ui.theme.GuddiSurface
 import com.example.ui.theme.GuddiSurfaceVariant
 import com.example.ui.theme.GuddiTextMuted
-import com.example.ui.theme.GuddiTextSecondary
 import com.example.ui.theme.OutfitFontFamily
+import kotlinx.coroutines.launch
 
 @Composable
 fun HomeScreen(
@@ -97,14 +109,24 @@ fun HomeScreen(
     var isAgeVerified by remember { mutableStateOf(false) }
     var showAdultContentModal by remember { mutableStateOf(false) }
 
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+
+    // Strict separation between general catalog and Upcoming releases
+    val upcomingItems = remember(publishedContent) {
+        publishedContent.filter { HomeCatalogFilterHelper.isUpcomingItem(it) }
+    }
+
     val mergedCatalog = remember(publishedContent) {
-        val cmsGeneral = publishedContent.filter { !it.isAdult18Plus }
+        val cmsGeneral = publishedContent.filter { HomeCatalogFilterHelper.isGeneralCatalogItem(it) }
         val cmsIds = cmsGeneral.map { it.id }.toSet()
-        cmsGeneral + GuddiCatalogRepository.recentlyUpdatedItems.filter { it.id !in cmsIds && !it.isAdult18Plus }
+        cmsGeneral + GuddiCatalogRepository.recentlyUpdatedItems.filter {
+            it.id !in cmsIds && HomeCatalogFilterHelper.isGeneralCatalogItem(it)
+        }
     }
 
     val heroItems = remember(publishedContent) {
-        val cmsHero = publishedContent.filter { !it.isAdult18Plus }.take(4)
+        val cmsHero = publishedContent.filter { HomeCatalogFilterHelper.isGeneralCatalogItem(it) }.take(4)
         val cmsIds = cmsHero.map { it.id }.toSet()
         (cmsHero + GuddiCatalogRepository.heroCarouselItems.filter { it.id !in cmsIds }).take(6)
     }
@@ -144,42 +166,98 @@ fun HomeScreen(
         activeGenreFilter,
         activeLanguageFilter
     ) {
-        mergedCatalog.filter { item ->
-            val matchesType = when (selectedContentType) {
-                "Movies" -> item.contentTypeTag.equals("MOVIE", ignoreCase = true)
-                "Series" -> item.contentTypeTag.equals("SERIES", ignoreCase = true) ||
-                    item.contentTypeTag.equals("DRAMA", ignoreCase = true)
-                else -> true
-            }
-            val matchesSearch = searchQuery.isBlank() ||
-                item.title.contains(searchQuery, ignoreCase = true) ||
-                item.genres.any { it.contains(searchQuery, ignoreCase = true) } ||
-                item.languageTag.contains(searchQuery, ignoreCase = true) ||
-                item.audioLanguages.any { it.contains(searchQuery, ignoreCase = true) }
+        HomeCatalogFilterHelper.filterItems(
+            items = mergedCatalog,
+            selectedContentType = selectedContentType,
+            searchQuery = searchQuery,
+            activeGenreFilter = activeGenreFilter,
+            activeLanguageFilter = activeLanguageFilter
+        )
+    }
 
-            val genreFilter = activeGenreFilter
-            val langFilter = activeLanguageFilter
+    val collectionGroups = remember(mergedCatalog) {
+        HomeCatalogFilterHelper.buildCollectionGroups(mergedCatalog)
+    }
 
-            val matchesGenre = genreFilter == null ||
-                item.genres.any { it.equals(genreFilter, ignoreCase = true) } ||
-                item.industries.any { it.equals(genreFilter, ignoreCase = true) } ||
-                item.title.contains(genreFilter, ignoreCase = true) ||
-                item.synopsis.contains(genreFilter, ignoreCase = true) ||
-                item.tagline.contains(genreFilter, ignoreCase = true) ||
-                (genreFilter.equals("Netflix", ignoreCase = true) && (item.isGuddiOriginal || item.industries.any { it.contains("Hollywood", ignoreCase = true) || it.contains("Bollywood", ignoreCase = true) || it.contains("Netflix", ignoreCase = true) })) ||
-                (genreFilter.equals("Prime", ignoreCase = true) && (item.title.contains("Panchayat", ignoreCase = true) || item.genres.any { it.contains("Comedy", ignoreCase = true) } || item.industries.any { it.contains("Prime", ignoreCase = true) })) ||
-                (genreFilter.equals("Chorki", ignoreCase = true) && (item.title.contains("Palestine", ignoreCase = true) || item.title.contains("DeSu", ignoreCase = true) || item.industries.any { it.contains("Dhallywood", ignoreCase = true) || it.contains("Chorki", ignoreCase = true) })) ||
-                (genreFilter.equals("Hoichoi", ignoreCase = true) && (item.title.contains("Feluda", ignoreCase = true) || item.title.contains("Byomkesh", ignoreCase = true) || item.languageTag.contains("BANGLA", ignoreCase = true) || item.industries.any { it.contains("Hoichoi", ignoreCase = true) })) ||
-                (genreFilter.equals("JioHotstar", ignoreCase = true) && (item.genres.any { it.contains("Drama", ignoreCase = true) || it.contains("Action", ignoreCase = true) } || item.industries.any { it.contains("Hotstar", ignoreCase = true) })) ||
-                (genreFilter.equals("SonyLiv", ignoreCase = true) && (item.genres.any { it.contains("Crime", ignoreCase = true) || it.contains("Thriller", ignoreCase = true) } || item.industries.any { it.contains("SonyLiv", ignoreCase = true) })) ||
-                (genreFilter.equals("Zee5", ignoreCase = true) && (item.genres.any { it.contains("Suspense", ignoreCase = true) || it.contains("Mystery", ignoreCase = true) || it.contains("Thriller", ignoreCase = true) } || item.languageTag.contains("HINDI", ignoreCase = true) || item.industries.any { it.contains("Zee5", ignoreCase = true) })) ||
-                (genreFilter.equals("Bongo", ignoreCase = true) && (item.languageTag.contains("BANGLA", ignoreCase = true) || item.industries.any { it.contains("Bongo", ignoreCase = true) }))
-            val matchesLang = langFilter == null ||
-                item.languageTag.contains(langFilter, ignoreCase = true) ||
-                item.audioLanguages.any { it.contains(langFilter, ignoreCase = true) }
-
-            matchesType && matchesSearch && matchesGenre && matchesLang
+    val top10Items = remember(mergedCatalog) {
+        mergedCatalog.filter { it.isTop10 || it.imdbRating >= 8.5 }.take(10)
+            .ifEmpty { mergedCatalog.take(10) }
+    }
+    val newAndPopularItems = remember(mergedCatalog) {
+        mergedCatalog.filter {
+            RecentlyUpdatedHelper.isNewUpload(it) ||
+                RecentlyUpdatedHelper.parseViewCount(it.viewCount) >= 50_000.0 ||
+                it.isPinned
+        }.take(12)
+    }
+    val seriesItems = remember(mergedCatalog) {
+        mergedCatalog.filter {
+            it.contentTypeTag.equals("SERIES", ignoreCase = true) ||
+                it.contentTypeTag.equals("DRAMA", ignoreCase = true)
         }
+    }
+    val dramaItems = remember(mergedCatalog) {
+        mergedCatalog.filter { HomeCatalogFilterHelper.matchesCategoryOrGenre(it, "K/J/C Drama") }
+    }
+    val southIndianItems = remember(mergedCatalog) {
+        mergedCatalog.filter { HomeCatalogFilterHelper.matchesCategoryOrGenre(it, "South Indian") }
+    }
+    val ongoingItems = remember(mergedCatalog) {
+        mergedCatalog.filter { HomeCatalogFilterHelper.matchesCategoryOrGenre(it, "Ongoing Series") }
+    }
+    val animeItems = remember(mergedCatalog) {
+        mergedCatalog.filter { HomeCatalogFilterHelper.matchesCategoryOrGenre(it, "Anime Zone") }
+    }
+    val animationItems = remember(mergedCatalog) {
+        mergedCatalog.filter { HomeCatalogFilterHelper.matchesCategoryOrGenre(it, "Animation") }
+    }
+
+    val activeFilterSummary = remember(
+        selectedContentType,
+        searchQuery,
+        activeGenreFilter,
+        activeLanguageFilter
+    ) {
+        buildList {
+            if (selectedContentType != "All") add("Type: $selectedContentType")
+            if (searchQuery.isNotBlank()) add("Search: \"${searchQuery.trim()}\"")
+            if (!activeGenreFilter.isNullOrBlank()) add("Category/Genre: $activeGenreFilter")
+            if (!activeLanguageFilter.isNullOrBlank()) add("Language: $activeLanguageFilter")
+        }.takeIf { it.isNotEmpty() }?.joinToString(" • ")
+    }
+
+    val displaySectionTitle = remember(activeGenreFilter, activeLanguageFilter, searchQuery, selectedContentType) {
+        when {
+            !activeGenreFilter.isNullOrBlank() -> activeGenreFilter!!.uppercase()
+            !activeLanguageFilter.isNullOrBlank() -> activeLanguageFilter!!.uppercase()
+            searchQuery.isNotBlank() -> "SEARCH RESULTS"
+            selectedContentType != "All" -> selectedContentType.uppercase()
+            else -> "RECENTLY UPDATED"
+        }
+    }
+
+    val clearAllFilters: () -> Unit = {
+        selectedContentType = "All"
+        searchQuery = ""
+        activeGenreFilter = null
+        activeLanguageFilter = null
+    }
+
+    // Compute exact LazyColumn item index of the primary 30-card display section
+    val hasActiveChips = activeGenreFilter != null || activeLanguageFilter != null
+    val recentlyUpdatedItemIndex = 4 +
+        (if (hasActiveChips) 1 else 0) +
+        (if (continueWatchingItems.isNotEmpty()) 1 else 0)
+
+    val scrollToDisplayArea: () -> Unit = {
+        coroutineScope.launch {
+            listState.animateScrollToItem(recentlyUpdatedItemIndex)
+        }
+    }
+
+    val applyCategoryFilter: (String) -> Unit = { filterKey ->
+        activeGenreFilter = filterKey
+        scrollToDisplayArea()
     }
 
     Box(
@@ -188,12 +266,13 @@ fun HomeScreen(
             .background(GuddiBackground)
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("home_dashboard_scroll"),
             contentPadding = PaddingValues(bottom = 100.dp)
         ) {
-            // 1. Featured Hero Carousel Banner
+            // 0. Featured Hero Carousel Banner
             item {
                 GuddiHeroCarouselBanner(
                     items = heroItems,
@@ -205,7 +284,7 @@ fun HomeScreen(
                 )
             }
 
-            // 1b. Bhoot.com Bengali Horror Audio Platform Entry Point Banner
+            // 1. Bhoot.com Bengali Horror Audio Platform Entry Point Banner
             item {
                 BhootEntryBanner(onClick = onBhootClick)
             }
@@ -217,46 +296,48 @@ fun HomeScreen(
                     onFilterSelected = { selectedContentType = it },
                     searchQuery = searchQuery,
                     onSearchQueryChange = { searchQuery = it },
-                    onSearchSubmit = { query -> searchQuery = query },
+                    onSearchSubmit = { query ->
+                        searchQuery = query
+                        if (query.isNotBlank()) scrollToDisplayArea()
+                    },
                     shortcutTiles = shortcutTiles,
                     onShortcutClick = { tile ->
-                        activeGenreFilter = if (activeGenreFilter == tile.label) null else tile.label
+                        val next = if (activeGenreFilter == tile.label) null else tile.label
+                        activeGenreFilter = next
+                        if (next != null) scrollToDisplayArea()
                     },
                     ottPlatforms = ottPlatforms,
                     onOttPlatformClick = { platform ->
-                        activeGenreFilter = if (activeGenreFilter == platform.name) null else platform.name
+                        val next = if (activeGenreFilter == platform.name) null else platform.name
+                        activeGenreFilter = next
+                        if (next != null) scrollToDisplayArea()
                     },
                     specialZones = specialZones,
                     onSpecialZoneClick = { zone ->
-                        activeGenreFilter = if (activeGenreFilter == zone.label) null else zone.label
+                        val next = if (activeGenreFilter == zone.label) null else zone.label
+                        activeGenreFilter = next
+                        if (next != null) scrollToDisplayArea()
                     },
                     onAdultSectionClick = {
-                        if (isAgeVerified) {
-                            showAdultContentModal = true
-                        } else {
-                            showAgeVerification = true
-                        }
+                        if (isAgeVerified) showAdultContentModal = true else showAgeVerification = true
                     },
                     activeOttFilter = activeGenreFilter,
                     onAllOttClick = { activeGenreFilter = null },
                     activeLanguageFilter = activeLanguageFilter,
                     onQuickGenreFilter = { genre ->
                         activeGenreFilter = if (activeGenreFilter == genre) null else genre
+                        if (activeGenreFilter != null) scrollToDisplayArea()
                     },
                     onQuickLanguageFilter = { lang ->
                         activeLanguageFilter = if (activeLanguageFilter == lang) null else lang
+                        if (activeLanguageFilter != null) scrollToDisplayArea()
                     },
-                    onClearAllFilters = {
-                        selectedContentType = "All"
-                        searchQuery = ""
-                        activeGenreFilter = null
-                        activeLanguageFilter = null
-                    }
+                    onClearAllFilters = clearAllFilters
                 )
             }
 
-            // Active Filter Indicator Chip Bar
-            if (activeGenreFilter != null || activeLanguageFilter != null) {
+            // Active Filter Indicator Chip Bar (optional item)
+            if (hasActiveChips) {
                 item {
                     Row(
                         modifier = Modifier
@@ -275,7 +356,7 @@ fun HomeScreen(
                 }
             }
 
-            // 2b. Approved 320x50 Home Banner Ad Slot (suppressed automatically for active subscribers)
+            // Approved 320x50 Home Banner Ad Slot (suppressed automatically for active subscribers)
             item {
                 GuddiBannerAdSlot(
                     placement = AdPlacement.HOME_BANNER,
@@ -284,7 +365,7 @@ fun HomeScreen(
                 )
             }
 
-            // Continue Watching Row (synced from Firestore)
+            // Continue Watching Row (optional item)
             if (continueWatchingItems.isNotEmpty()) {
                 item {
                     Spacer(modifier = Modifier.height(16.dp))
@@ -311,19 +392,181 @@ fun HomeScreen(
                 }
             }
 
-            item { Spacer(modifier = Modifier.height(24.dp)) }
+            item { Spacer(modifier = Modifier.height(20.dp)) }
 
-            // 3. Recently Updated Section
-            item {
+            // PART 01 & PART 04: Primary 30-Card 2-Column Display & Combined Search Results Area
+            item(key = "recently_updated_anchor") {
                 GuddiRecentlyUpdated(
                     items = filteredRecentlyUpdated,
+                    onMediaClick = onMediaClick,
+                    sectionTitle = displaySectionTitle,
+                    activeFilterSummary = activeFilterSummary,
+                    onClearFilter = clearAllFilters
+                )
+            }
+
+            // PART 02: Upcoming Movies Section (strictly isolated from general catalog)
+            item(key = "upcoming_movies_section") {
+                Spacer(modifier = Modifier.height(24.dp))
+                UpcomingMoviesSection(
+                    upcomingItems = upcomingItems,
                     onMediaClick = onMediaClick
                 )
             }
 
+            // PART 03: Exact Category Display Sequence (1..10)
+            // 1. Top 10 This Week
+            item {
+                Spacer(modifier = Modifier.height(24.dp))
+                CategorySectionHeader(
+                    title = "TOP 10 THIS WEEK",
+                    iconRes = "🏆",
+                    onShowAllClick = { applyCategoryFilter("Top 10") }
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    itemsIndexed(top10Items, key = { _, item -> "top10_${item.id}" }) { index, item ->
+                        Top10RankedCard(
+                            rank = index + 1,
+                            item = item,
+                            onClick = onMediaClick
+                        )
+                    }
+                }
+            }
+
+            // 2. Collections
+            item {
+                Spacer(modifier = Modifier.height(24.dp))
+                CategorySectionHeader(
+                    title = "COLLECTIONS",
+                    iconRes = "📚",
+                    onShowAllClick = { applyCategoryFilter("Collections") }
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(collectionGroups, key = { it.id }) { group ->
+                        CollectionGroupCard(
+                            group = group,
+                            onClick = { applyCategoryFilter(group.filterKey) }
+                        )
+                    }
+                }
+            }
+
+            // 3. New & Popular
+            item {
+                CategoryCarouselSection(
+                    title = "NEW & POPULAR",
+                    iconRes = "🔥",
+                    items = newAndPopularItems,
+                    onShowAllClick = { applyCategoryFilter("New & Popular") },
+                    onMediaClick = onMediaClick
+                )
+            }
+
+            // 4. Series & TV Shows
+            item {
+                CategoryCarouselSection(
+                    title = "SERIES & TV SHOWS",
+                    iconRes = "📺",
+                    items = seriesItems,
+                    onShowAllClick = { applyCategoryFilter("Series") },
+                    onMediaClick = onMediaClick
+                )
+            }
+
+            // 5. K/J/C Drama
+            item {
+                CategoryCarouselSection(
+                    title = "K/J/C DRAMA",
+                    iconRes = "🇰🇷",
+                    items = dramaItems,
+                    onShowAllClick = { applyCategoryFilter("K/J/C Drama") },
+                    onMediaClick = onMediaClick
+                )
+            }
+
+            // 6. South Indian
+            item {
+                CategoryCarouselSection(
+                    title = "SOUTH INDIAN",
+                    iconRes = "🎬",
+                    items = southIndianItems,
+                    onShowAllClick = { applyCategoryFilter("South Indian") },
+                    onMediaClick = onMediaClick
+                )
+            }
+
+            // 7. Ongoing Series
+            item {
+                CategoryCarouselSection(
+                    title = "ONGOING SERIES",
+                    iconRes = "⏳",
+                    items = ongoingItems,
+                    onShowAllClick = { applyCategoryFilter("Ongoing Series") },
+                    onMediaClick = onMediaClick
+                )
+            }
+
+            // 8. Anime Zone
+            item {
+                CategoryCarouselSection(
+                    title = "ANIME ZONE",
+                    iconRes = "🍥",
+                    items = animeItems,
+                    onShowAllClick = { applyCategoryFilter("Anime Zone") },
+                    onMediaClick = onMediaClick
+                )
+            }
+
+            // 9. Animation
+            item {
+                CategoryCarouselSection(
+                    title = "ANIMATION",
+                    iconRes = "🎨",
+                    items = animationItems,
+                    onShowAllClick = { applyCategoryFilter("Animation") },
+                    onMediaClick = onMediaClick
+                )
+            }
+
+            // 10. Other Existing Categories: 18+ Adult (Age-Gated)
+            item {
+                Spacer(modifier = Modifier.height(24.dp))
+                CategorySectionHeader(
+                    title = "18+ ADULT",
+                    iconRes = "🔞",
+                    onShowAllClick = {
+                        if (isAgeVerified) showAdultContentModal = true else showAgeVerification = true
+                    }
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(adultPool, key = { "adult_${it.id}" }) { item ->
+                        RecentlyUpdatedCard(
+                            item = item,
+                            onClick = {
+                                if (isAgeVerified) onMediaClick(item) else showAgeVerification = true
+                            },
+                            modifier = Modifier.width(166.dp)
+                        )
+                    }
+                }
+            }
+
             item { Spacer(modifier = Modifier.height(16.dp)) }
 
-            // 3b. Approved 320x50 Browse Banner Ad Slot between Recently Updated & Genres
+            // Browse Banner Ad Slot
             item {
                 GuddiBannerAdSlot(
                     placement = AdPlacement.BROWSE_BANNER,
@@ -334,31 +577,35 @@ fun HomeScreen(
 
             item { Spacer(modifier = Modifier.height(12.dp)) }
 
-            // 4. Genres Section (2-Column Grid)
+            // Genres Section (2-Column Grid -> filters directly into top 30 display area)
             item {
                 GuddiGenresSection(
                     genres = genres,
                     onGenreClick = { genre ->
-                        activeGenreFilter = if (activeGenreFilter == genre.name) null else genre.name
+                        val next = if (activeGenreFilter == genre.name) null else genre.name
+                        activeGenreFilter = next
+                        if (next != null) scrollToDisplayArea()
                     }
                 )
             }
 
             item { Spacer(modifier = Modifier.height(28.dp)) }
 
-            // 5. Languages Section (2-Column Grid)
+            // Languages Section (2-Column Grid -> filters directly into top 30 display area)
             item {
                 GuddiLanguagesSection(
                     languages = languages,
                     onLanguageClick = { lang ->
-                        activeLanguageFilter = if (activeLanguageFilter == lang.name) null else lang.name
+                        val next = if (activeLanguageFilter == lang.name) null else lang.name
+                        activeLanguageFilter = next
+                        if (next != null) scrollToDisplayArea()
                     }
                 )
             }
 
             item { Spacer(modifier = Modifier.height(28.dp)) }
 
-            // 6. Community Support & FAQ Section
+            // Community Support & FAQ Section
             item {
                 GuddiSupportAndFaq(
                     faqs = faqs,
@@ -367,7 +614,7 @@ fun HomeScreen(
                 )
             }
 
-            // 7. Footer Branding
+            // Footer Branding
             item {
                 Column(
                     modifier = Modifier
@@ -395,12 +642,7 @@ fun HomeScreen(
 
         // Floating Top Header overlaying the Hero banner
         GuddiHeader(
-            onLogoClick = {
-                selectedContentType = "All"
-                searchQuery = ""
-                activeGenreFilter = null
-                activeLanguageFilter = null
-            },
+            onLogoClick = clearAllFilters,
             onCastClick = onCastClick,
             onSubscribeClick = onSubscribeClick,
             onNotificationClick = onNotificationClick,
@@ -426,6 +668,152 @@ fun HomeScreen(
                 items = adultPool,
                 onDismiss = { showAdultContentModal = false },
                 onMediaClick = onMediaClick
+            )
+        }
+    }
+}
+
+@Composable
+private fun CategoryCarouselSection(
+    title: String,
+    iconRes: String,
+    items: List<MediaItem>,
+    onShowAllClick: () -> Unit,
+    onMediaClick: (MediaItem) -> Unit
+) {
+    Spacer(modifier = Modifier.height(24.dp))
+    CategorySectionHeader(
+        title = title,
+        iconRes = iconRes,
+        onShowAllClick = onShowAllClick
+    )
+    Spacer(modifier = Modifier.height(10.dp))
+    if (items.isEmpty()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(GuddiSurface)
+                .border(1.dp, GuddiBorder, RoundedCornerShape(10.dp))
+                .clickable(onClick = onShowAllClick)
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "No titles published in $title yet",
+                fontFamily = OutfitFontFamily,
+                fontSize = 12.sp,
+                color = GuddiTextMuted
+            )
+            Text(
+                text = "Browse ›",
+                fontFamily = OutfitFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                color = Color(0xFF00BFA5)
+            )
+        }
+    } else {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            items(items, key = { "${title}_${it.id}" }) { item ->
+                RecentlyUpdatedCard(
+                    item = item,
+                    onClick = onMediaClick,
+                    modifier = Modifier.width(166.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CollectionGroupCard(
+    group: HomeCollectionGroup,
+    onClick: () -> Unit
+) {
+    val previewPosters = group.items.map { it.posterUrl }.filter { it.isNotBlank() }.take(3)
+    Column(
+        modifier = Modifier
+            .width(190.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0xFF0D1117))
+            .border(1.dp, Color(0xFF232B38), RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .testTag("collection_card_${group.id}")
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(110.dp)
+                .background(GuddiSurfaceVariant)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                previewPosters.forEach { poster ->
+                    AsyncImage(
+                        model = poster,
+                        contentDescription = group.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color(0xCC0D1117))
+                        )
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color(0xFF00796B))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = "${group.items.size} titles",
+                    fontFamily = OutfitFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                    color = Color.White
+                )
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Default.CollectionsBookmark,
+                contentDescription = null,
+                tint = Color(0xFF00BFA5),
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = group.title,
+                fontFamily = OutfitFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -498,5 +886,240 @@ private fun ContinueWatchingCard(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
         )
+    }
+}
+
+@Composable
+private fun CategorySectionHeader(
+    title: String,
+    iconRes: String,
+    onShowAllClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height(20.dp)
+                    .background(Color(0xFF00BFA5), RoundedCornerShape(2.dp))
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "$iconRes $title",
+                fontFamily = BebasNeueFontFamily,
+                fontSize = 20.sp,
+                letterSpacing = 1.sp,
+                color = Color.White
+            )
+        }
+        Surface(
+            onClick = onShowAllClick,
+            shape = RoundedCornerShape(8.dp),
+            color = GuddiSurfaceVariant,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .border(1.dp, Color(0xFF2C323E), RoundedCornerShape(8.dp))
+        ) {
+            Text(
+                text = "Show All ›",
+                fontFamily = OutfitFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 11.sp,
+                color = Color.White,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun UpcomingMoviesSection(
+    upcomingItems: List<MediaItem>,
+    onMediaClick: (MediaItem) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("upcoming_movies_section")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .width(4.dp)
+                        .height(20.dp)
+                        .background(GuddiRedPrimary, RoundedCornerShape(2.dp))
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "UPCOMING MOVIES & SERIES",
+                    fontFamily = BebasNeueFontFamily,
+                    fontSize = 20.sp,
+                    letterSpacing = 1.sp,
+                    color = Color.White
+                )
+            }
+            if (upcomingItems.isNotEmpty()) {
+                Text(
+                    text = "${upcomingItems.size} scheduled",
+                    fontFamily = OutfitFontFamily,
+                    fontSize = 11.sp,
+                    color = Color(0xFFFFB300)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        if (upcomingItems.isEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(GuddiSurface)
+                    .border(1.dp, GuddiBorder, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Schedule,
+                    contentDescription = "Upcoming Schedule",
+                    tint = Color(0xFFFFB300),
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = "No upcoming releases scheduled yet. Admin-published upcoming titles will appear separately here.",
+                    fontFamily = OutfitFontFamily,
+                    fontSize = 12.sp,
+                    color = GuddiTextMuted
+                )
+            }
+        } else {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(upcomingItems, key = { "upcoming_${it.id}" }) { item ->
+                    val releaseBadge = item.releaseDateLabel.ifBlank {
+                        if (item.releaseYear > 0) "${item.releaseYear}" else "COMING SOON"
+                    }
+                    Column(
+                        modifier = Modifier
+                            .width(156.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF0A0B0F))
+                            .border(1.dp, Color(0xFF282E3A), RoundedCornerShape(10.dp))
+                            .clickable { onMediaClick(item) }
+                            .testTag("upcoming_card_${item.id}")
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(220.dp)
+                        ) {
+                            AsyncImage(
+                                model = item.posterUrl,
+                                contentDescription = item.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(6.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(Color(0xFFFF8F00))
+                                    .padding(horizontal = 6.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = releaseBadge,
+                                    fontFamily = BebasNeueFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp,
+                                    color = Color.Black
+                                )
+                            }
+                            if (item.qualityTag.isNotBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(6.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(Color(0xFF103F7F))
+                                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = item.qualityTag,
+                                        fontFamily = OutfitFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 8.sp,
+                                        color = Color.White
+                                    )
+                                }
+                            }
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 8.dp)
+                        ) {
+                            if (item.languageTag.isNotBlank() || item.contentTypeTag.isNotBlank()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (item.languageTag.isNotBlank()) {
+                                        Text(
+                                            text = item.languageTag,
+                                            fontFamily = OutfitFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 8.sp,
+                                            color = Color(0xFF00E676),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                    } else {
+                                        Spacer(modifier = Modifier.width(1.dp))
+                                    }
+                                    if (item.contentTypeTag.isNotBlank()) {
+                                        Text(
+                                            text = item.contentTypeTag.uppercase(),
+                                            fontFamily = OutfitFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 8.sp,
+                                            color = Color(0xFFFFB300)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                            }
+                            Text(
+                                text = item.title,
+                                fontFamily = OutfitFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                color = Color.White,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }

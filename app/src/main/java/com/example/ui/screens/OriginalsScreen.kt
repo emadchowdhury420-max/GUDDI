@@ -222,13 +222,19 @@ fun OriginalsScreen(
 
                         Spacer(modifier = Modifier.height(6.dp))
 
-                        Text(
-                            text = "${original.matchScore}% Match • ${original.genres.joinToString(", ")}",
-                            fontFamily = OutfitFontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 10.sp,
-                            color = GuddiTextSecondary
-                        )
+                        val infoParts = buildList {
+                            if (original.matchScore > 0) add("${original.matchScore}% Match")
+                            if (original.genres.isNotEmpty()) add(original.genres.joinToString(", "))
+                        }.joinToString(" • ")
+                        if (infoParts.isNotBlank()) {
+                            Text(
+                                text = infoParts,
+                                fontFamily = OutfitFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 10.sp,
+                                color = GuddiTextSecondary
+                            )
+                        }
                     }
                 }
             }
