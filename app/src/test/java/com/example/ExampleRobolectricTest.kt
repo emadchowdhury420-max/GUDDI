@@ -1511,6 +1511,28 @@ class ExampleRobolectricTest {
         assertFalse(ownerProfile.toCreateMap().containsKey("isAdmin"))
         assertFalse(normalProfile.toCreateMap().containsKey("role"))
     }
+
+    @Test
+    fun `verify Subscription Free Trial activation, ad suppression, and expiry logic`() {
+        val now = 1_700_000_000_000L
+        val activeTrialSub = SubscriptionRecord(
+            subId = "u1_trial",
+            userId = "u1",
+            planName = "GUDDI Ad-Free Pass (Free Trial)",
+            status = "TRIAL",
+            adFreeActive = true,
+            expiresAtMillis = now + 7L * 24L * 3600_000L
+        )
+        val eligibility = AdEligibilityResolver.resolve(listOf(activeTrialSub), emptyList(), now)
+        assertFalse(eligibility.shouldShowAds)
+        assertEquals(SubscriptionAdStatus.ACTIVE, eligibility.subscriptionStatus)
+        assertEquals("GUDDI Ad-Free Pass (Free Trial)", eligibility.planName)
+
+        val expiredTrialSub = activeTrialSub.copy(expiresAtMillis = now - 1000L)
+        val expiredEligibility = AdEligibilityResolver.resolve(listOf(expiredTrialSub), emptyList(), now)
+        assertTrue(expiredEligibility.shouldShowAds)
+        assertEquals(SubscriptionAdStatus.EXPIRED, expiredEligibility.subscriptionStatus)
+    }
 }
 
 

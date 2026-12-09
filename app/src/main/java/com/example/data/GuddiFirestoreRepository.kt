@@ -548,11 +548,15 @@ class GuddiFirestoreRepository(
             path = "subscriptions/$docId"
             val docRef = db.collection("subscriptions").document(docId)
             val doc = docRef.get().await()
+            val sevenDaysMillis = 7L * 24L * 3600_000L
+            val expiresTimestamp = Timestamp(java.util.Date(System.currentTimeMillis() + sevenDaysMillis))
+
             if (doc.exists()) {
                 docRef.update(
                     mapOf(
                         "status" to "TRIAL",
                         "adFreeActive" to true,
+                        "expiresAt" to expiresTimestamp,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 ).await()
@@ -560,9 +564,10 @@ class GuddiFirestoreRepository(
                 docRef.set(
                     mapOf(
                         "userId" to uid,
-                        "planName" to "GUDDI Ad-Free Pass",
+                        "planName" to "GUDDI Ad-Free Pass (Free Trial)",
                         "status" to "TRIAL",
                         "adFreeActive" to true,
+                        "expiresAt" to expiresTimestamp,
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )

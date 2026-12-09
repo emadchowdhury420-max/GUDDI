@@ -182,15 +182,37 @@ fun MyGuddiScreen(
                 Spacer(modifier = Modifier.width(14.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = userProfile?.displayName?.ifBlank { "GUDDI STREAMER" } ?: "GUDDI STREAMER",
-                        fontFamily = BebasNeueFontFamily,
-                        fontSize = 22.sp,
-                        letterSpacing = 0.8.sp,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = userProfile?.displayName?.ifBlank { "GUDDI STREAMER" } ?: "GUDDI STREAMER",
+                            fontFamily = BebasNeueFontFamily,
+                            fontSize = 22.sp,
+                            letterSpacing = 0.8.sp,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (adFreeEffective) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(0xFFFFD700))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    .testTag("my_guddi_premium_vip_badge")
+                            ) {
+                                Text(
+                                    text = "👑 VIP PREMIUM",
+                                    fontFamily = BebasNeueFontFamily,
+                                    fontSize = 11.sp,
+                                    color = Color.Black
+                                )
+                            }
+                        }
+                    }
                     Text(
                         text = when {
                             !userProfile?.email.isNullOrBlank() && !userProfile?.phoneNumber.isNullOrBlank() ->
