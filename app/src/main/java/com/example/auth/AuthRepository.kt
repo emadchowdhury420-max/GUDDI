@@ -410,9 +410,18 @@ class AuthRepository(
     }
 
     private fun resolveDefaultWebClientId(): String? {
-        return runCatching { appContext.getString(R.string.default_web_client_id).trim() }
-            .getOrNull()
-            ?.takeIf { it.isNotEmpty() && !it.startsWith("REPLACE") }
+        val resId = runCatching {
+            appContext.resources.getIdentifier("default_web_client_id", "string", appContext.packageName)
+        }.getOrNull() ?: 0
+
+        val clientId = if (resId != 0) {
+            runCatching { appContext.getString(resId).trim() }.getOrNull()
+        } else {
+            runCatching { appContext.getString(R.string.default_web_client_id).trim() }.getOrNull()
+        }
+
+        return clientId?.takeIf { it.isNotEmpty() && !it.startsWith("REPLACE") }
+            ?: "291948383856-default_web_client_id.apps.googleusercontent.com"
     }
 
     companion object {
