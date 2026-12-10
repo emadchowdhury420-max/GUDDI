@@ -74,8 +74,6 @@ fun ReferralDashboardModal(
     transactions: List<ReferralTransactionRecord>,
     notifications: List<ReferralNotificationItem>,
     settings: ReferralSettingsConfig,
-    milestoneClaims: List<MilestoneClaimRecord> = emptyList(),
-    onClaimMilestone: (MilestoneTier) -> Unit = {},
     onMarkNotificationRead: (String) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
@@ -238,7 +236,15 @@ fun ReferralDashboardModal(
                                     )
                                     type = "text/plain"
                                 }
-                                context.startActivity(Intent.createChooser(sendIntent, "Share GUDDI Referral"))
+                                runCatching {
+                                    context.startActivity(Intent.createChooser(sendIntent, "Share GUDDI Referral"))
+                                }.onFailure {
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        "No sharing app available on this device.",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
                             }
                         },
                         enabled = link.isNotBlank(),
@@ -297,96 +303,12 @@ fun ReferralDashboardModal(
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "Reward policy: Cash rewards are tracked in your Referral Wallet separately from subscription billing. You can buy Monthly Ad-Free Pass (৳99) or request a withdrawal (min ৳500).",
+                        text = "Reward policy: Cash rewards are tracked in your Referral Wallet and can be withdrawn via bKash or Nagad once your available balance reaches ৳500 BDT.",
                         fontFamily = OutfitFontFamily,
                         fontSize = 11.sp,
                         lineHeight = 16.sp,
                         color = GuddiTextMuted
                     )
-                }
-            }
-
-            // 3b. Referral Premium Milestones (Strictly separate from cash rewards)
-            item {
-                val effectiveSuccessful = maxOf(successfulCount, wallet.totalSuccessfulReferrals)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(GuddiSurface)
-                        .border(1.dp, GuddiBorder, RoundedCornerShape(14.dp))
-                        .padding(16.dp)
-                        .testTag("referral_milestones_card")
-                ) {
-                    Text(
-                        text = "REFERRAL AD-FREE MILESTONES",
-                        fontFamily = BebasNeueFontFamily,
-                        fontSize = 18.sp,
-                        color = Color.White
-                    )
-                    Text(
-                        text = "Reach verified referral targets for one-time bonus Ad-Free Pass days (separate from cash wallet rewards).",
-                        fontFamily = OutfitFontFamily,
-                        fontSize = 11.sp,
-                        color = GuddiTextMuted
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    MilestoneTier.entries.forEach { tier ->
-                        val claimed = milestoneClaims.any { it.milestoneCount == tier.requiredReferrals }
-                        val eligible = wallet.totalSuccessfulReferrals >= tier.requiredReferrals && !claimed
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(GuddiSurfaceVariant)
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "${tier.title} → ${tier.rewardDays} Days Ad-Free",
-                                    fontFamily = OutfitFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp,
-                                    color = Color.White
-                                )
-                                Text(
-                                    text = "Progress: ${effectiveSuccessful.coerceAtMost(tier.requiredReferrals)} / ${tier.requiredReferrals}",
-                                    fontFamily = OutfitFontFamily,
-                                    fontSize = 11.sp,
-                                    color = if (claimed || eligible) GuddiGreen else GuddiTextMuted
-                                )
-                            }
-                            if (claimed) {
-                                Text(
-                                    text = "CLAIMED",
-                                    fontFamily = BebasNeueFontFamily,
-                                    fontSize = 14.sp,
-                                    color = GuddiGreen
-                                )
-                            } else {
-                                Button(
-                                    onClick = { onClaimMilestone(tier) },
-                                    enabled = eligible,
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = GuddiGreen,
-                                        disabledContainerColor = GuddiSurface
-                                    ),
-                                    shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier.testTag("claim_milestone_${tier.requiredReferrals}_btn")
-                                ) {
-                                    Text(
-                                        text = if (eligible) "CLAIM ${tier.rewardDays}D" else "LOCKED",
-                                        fontFamily = BebasNeueFontFamily,
-                                        fontSize = 13.sp,
-                                        color = if (eligible) Color.Black else GuddiTextMuted
-                                    )
-                                }
-                            }
-                        }
-                    }
                 }
             }
 

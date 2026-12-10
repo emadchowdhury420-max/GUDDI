@@ -2,12 +2,10 @@ package com.example.data
 
 import android.content.Context
 import android.util.Log
-import com.example.ads.AdEligibilityResolver
 import com.example.ads.AdEligibilityState
 import com.example.ads.AdProvider
 import com.example.ads.AdSettingsConfig
-import com.example.ads.PaymentRequestStatusRecord
-import com.example.ads.SubscriptionRecord
+import com.example.ads.SubscriptionAdStatus
 import com.example.model.ContinueWatchingEntry
 import com.example.model.EpisodeItem
 import com.example.model.GenreItem
@@ -17,8 +15,6 @@ import com.example.model.SeasonItem
 import com.example.profile.AccountDeletionRequestRecord
 import com.example.profile.GuddiAppearancePreference
 import com.example.profile.GuddiCompanyInfo
-import com.example.profile.PaymentHistoryItem
-import com.example.profile.SubscriptionDetailsItem
 import com.example.profile.SupportSettingsConfig
 import com.example.profile.UserProfilePreferences
 import com.example.profile.WatchHistoryEntryItem
@@ -31,12 +27,10 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
@@ -112,8 +106,11 @@ class GuddiFirestoreRepository(
                 emit(emptyList())
             }
 
-    fun observeUserWatchlist(userId: String): Flow<Set<String>> =
-        db.collection("watchlist")
+    fun observeUserWatchlist(userId: String): Flow<Set<String>> {
+        if (userId.isBlank() || auth.currentUser?.uid != userId) {
+            return flowOf(emptySet())
+        }
+        return db.collection("watchlist")
             .whereEqualTo("userId", userId)
             .snapshots()
             .map { snapshot ->
@@ -129,9 +126,13 @@ class GuddiFirestoreRepository(
                 }
                 emit(emptySet())
             }
+    }
 
-    fun observeContinueWatching(userId: String): Flow<Map<String, ContinueWatchingEntry>> =
-        db.collection("continue_watching")
+    fun observeContinueWatching(userId: String): Flow<Map<String, ContinueWatchingEntry>> {
+        if (userId.isBlank() || auth.currentUser?.uid != userId) {
+            return flowOf(emptyMap())
+        }
+        return db.collection("continue_watching")
             .whereEqualTo("userId", userId)
             .snapshots()
             .map { snapshot ->
@@ -158,77 +159,23 @@ class GuddiFirestoreRepository(
                 }
                 emit(emptyMap())
             }
+    }
 
     fun observeAdFreeStatus(userId: String): Flow<Boolean> =
         observeAdEligibility(userId).map { !it.shouldShowAds }
 
     /**
-     * Trusted backend ad eligibility stream combining verified subscriptions,
-     * payment_requests (ensuring PENDING/REJECTED never unlock ad-free), and automatic expiry checks.
+     * Login-free ad-supported model: all movies, dramas, and web series are unlocked for every viewer
+     * with Start.io, Advertica, and Adsterra enabled.
      */
-    fun observeAdEligibility(userId: String): Flow<AdEligibilityState> {
-        val subsFlow: Flow<List<SubscriptionRecord>> = db.collection("subscriptions")
-            .whereEqualTo("userId", userId)
-            .snapshots()
-            .map { snapshot ->
-                snapshot.documents.map { doc ->
-                    val expiresTs = doc.get("expiresAt") as? Timestamp
-                    SubscriptionRecord(
-                        subId = doc.id,
-                        userId = doc.getString("userId") ?: userId,
-                        planName = doc.getString("planName") ?: "GUDDI Ad-Free Pass",
-                        status = doc.getString("status") ?: "",
-                        adFreeActive = doc.getBoolean("adFreeActive") == true,
-                        expiresAtMillis = expiresTs?.toDate()?.time
-                    )
-                }
-            }
-            .catch { error ->
-                val firestoreError = generateSequence(error) { it.cause }
-                    .filterIsInstance<FirebaseFirestoreException>()
-                    .firstOrNull()
-                if (firestoreError == null && error is CancellationException) throw error
-                if (auth.currentUser?.uid == userId) {
-                    handleFirestoreError(firestoreError ?: error, OperationType.LIST, "subscriptions")
-                }
-                emit(emptyList())
-            }
-
-        val paymentsFlow: Flow<List<PaymentRequestStatusRecord>> = db.collection("payment_requests")
-            .whereEqualTo("userId", userId)
-            .snapshots()
-            .map { snapshot ->
-                snapshot.documents.map { doc ->
-                    PaymentRequestStatusRecord(
-                        paymentId = doc.id,
-                        userId = doc.getString("userId") ?: userId,
-                        status = doc.getString("status") ?: ""
-                    )
-                }
-            }
-            .catch { error ->
-                val firestoreError = generateSequence(error) { it.cause }
-                    .filterIsInstance<FirebaseFirestoreException>()
-                    .firstOrNull()
-                if (firestoreError == null && error is CancellationException) throw error
-                if (auth.currentUser?.uid == userId) {
-                    handleFirestoreError(firestoreError ?: error, OperationType.LIST, "payment_requests")
-                }
-                emit(emptyList())
-            }
-
-        // Periodic clock tick ensures expired subscriptions restore ads automatically without restart
-        val clockFlow = flow {
-            while (true) {
-                emit(System.currentTimeMillis())
-                delay(30_000L)
-            }
-        }
-
-        return combine(subsFlow, paymentsFlow, clockFlow) { subs, payments, nowMs ->
-            AdEligibilityResolver.resolve(subs, payments, nowMs)
-        }.distinctUntilChanged()
-    }
+    fun observeAdEligibility(userId: String): Flow<AdEligibilityState> =
+        flowOf(
+            AdEligibilityState(
+                shouldShowAds = true,
+                subscriptionStatus = SubscriptionAdStatus.FREE,
+                planName = "Free Ad-Supported"
+            )
+        )
 
     fun observeAdSettings(): Flow<AdSettingsConfig> =
         db.collection("ad_settings")
@@ -308,7 +255,7 @@ class GuddiFirestoreRepository(
         status: String,
         message: String
     ) {
-        val uid = auth.currentUser?.uid ?: return
+        val uid = auth.currentUser?.uid ?: "guest_viewer"
         val docRef = db.collection("ad_diagnostics").document()
         try {
             docRef.set(
@@ -326,6 +273,41 @@ class GuddiFirestoreRepository(
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Failed to persist ad diagnostic", e)
+        }
+    }
+
+    suspend fun logAdTrafficEvent(
+        sessionId: String,
+        provider: String,
+        placement: String,
+        format: String,
+        eventType: String,
+        isTestMode: Boolean,
+        message: String = "",
+        targetUrl: String = ""
+    ) {
+        val uid = auth.currentUser?.uid ?: "guest_viewer"
+        val docRef = db.collection("ad_traffic_events").document()
+        try {
+            docRef.set(
+                mapOf(
+                    "eventId" to docRef.id,
+                    "userId" to uid,
+                    "sessionId" to sessionId.ifBlank { "sess_unknown" }.take(128),
+                    "provider" to provider.take(24),
+                    "placement" to placement.take(60),
+                    "format" to format.take(32),
+                    "eventType" to eventType.take(24),
+                    "isTestMode" to isTestMode,
+                    "message" to message.take(500),
+                    "targetUrl" to targetUrl.take(500),
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to persist ad traffic event", e)
         }
     }
 
@@ -540,48 +522,6 @@ class GuddiFirestoreRepository(
         }
     }
 
-    suspend fun activateAdFreeTrial(): Result<Unit> {
-        var path = "subscriptions"
-        return try {
-            val uid = requireUserId()
-            val docId = "${uid}_trial"
-            path = "subscriptions/$docId"
-            val docRef = db.collection("subscriptions").document(docId)
-            val doc = docRef.get().await()
-            val sevenDaysMillis = 7L * 24L * 3600_000L
-            val expiresTimestamp = Timestamp(java.util.Date(System.currentTimeMillis() + sevenDaysMillis))
-
-            if (doc.exists()) {
-                docRef.update(
-                    mapOf(
-                        "status" to "TRIAL",
-                        "adFreeActive" to true,
-                        "expiresAt" to expiresTimestamp,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            } else {
-                docRef.set(
-                    mapOf(
-                        "userId" to uid,
-                        "planName" to "GUDDI Ad-Free Pass (Free Trial)",
-                        "status" to "TRIAL",
-                        "adFreeActive" to true,
-                        "expiresAt" to expiresTimestamp,
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            }
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, path)
-            Result.failure(e)
-        }
-    }
-
     suspend fun syncDownloadMetadata(
         contentId: String,
         episodeId: String?,
@@ -631,8 +571,11 @@ class GuddiFirestoreRepository(
 
     // --- Phase 12: User Profile Preferences, Library, Subscription/Payments, Support & Deletion ---
 
-    fun observeUserPreferences(userId: String): Flow<UserProfilePreferences> =
-        db.collection("user_profiles")
+    fun observeUserPreferences(userId: String): Flow<UserProfilePreferences> {
+        if (userId.isBlank() || auth.currentUser?.uid != userId) {
+            return flowOf(UserProfilePreferences(userId = userId))
+        }
+        return db.collection("user_profiles")
             .document(userId)
             .snapshots()
             .map { doc ->
@@ -663,6 +606,7 @@ class GuddiFirestoreRepository(
                 emit(UserProfilePreferences(userId = userId))
             }
             .distinctUntilChanged()
+    }
 
     suspend fun saveUserPreferences(userId: String, prefs: UserProfilePreferences): Result<Unit> {
         val path = "user_profiles/$userId"
@@ -699,8 +643,11 @@ class GuddiFirestoreRepository(
         }
     }
 
-    fun observeWatchlistItems(userId: String): Flow<List<WatchlistEntryItem>> =
-        db.collection("watchlist")
+    fun observeWatchlistItems(userId: String): Flow<List<WatchlistEntryItem>> {
+        if (userId.isBlank() || auth.currentUser?.uid != userId) {
+            return flowOf(emptyList())
+        }
+        return db.collection("watchlist")
             .whereEqualTo("userId", userId)
             .snapshots()
             .map { snapshot ->
@@ -725,9 +672,13 @@ class GuddiFirestoreRepository(
                 }
                 emit(emptyList())
             }
+    }
 
-    fun observeWatchHistory(userId: String): Flow<List<WatchHistoryEntryItem>> =
-        db.collection("watch_history")
+    fun observeWatchHistory(userId: String): Flow<List<WatchHistoryEntryItem>> {
+        if (userId.isBlank() || auth.currentUser?.uid != userId) {
+            return flowOf(emptyList())
+        }
+        return db.collection("watch_history")
             .whereEqualTo("userId", userId)
             .snapshots()
             .map { snapshot ->
@@ -754,152 +705,6 @@ class GuddiFirestoreRepository(
                 }
                 emit(emptyList())
             }
-
-    fun observeSubscriptionDetails(userId: String): Flow<List<SubscriptionDetailsItem>> =
-        db.collection("subscriptions")
-            .whereEqualTo("userId", userId)
-            .snapshots()
-            .map { snapshot ->
-                snapshot.documents.map { doc ->
-                    val createdTs = doc.get("createdAt") as? Timestamp
-                    val expiresTs = doc.get("expiresAt") as? Timestamp
-                    SubscriptionDetailsItem(
-                        subId = doc.id,
-                        planName = doc.getString("planName") ?: "GUDDI Ad-Free Pass",
-                        status = doc.getString("status") ?: "FREE",
-                        adFreeActive = doc.getBoolean("adFreeActive") == true,
-                        startAtMillis = createdTs?.toDate()?.time,
-                        expiresAtMillis = expiresTs?.toDate()?.time
-                    )
-                }.sortedByDescending { it.startAtMillis ?: 0L }
-            }
-            .catch { error ->
-                val firestoreError = generateSequence(error) { it.cause }
-                    .filterIsInstance<FirebaseFirestoreException>()
-                    .firstOrNull()
-                if (firestoreError == null && error is CancellationException) throw error
-                if (auth.currentUser?.uid == userId) {
-                    handleFirestoreError(firestoreError ?: error, OperationType.LIST, "subscriptions")
-                }
-                emit(emptyList())
-            }
-
-    fun observePaymentHistory(userId: String): Flow<List<PaymentHistoryItem>> =
-        db.collection("payment_requests")
-            .whereEqualTo("userId", userId)
-            .snapshots()
-            .map { snapshot ->
-                snapshot.documents.map { doc ->
-                    val ts = (doc.get("createdAt") as? Timestamp) ?: (doc.get("updatedAt") as? Timestamp)
-                    PaymentHistoryItem(
-                        paymentId = doc.getString("paymentId") ?: doc.id,
-                        planName = doc.getString("planName") ?: "GUDDI Ad-Free Pass",
-                        amount = (doc.get("amount") as? Number)?.toDouble() ?: 0.0,
-                        method = doc.getString("method") ?: "bKash Payment",
-                        transactionId = doc.getString("transactionId") ?: "",
-                        screenshotUrl = doc.getString("screenshotUrl") ?: "",
-                        status = doc.getString("status") ?: "PENDING",
-                        rejectionReason = doc.getString("rejectionReason") ?: "",
-                        createdAtMillis = ts?.toDate()?.time ?: 0L
-                    )
-                }.sortedByDescending { it.createdAtMillis }
-            }
-            .catch { error ->
-                val firestoreError = generateSequence(error) { it.cause }
-                    .filterIsInstance<FirebaseFirestoreException>()
-                    .firstOrNull()
-                if (firestoreError == null && error is CancellationException) throw error
-                if (auth.currentUser?.uid == userId) {
-                    handleFirestoreError(firestoreError ?: error, OperationType.LIST, "payment_requests")
-                }
-                emit(emptyList())
-            }
-
-    fun observePaymentSettings(): Flow<com.example.payment.PaymentSettingsConfig> =
-        db.collection("payment_settings")
-            .document("global_config")
-            .snapshots()
-            .map { doc ->
-                if (!doc.exists()) {
-                    com.example.payment.PaymentSettingsConfig()
-                } else {
-                    com.example.payment.PaymentSettingsConfig(
-                        configId = doc.getString("configId") ?: doc.id,
-                        bkashMerchantNumber = doc.getString("bkashMerchantNumber") ?: "",
-                        bkashMerchantName = doc.getString("bkashMerchantName")?.ifBlank { "GUDDI" } ?: "GUDDI",
-                        nagadRecipientNumber = doc.getString("nagadRecipientNumber")?.ifBlank { "+8801817921821" } ?: "+8801817921821",
-                        nagadRecipientAccountName = doc.getString("nagadRecipientAccountName")?.ifBlank { "GUDDI" } ?: "GUDDI",
-                        updatedBy = doc.getString("updatedBy") ?: ""
-                    )
-                }
-            }
-            .catch { error ->
-                val firestoreError = generateSequence(error) { it.cause }
-                    .filterIsInstance<FirebaseFirestoreException>()
-                    .firstOrNull()
-                if (firestoreError == null && error is CancellationException) throw error
-                if (auth.currentUser != null) {
-                    handleFirestoreError(firestoreError ?: error, OperationType.GET, "payment_settings/global_config")
-                }
-                emit(com.example.payment.PaymentSettingsConfig())
-            }
-            .distinctUntilChanged()
-
-    suspend fun submitPaymentRequest(
-        planName: String,
-        amount: Double,
-        method: String,
-        transactionId: String,
-        screenshotUrl: String = ""
-    ): Result<String> {
-        var path = "payment_requests"
-        return try {
-            val uid = requireUserId()
-            val cleanTx = transactionId.trim().uppercase().take(128)
-            require(cleanTx.isNotEmpty()) { "Transaction ID is required." }
-            require(screenshotUrl.isNotBlank()) { "Payment confirmation screenshot is required." }
-
-            // 1. Check duplicate Transaction ID in existing payment_requests
-            val dupQuery = db.collection("payment_requests")
-                .whereEqualTo("transactionId", cleanTx)
-                .get()
-                .await()
-            if (!dupQuery.isEmpty) {
-                val existingStatus = dupQuery.documents.firstOrNull()?.getString("status") ?: "PENDING"
-                return Result.failure(IllegalArgumentException("Duplicate Transaction ID: TrxID '$cleanTx' has already been submitted ($existingStatus)."))
-            }
-
-            // 2. Check duplicate Transaction ID in approved premium_sales
-            val dupSales = db.collection("premium_sales")
-                .whereEqualTo("transactionReference", cleanTx)
-                .get()
-                .await()
-            if (!dupSales.isEmpty) {
-                return Result.failure(IllegalArgumentException("Duplicate Transaction ID: TrxID '$cleanTx' has already been approved as a verified sale."))
-            }
-
-            val docRef = db.collection("payment_requests").document()
-            path = "payment_requests/${docRef.id}"
-            val payload = mutableMapOf<String, Any>(
-                "paymentId" to docRef.id,
-                "userId" to uid,
-                "planName" to planName.trim().ifBlank { "Monthly Ad-Free Pass (৳99)" }.take(100),
-                "amount" to amount.coerceAtLeast(0.0),
-                "method" to method.trim().ifBlank { "bKash Payment" }.take(50),
-                "transactionId" to cleanTx,
-                "screenshotUrl" to screenshotUrl.trim().take(2000),
-                "status" to "PENDING",
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            docRef.set(payload).await()
-            Result.success(docRef.id)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, path)
-            Result.failure(e)
-        }
     }
 
     fun observeSupportSettings(): Flow<SupportSettingsConfig> =
@@ -941,8 +746,11 @@ class GuddiFirestoreRepository(
                 emit(SupportSettingsConfig())
             }
 
-    fun observeAccountDeletionRequest(userId: String): Flow<AccountDeletionRequestRecord?> =
-        db.collection("account_deletion_requests")
+    fun observeAccountDeletionRequest(userId: String): Flow<AccountDeletionRequestRecord?> {
+        if (userId.isBlank() || auth.currentUser?.uid != userId) {
+            return flowOf(null)
+        }
+        return db.collection("account_deletion_requests")
             .document(userId)
             .snapshots()
             .map { doc ->
@@ -968,6 +776,7 @@ class GuddiFirestoreRepository(
                 }
                 emit(null)
             }
+    }
 
     suspend fun submitAccountDeletionRequest(reason: String): Result<Unit> {
         var path = "account_deletion_requests"

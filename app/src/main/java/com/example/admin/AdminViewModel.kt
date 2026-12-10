@@ -17,16 +17,16 @@ enum class AdminSection(val label: String) {
     DASHBOARD("Dashboard"),
     CONTENT("Content"),
     SERIES("Episodes"),
-    BHOOT_AUDIO("Bhoot.com Audio"),
     TAXONOMIES("Categories"),
     BANNERS("Banners"),
     ADS("Ad Manager"),
-    REVENUE("Revenue & Sales"),
+    REVENUE("Ad Revenue"),
     FINANCE("Finance & Profit"),
     REFERRALS("Referrals"),
     SUPPORT("Support"),
     NOTIFICATIONS("Notifications"),
     USERS("Users & Logs"),
+    TELEGRAM("Telegram"),
     STAFF_MANAGEMENT("Staff & Salary"),
     EMPLOYEE_APPLICATIONS("Job Applications")
 }
@@ -48,14 +48,10 @@ data class AdminUiState(
     val revenuePeriod: RevenuePeriod = RevenuePeriod.LAST_30_DAYS,
     val adRevenueRecords: List<AdRevenueRecord> = emptyList(),
     val networkSyncStatuses: List<AdNetworkSyncStatus> = emptyList(),
-    val premiumSales: List<PremiumSaleRecord> = emptyList(),
-    val paymentRequests: List<PendingPaymentReviewItem> = emptyList(),
     val revenueSettings: RevenueSettingsConfig = RevenueSettingsConfig(),
-    val paymentSettings: com.example.payment.PaymentSettingsConfig = com.example.payment.PaymentSettingsConfig(),
     val financePeriod: FinancePeriod = FinancePeriod.MONTHLY,
     val businessExpenses: List<BusinessExpenseRecord> = emptyList(),
     val financeSettings: FinanceSettingsConfig = FinanceSettingsConfig(),
-    val rewardedAdSettings: com.example.referral.RewardedAdSettingsConfig = com.example.referral.RewardedAdSettingsConfig(),
     val profitRewards: List<ReferralProfitRewardRecord> = emptyList(),
     val withdrawalRequests: List<com.example.referral.WithdrawalRequestRecord> = emptyList(),
     val allWallets: List<com.example.referral.ReferralWalletRecord> = emptyList(),
@@ -74,6 +70,14 @@ data class AdminUiState(
     val announcements: List<com.example.notifications.AnnouncementRecord> = emptyList(),
     val notificationDeliveryLogs: List<com.example.notifications.NotificationDeliveryLogRecord> = emptyList(),
     val registeredTokensCount: Int = 0,
+    val telegramSettings: TelegramSettingsConfig = TelegramSettingsConfig(),
+    val telegramPosts: List<TelegramPostRecord> = emptyList(),
+    val telegramQueue: List<TelegramQueueItem> = emptyList(),
+    val telegramLogs: List<TelegramPublishLogRecord> = emptyList(),
+    val telegramAnalytics: TelegramAnalyticsSummary = TelegramAnalyticsSummary(),
+    val telegramPreviewSeasons: List<AdminSeasonModel> = emptyList(),
+    val telegramPreviewEpisodes: List<AdminEpisodeModel> = emptyList(),
+    val telegramConnectionMessage: String? = null,
     val users: List<AdminUserOverview> = emptyList(),
     val auditLogs: List<AuditLogEntry> = emptyList(),
     val isLoading: Boolean = false,
@@ -111,7 +115,6 @@ class AdminViewModel(private val repository: AdminRepository) : ViewModel() {
         when (section) {
             AdminSection.DASHBOARD, AdminSection.CONTENT -> loadContent()
             AdminSection.SERIES -> loadSeriesAndEpisodes()
-            AdminSection.BHOOT_AUDIO -> Unit
             AdminSection.TAXONOMIES -> loadTaxonomy(_uiState.value.activeTaxonomyCollection)
             AdminSection.BANNERS -> loadBanners()
             AdminSection.ADS -> loadAdSettingsAndDiagnostics()
@@ -121,6 +124,7 @@ class AdminViewModel(private val repository: AdminRepository) : ViewModel() {
             AdminSection.SUPPORT -> loadSupportManagement()
             AdminSection.NOTIFICATIONS -> loadNotificationsData()
             AdminSection.USERS -> loadUsersAndLogs()
+            AdminSection.TELEGRAM -> loadTelegramDashboardData()
             AdminSection.STAFF_MANAGEMENT -> Unit
             AdminSection.EMPLOYEE_APPLICATIONS -> loadEmployeeApplications()
         }
@@ -142,21 +146,19 @@ class AdminViewModel(private val repository: AdminRepository) : ViewModel() {
             val adDiagnostics = repository.getAdDiagnostics()
             val adRevenue = repository.getAdRevenueRecords()
             val syncStatuses = repository.getNetworkSyncStatuses()
-            val premiumSales = repository.getPremiumSales()
-            val paymentRequests = repository.getPaymentRequestsAdmin()
             val revenueSettings = repository.getRevenueSettings()
-            val paymentSettings = repository.getPaymentSettings()
             val referrals = repository.getAllReferrals()
             val referralSettings = repository.getReferralSettings()
             val referralTransactions = repository.getAllReferralTransactions()
             val businessExpenses = repository.getBusinessExpenses()
             val financeSettings = repository.getFinanceSettings()
-            val rewardedAdSettings = repository.getRewardedAdSettings()
             val profitRewards = repository.getReferralProfitRewards()
             val withdrawalRequests = repository.getAllWithdrawalsAdmin()
             val allWallets = repository.getAllWalletsAdmin()
             val supportTickets = repository.getAllSupportTickets()
             val adminSupportNotifications = repository.getAdminSupportNotifications()
+            val telegramSettings = repository.getTelegramSettings()
+            val telegramAnalytics = repository.getTelegramAnalytics()
             _uiState.update {
                 it.copy(
                     contentList = content,
@@ -167,13 +169,9 @@ class AdminViewModel(private val repository: AdminRepository) : ViewModel() {
                     adDiagnostics = adDiagnostics,
                     adRevenueRecords = adRevenue,
                     networkSyncStatuses = syncStatuses,
-                    premiumSales = premiumSales,
-                    paymentRequests = paymentRequests,
                     revenueSettings = revenueSettings,
-                    paymentSettings = paymentSettings,
                     businessExpenses = businessExpenses,
                     financeSettings = financeSettings,
-                    rewardedAdSettings = rewardedAdSettings,
                     profitRewards = profitRewards,
                     withdrawalRequests = withdrawalRequests,
                     allWallets = allWallets,
@@ -182,6 +180,8 @@ class AdminViewModel(private val repository: AdminRepository) : ViewModel() {
                     referralTransactions = referralTransactions,
                     supportTickets = supportTickets,
                     adminSupportNotifications = adminSupportNotifications,
+                    telegramSettings = telegramSettings,
+                    telegramAnalytics = telegramAnalytics,
                     isLoading = false
                 )
             }
@@ -763,7 +763,7 @@ class AdminViewModel(private val repository: AdminRepository) : ViewModel() {
         }
     }
 
-    // --- Phase 17: Revenue & Premium Sales ---
+    // --- Phase 17: Ad Revenue Tracking ---
 
     fun selectRevenuePeriod(period: RevenuePeriod) {
         _uiState.update { it.copy(revenuePeriod = period) }
@@ -774,19 +774,13 @@ class AdminViewModel(private val repository: AdminRepository) : ViewModel() {
             _uiState.update { it.copy(isLoading = true) }
             val adRevenue = repository.getAdRevenueRecords()
             val syncStatuses = repository.getNetworkSyncStatuses()
-            val premiumSales = repository.getPremiumSales()
-            val paymentRequests = repository.getPaymentRequestsAdmin()
             val settings = repository.getRevenueSettings()
-            val paySettings = repository.getPaymentSettings()
             val logs = repository.getAuditLogs()
             _uiState.update {
                 it.copy(
                     adRevenueRecords = adRevenue,
                     networkSyncStatuses = syncStatuses,
-                    premiumSales = premiumSales,
-                    paymentRequests = paymentRequests,
                     revenueSettings = settings,
-                    paymentSettings = paySettings,
                     auditLogs = logs,
                     isLoading = false
                 )
@@ -886,71 +880,7 @@ class AdminViewModel(private val repository: AdminRepository) : ViewModel() {
         }
     }
 
-    fun approvePaymentRequest(payment: PendingPaymentReviewItem) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
-            repository.approvePaymentRequest(payment)
-                .onSuccess {
-                    _uiState.update {
-                        it.copy(successMessage = "Approved ${payment.method} sale (৳${payment.amount.toInt()}) and activated Ad-Free Pass.")
-                    }
-                    loadRevenueDashboardData()
-                }
-                .onFailure { e ->
-                    _uiState.update {
-                        it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Failed to approve payment.")
-                    }
-                }
-        }
-    }
-
-    fun rejectPaymentRequest(payment: PendingPaymentReviewItem, reason: String) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
-            repository.rejectPaymentRequest(payment, reason)
-                .onSuccess {
-                    _uiState.update { it.copy(successMessage = "Marked payment ${payment.transactionId} as REJECTED.") }
-                    loadRevenueDashboardData()
-                }
-                .onFailure { e ->
-                    _uiState.update {
-                        it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Failed to reject payment.")
-                    }
-                }
-        }
-    }
-
-    fun updatePaymentSettings(
-        bkashMerchantNumber: String,
-        bkashMerchantName: String,
-        nagadRecipientNumber: String,
-        nagadRecipientAccountName: String
-    ) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
-            repository.savePaymentSettings(
-                bkashMerchantNumber = bkashMerchantNumber,
-                bkashMerchantName = bkashMerchantName,
-                nagadRecipientNumber = nagadRecipientNumber,
-                nagadRecipientAccountName = nagadRecipientAccountName
-            ).onSuccess {
-                val updated = repository.getPaymentSettings()
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        paymentSettings = updated,
-                        successMessage = "Payment configuration updated successfully."
-                    )
-                }
-            }.onFailure { e ->
-                _uiState.update {
-                    it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Failed to save payment settings.")
-                }
-            }
-        }
-    }
-
-    // --- Phase 18: Finance, Expenses, Profit-Share Rewards & Withdrawals ---
+    // --- Finance, Expenses, Profit-Share Rewards & Withdrawals ---
 
     fun selectFinancePeriod(period: FinancePeriod) {
         _uiState.update { it.copy(financePeriod = period) }
@@ -960,11 +890,9 @@ class AdminViewModel(private val repository: AdminRepository) : ViewModel() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
             val adRevenue = repository.getAdRevenueRecords()
-            val premiumSales = repository.getPremiumSales()
             val revSettings = repository.getRevenueSettings()
             val expenses = repository.getBusinessExpenses()
             val finSettings = repository.getFinanceSettings()
-            val rewardedSettings = repository.getRewardedAdSettings()
             val profitRewards = repository.getReferralProfitRewards()
             val withdrawals = repository.getAllWithdrawalsAdmin()
             val wallets = repository.getAllWalletsAdmin()
@@ -973,11 +901,9 @@ class AdminViewModel(private val repository: AdminRepository) : ViewModel() {
             _uiState.update {
                 it.copy(
                     adRevenueRecords = adRevenue,
-                    premiumSales = premiumSales,
                     revenueSettings = revSettings,
                     businessExpenses = expenses,
                     financeSettings = finSettings,
-                    rewardedAdSettings = rewardedSettings,
                     profitRewards = profitRewards,
                     withdrawalRequests = withdrawals,
                     allWallets = wallets,
@@ -1019,26 +945,6 @@ class AdminViewModel(private val repository: AdminRepository) : ViewModel() {
                 }
                 .onFailure { e ->
                     _uiState.update { it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Failed to save finance settings.") }
-                }
-        }
-    }
-
-    fun saveRewardedAdSettings(settings: com.example.referral.RewardedAdSettingsConfig) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
-            repository.saveRewardedAdSettings(settings)
-                .onSuccess {
-                    _uiState.update {
-                        it.copy(
-                            rewardedAdSettings = settings,
-                            isLoading = false,
-                            successMessage = "Saved Rewarded Ad rule (${settings.requiredAdsCount} ads = ${settings.rewardDurationHours}h ad-free)."
-                        )
-                    }
-                    loadFinanceDashboardData()
-                }
-                .onFailure { e ->
-                    _uiState.update { it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Failed to save rewarded-ad settings.") }
                 }
         }
     }
@@ -1185,6 +1091,314 @@ class AdminViewModel(private val repository: AdminRepository) : ViewModel() {
                         )
                     }
                 }
+        }
+    }
+
+    // --- Telegram Automation & Official Channel Dashboard ---
+
+    fun loadTelegramDashboardData() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            val content = if (_uiState.value.contentList.isEmpty()) repository.getAllContent() else _uiState.value.contentList
+            val settings = repository.getTelegramSettings()
+            val posts = repository.getTelegramPosts()
+            val queue = repository.getTelegramQueue()
+            val logs = repository.getTelegramPublishLogs()
+            val analytics = repository.getTelegramAnalytics()
+            val firstContentId = content.firstOrNull()?.contentId
+            val previewSeasons = if (firstContentId != null) repository.getSeasons(firstContentId) else emptyList()
+            val previewEpisodes = if (firstContentId != null) repository.getEpisodes(firstContentId) else emptyList()
+            _uiState.update {
+                it.copy(
+                    contentList = content,
+                    telegramSettings = settings,
+                    telegramPosts = posts,
+                    telegramQueue = queue,
+                    telegramLogs = logs,
+                    telegramAnalytics = analytics,
+                    telegramPreviewSeasons = previewSeasons,
+                    telegramPreviewEpisodes = previewEpisodes,
+                    isLoading = false
+                )
+            }
+        }
+    }
+
+    fun loadSeasonsAndEpisodesForPreview(contentId: String) {
+        if (contentId.isBlank()) {
+            _uiState.update { it.copy(telegramPreviewSeasons = emptyList(), telegramPreviewEpisodes = emptyList()) }
+            return
+        }
+        viewModelScope.launch {
+            val seasons = repository.getSeasons(contentId)
+            val episodes = repository.getEpisodes(contentId)
+            _uiState.update {
+                it.copy(
+                    telegramPreviewSeasons = seasons,
+                    telegramPreviewEpisodes = episodes
+                )
+            }
+        }
+    }
+
+    fun saveTelegramSettings(config: TelegramSettingsConfig) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
+            repository.saveTelegramSettings(config)
+                .onSuccess {
+                    _uiState.update {
+                        it.copy(
+                            telegramSettings = config,
+                            isLoading = false,
+                            successMessage = "Saved Telegram Channel & Automation Settings."
+                        )
+                    }
+                    loadTelegramDashboardData()
+                }
+                .onFailure { e ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = e.localizedMessage ?: "Failed to save Telegram settings."
+                        )
+                    }
+                }
+        }
+    }
+
+    fun testTelegramBotConnection(endpointOverride: String? = null) {
+        val endpoint = endpointOverride?.trim()?.ifBlank { null }
+            ?: _uiState.value.telegramSettings.backendEndpointUrl
+                .ifBlank { TelegramConstants.DEFAULT_BACKEND_ENDPOINT }
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isLoading = true,
+                    errorMessage = null,
+                    successMessage = null,
+                    telegramConnectionMessage = "Checking Telegram Bot API via backend..."
+                )
+            }
+            repository.testTelegramConnection(endpoint)
+                .onSuccess { msg ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            telegramConnectionMessage = msg,
+                            successMessage = msg
+                        )
+                    }
+                    loadTelegramDashboardData()
+                }
+                .onFailure { e ->
+                    val err = e.localizedMessage ?: "Bot connection test failed."
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            telegramConnectionMessage = err,
+                            errorMessage = err
+                        )
+                    }
+                }
+        }
+    }
+
+    fun publishToTelegramNow(
+        entityType: TelegramEntityType,
+        content: AdminContentModel,
+        season: AdminSeasonModel? = null,
+        episode: AdminEpisodeModel? = null
+    ) {
+        val title = resolveTelegramEntityTitle(entityType, content, season, episode)
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
+            repository.enqueueOrTriggerTelegramPublish(
+                entityType = entityType,
+                contentId = content.contentId,
+                seasonId = season?.seasonId.orEmpty(),
+                episodeId = episode?.episodeId.orEmpty(),
+                title = title,
+                actionType = "MANUAL_PUBLISH",
+                scheduledAtMs = null
+            ).onSuccess { msg ->
+                _uiState.update { it.copy(successMessage = msg) }
+                loadTelegramDashboardData()
+            }.onFailure { e ->
+                _uiState.update {
+                    it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Failed to publish to Telegram.")
+                }
+            }
+        }
+    }
+
+    fun scheduleTelegramPublish(
+        entityType: TelegramEntityType,
+        content: AdminContentModel,
+        season: AdminSeasonModel? = null,
+        episode: AdminEpisodeModel? = null,
+        dateIsoBst: String,
+        time24Bst: String
+    ) {
+        val scheduledMs = TelegramBstTimeHelper.parseBstDateTime(dateIsoBst, time24Bst)
+        if (scheduledMs == null) {
+            _uiState.update { it.copy(errorMessage = "Invalid BST date/time. Use YYYY-MM-DD and HH:mm (24h).") }
+            return
+        }
+        if (scheduledMs <= System.currentTimeMillis() + 30_000L) {
+            _uiState.update { it.copy(errorMessage = "Scheduled BST time must be in the future.") }
+            return
+        }
+        val title = resolveTelegramEntityTitle(entityType, content, season, episode)
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
+            repository.enqueueOrTriggerTelegramPublish(
+                entityType = entityType,
+                contentId = content.contentId,
+                seasonId = season?.seasonId.orEmpty(),
+                episodeId = episode?.episodeId.orEmpty(),
+                title = title,
+                actionType = "SCHEDULED_PUBLISH",
+                scheduledAtMs = scheduledMs
+            ).onSuccess { msg ->
+                _uiState.update { it.copy(successMessage = msg) }
+                loadTelegramDashboardData()
+            }.onFailure { e ->
+                _uiState.update {
+                    it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Failed to schedule Telegram post.")
+                }
+            }
+        }
+    }
+
+    fun syncTelegramPostUpdate(
+        entityType: TelegramEntityType,
+        content: AdminContentModel,
+        season: AdminSeasonModel? = null,
+        episode: AdminEpisodeModel? = null
+    ) {
+        val title = resolveTelegramEntityTitle(entityType, content, season, episode)
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
+            repository.enqueueOrTriggerTelegramPublish(
+                entityType = entityType,
+                contentId = content.contentId,
+                seasonId = season?.seasonId.orEmpty(),
+                episodeId = episode?.episodeId.orEmpty(),
+                title = title,
+                actionType = "SYNC_UPDATE",
+                scheduledAtMs = null
+            ).onSuccess { msg ->
+                _uiState.update { it.copy(successMessage = msg) }
+                loadTelegramDashboardData()
+            }.onFailure { e ->
+                _uiState.update {
+                    it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Failed to sync Telegram update.")
+                }
+            }
+        }
+    }
+
+    fun retryTelegramQueueItem(eventId: String) {
+        val endpoint = _uiState.value.telegramSettings.backendEndpointUrl.ifBlank { TelegramConstants.DEFAULT_BACKEND_ENDPOINT }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
+            repository.retryTelegramEventFirestore(eventId, endpoint)
+                .onSuccess { msg ->
+                    _uiState.update { it.copy(successMessage = msg) }
+                    loadTelegramDashboardData()
+                }
+                .onFailure { e ->
+                    _uiState.update { it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Retry failed.") }
+                }
+        }
+    }
+
+    fun cancelTelegramQueueItem(eventId: String) {
+        val endpoint = _uiState.value.telegramSettings.backendEndpointUrl.ifBlank { TelegramConstants.DEFAULT_BACKEND_ENDPOINT }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
+            repository.cancelTelegramScheduleFirestore(eventId, endpoint)
+                .onSuccess { msg ->
+                    _uiState.update { it.copy(successMessage = msg) }
+                    loadTelegramDashboardData()
+                }
+                .onFailure { e ->
+                    _uiState.update { it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Cancel failed.") }
+                }
+        }
+    }
+
+    fun rescheduleTelegramQueueItem(eventId: String, dateIsoBst: String, time24Bst: String) {
+        val scheduledMs = TelegramBstTimeHelper.parseBstDateTime(dateIsoBst, time24Bst)
+        if (scheduledMs == null || scheduledMs <= System.currentTimeMillis() + 30_000L) {
+            _uiState.update { it.copy(errorMessage = "Provide a valid future BST date (YYYY-MM-DD) & time (HH:mm).") }
+            return
+        }
+        val endpoint = _uiState.value.telegramSettings.backendEndpointUrl.ifBlank { TelegramConstants.DEFAULT_BACKEND_ENDPOINT }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
+            repository.rescheduleTelegramEventFirestore(eventId, scheduledMs, endpoint)
+                .onSuccess { msg ->
+                    _uiState.update { it.copy(successMessage = msg) }
+                    loadTelegramDashboardData()
+                }
+                .onFailure { e ->
+                    _uiState.update { it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Reschedule failed.") }
+                }
+        }
+    }
+
+    fun manualDeleteTelegramPost(post: TelegramPostRecord) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
+            repository.enqueueOrTriggerTelegramPublish(
+                entityType = post.entityType,
+                contentId = post.contentId,
+                seasonId = post.seasonId,
+                episodeId = post.episodeId,
+                title = post.title,
+                actionType = "MANUAL_DELETE",
+                scheduledAtMs = null
+            ).onSuccess { msg ->
+                _uiState.update { it.copy(successMessage = msg) }
+                loadTelegramDashboardData()
+            }.onFailure { e ->
+                _uiState.update { it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Failed to remove Telegram post.") }
+            }
+        }
+    }
+
+    fun processTelegramQueueNow() {
+        val endpoint = _uiState.value.telegramSettings.backendEndpointUrl.ifBlank { TelegramConstants.DEFAULT_BACKEND_ENDPOINT }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
+            repository.triggerTelegramBackendAction("PROCESS_QUEUE", endpoint)
+                .onSuccess { msg ->
+                    _uiState.update { it.copy(successMessage = msg) }
+                    loadTelegramDashboardData()
+                }
+                .onFailure { e ->
+                    _uiState.update { it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Queue processing failed.") }
+                }
+        }
+    }
+
+    private fun resolveTelegramEntityTitle(
+        entityType: TelegramEntityType,
+        content: AdminContentModel,
+        season: AdminSeasonModel?,
+        episode: AdminEpisodeModel?
+    ): String {
+        return when (entityType) {
+            TelegramEntityType.SEASON -> listOf(
+                content.title.trim(),
+                season?.title?.trim().orEmpty().ifBlank { season?.let { "Season ${it.seasonNumber}" }.orEmpty() }
+            ).filter { it.isNotBlank() }.joinToString(" — ")
+            TelegramEntityType.EPISODE -> listOf(
+                content.title.trim(),
+                episode?.let { "Ep ${it.episodeNumber}: ${it.title}".trim() }.orEmpty()
+            ).filter { it.isNotBlank() }.joinToString(" • ")
+            else -> content.title.trim().ifBlank { content.contentId }
         }
     }
 

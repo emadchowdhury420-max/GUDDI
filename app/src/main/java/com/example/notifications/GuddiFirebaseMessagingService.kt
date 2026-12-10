@@ -106,7 +106,6 @@ class GuddiFirebaseMessagingService : FirebaseMessagingService() {
             .setPriority(
                 when (category) {
                     NotificationCategory.ACCOUNT_SECURITY,
-                    NotificationCategory.SUBSCRIPTION_PAYMENT,
                     NotificationCategory.SUPPORT_UPDATES -> NotificationCompat.PRIORITY_HIGH
                     NotificationCategory.DOWNLOAD_UPDATES -> NotificationCompat.PRIORITY_LOW
                     else -> NotificationCompat.PRIORITY_DEFAULT

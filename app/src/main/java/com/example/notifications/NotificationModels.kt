@@ -15,12 +15,6 @@ enum class NotificationCategory(
         titleBn = "অ্যাকাউন্ট ও নিরাপত্তা",
         badgeColor = Color(0xFF2196F3)
     ),
-    SUBSCRIPTION_PAYMENT(
-        key = "SUBSCRIPTION_PAYMENT",
-        titleEn = "Subscription & Payment",
-        titleBn = "সাবস্ক্রিপশন ও পেমেন্ট",
-        badgeColor = Color(0xFF4CAF50)
-    ),
     REFERRAL_WALLET(
         key = "REFERRAL_WALLET",
         titleEn = "Referral & Wallet",
@@ -52,7 +46,6 @@ enum class NotificationCategory(
             return entries.firstOrNull { it.key.equals(raw, ignoreCase = true) }
                 ?: when {
                     raw.contains("ACCOUNT", ignoreCase = true) || raw.contains("AUTH", ignoreCase = true) || raw.contains("SECURITY", ignoreCase = true) -> ACCOUNT_SECURITY
-                    raw.contains("SUB", ignoreCase = true) || raw.contains("PAY", ignoreCase = true) -> SUBSCRIPTION_PAYMENT
                     raw.contains("REF", ignoreCase = true) || raw.contains("WALLET", ignoreCase = true) -> REFERRAL_WALLET
                     raw.contains("DOWN", ignoreCase = true) -> DOWNLOAD_UPDATES
                     raw.contains("SUPP", ignoreCase = true) || raw.contains("TICKET", ignoreCase = true) -> SUPPORT_UPDATES
@@ -65,7 +58,6 @@ enum class NotificationCategory(
 enum class AnnouncementTargetGroup(val key: String, val label: String) {
     ALL("ALL", "All Users (সকল ব্যবহারকারী)"),
     FREE_USERS("FREE_USERS", "Free Users Only (বিজ্ঞাপন সমর্থিত ফ্রি ইউজার)"),
-    SUBSCRIBERS("SUBSCRIBERS", "Subscribers Only (অ্যাড-ফ্রি সাবস্ক্রাইবার)"),
     SELECTED_USER("SELECTED_USER", "Specific User ID (নির্দিষ্ট ইউজার)");
 
     companion object {
@@ -154,7 +146,7 @@ data class NotificationDeliveryLogRecord(
 
 sealed interface DeepLinkTarget {
     data class Content(val contentId: String) : DeepLinkTarget
-    data object SubscriptionWallet : DeepLinkTarget
+    data object Wallet : DeepLinkTarget
     data object ReferralDashboard : DeepLinkTarget
     data class SupportTicket(val ticketId: String) : DeepLinkTarget
     data object Downloads : DeepLinkTarget
@@ -191,8 +183,8 @@ object NotificationFilterHelper {
                 val id = uri.removePrefix("guddi://content/").substringBefore("/").substringBefore("?")
                 if (SAFE_ID_REGEX.matches(id)) DeepLinkTarget.Content(id) else null
             }
-            uri.startsWith("guddi://wallet") || uri.contains("/subscription") -> {
-                DeepLinkTarget.SubscriptionWallet
+            uri.startsWith("guddi://wallet") -> {
+                DeepLinkTarget.Wallet
             }
             uri.startsWith("guddi://referral") || uri.contains("/ref") -> {
                 DeepLinkTarget.ReferralDashboard
@@ -221,7 +213,6 @@ object NotificationFilterHelper {
         }
         return when (item.category) {
             NotificationCategory.CONTENT_UPDATES -> null
-            NotificationCategory.SUBSCRIPTION_PAYMENT -> DeepLinkTarget.SubscriptionWallet
             NotificationCategory.REFERRAL_WALLET -> DeepLinkTarget.ReferralDashboard
             NotificationCategory.DOWNLOAD_UPDATES -> DeepLinkTarget.Downloads
             NotificationCategory.SUPPORT_UPDATES -> null

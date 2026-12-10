@@ -245,7 +245,7 @@ fun ProfileManagementModal(
                     color = Color.White
                 )
                 Text(
-                    text = "Manage identity, avatar & verified account details",
+                    text = "Customize display name, avatar & personal preferences",
                     fontFamily = OutfitFontFamily,
                     fontSize = 11.sp,
                     color = GuddiTextMuted
@@ -420,10 +420,10 @@ fun ProfileManagementModal(
                             .testTag("profile_bio_input")
                     )
 
-                    if (!localError.isNullOrBlank()) {
+                    localError?.takeIf { it.isNotBlank() }?.let { errMsg ->
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = localError!!,
+                            text = errMsg,
                             fontFamily = OutfitFontFamily,
                             fontSize = 12.sp,
                             color = GuddiRedPrimary
@@ -464,7 +464,7 @@ fun ProfileManagementModal(
                 }
             }
 
-            // Protected Authentication Credentials
+            // Login-Free Access Mode Info
             item {
                 Column(
                     modifier = Modifier
@@ -483,7 +483,7 @@ fun ProfileManagementModal(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "VERIFIED AUTHENTICATION IDENTITY",
+                            text = "INSTANT LOGIN-FREE ACCESS",
                             fontFamily = BebasNeueFontFamily,
                             fontSize = 17.sp,
                             letterSpacing = 0.8.sp,
@@ -494,25 +494,16 @@ fun ProfileManagementModal(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     ProtectedIdentityRow(
-                        icon = Icons.Default.Email,
-                        label = "Registered Email",
-                        value = userProfile?.email?.takeIf { it.isNotBlank() } ?: "Not linked (Phone OTP Account)",
-                        badge = if (!userProfile?.email.isNullOrBlank()) "PROTECTED" else null
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    ProtectedIdentityRow(
-                        icon = Icons.Default.Phone,
-                        label = "Verified Mobile Number",
-                        value = userProfile?.phoneNumber?.takeIf { it.isNotBlank() } ?: "Not linked (Google Account)",
-                        badge = if (userProfile?.isPhoneVerified == true && !userProfile.phoneNumber.isNullOrBlank()) "VERIFIED" else null
+                        icon = Icons.Default.Lock,
+                        label = "Viewer Mode",
+                        value = "Open All-Access Streaming (No Sign-In Required)",
+                        badge = "ACTIVE"
                     )
 
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Text(
-                        text = "Security Rule: Verified email and mobile identifiers are protected by Firestore rules and can only change via Firebase Authentication verification.",
+                        text = "All movies, dramas, and web series are open to watch without Gmail Sign-In, phone OTP, or paid subscriptions.",
                         fontFamily = OutfitFontFamily,
                         fontSize = 11.sp,
                         lineHeight = 16.sp,

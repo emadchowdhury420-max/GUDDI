@@ -38,7 +38,7 @@ data class AvailableJobPosition(
                 responsibilities = listOf(
                     "Supervise daily OTT operations & active shift attendance",
                     "Assign and track content research and curation tasks",
-                    "Perform initial review on Movies, Series & Audio submissions",
+                    "Perform initial review on Movies, Series & Drama submissions",
                     "Compile weekly payroll recommendations for Owner approval",
                     "Escalate complex support tickets & technical issues"
                 ),
@@ -74,23 +74,23 @@ data class AvailableJobPosition(
             ),
             AvailableJobPosition(
                 role = StaffRole.DRAMA_AUDIO,
-                title = "Male Drama & Horror Audio Executive",
-                department = "Drama & Bhoot.com Audio",
+                title = "Male Drama Content Executive",
+                department = "Drama & Natok",
                 genderRequirement = StaffGender.MALE,
                 workingHours = "4 PM – 8 PM",
                 weeklySalaryBdt = 3500.0,
-                description = "Manage Bengali dramas and curate spooky, original Bengali horror audio stories for the Bhoot.com audio section.",
+                description = "Manage Bengali dramas and curate episodic Natok and serial releases across the GUDDI catalog.",
                 responsibilities = listOf(
                     "Curate, organize, and upload Bengali episodic Natok/Drama",
-                    "Manage Bhoot.com Audio platform stories and voice artist credits",
-                    "Coordinate horror story audio chapters, tags, and runtimes",
-                    "Monitor user listener feedback and audio streaming stability"
+                    "Manage drama series metadata, season/episode ordering, and cast credits",
+                    "Coordinate regional drama genres, tags, and runtimes",
+                    "Monitor viewer feedback and drama streaming stability"
                 ),
                 requirements = listOf(
                     "Gender: Male (as per shift schedule)",
                     "HSC or Bachelor's student/graduate",
-                    "Enthusiastic listener of audio dramas, podcasts, and horror stories",
-                    "Organized file handling and audio metadata curation skills",
+                    "Enthusiastic viewer of Bengali dramas, Natok, and web serials",
+                    "Organized file handling and catalog metadata curation skills",
                     "Commitment to punctuality and shift guidelines"
                 )
             ),
@@ -125,7 +125,7 @@ data class AvailableJobPosition(
                 weeklySalaryBdt = 3500.0,
                 description = "Drive organic user growth, viral reels/promotions across Facebook, Telegram, WhatsApp, and TikTok for GUDDI OTT releases.",
                 responsibilities = listOf(
-                    "Create engaging social posts for new movies, dramas, and Bhoot stories",
+                    "Create engaging social posts for new movies, dramas, and web series",
                     "Engage with online community groups and Telegram channels",
                     "Promote the GUDDI ৳10 Referral program and viral campaigns",
                     "Submit daily shift acquisition counts and engagement reports"

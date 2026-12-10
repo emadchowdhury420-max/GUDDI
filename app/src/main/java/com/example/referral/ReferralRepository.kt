@@ -6,6 +6,7 @@ import com.example.data.FirestoreProvider
 import com.example.data.OperationType
 import com.example.data.handleFirestoreError
 import com.google.firebase.Timestamp
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
@@ -20,11 +21,16 @@ class ReferralRepository(
 ) {
     constructor(context: Context) : this(FirestoreProvider.getDatabase(context))
 
+    private fun isActiveAuthenticatedUser(userId: String): Boolean {
+        if (userId.isBlank() || userId == "guest_viewer") return false
+        return FirebaseAuth.getInstance().currentUser?.uid == userId
+    }
+
     /**
      * Ensures the authenticated user owns a unique referral code & link in `referral_codes` and `referral_data`.
      */
     suspend fun ensureUserReferralCode(userId: String): ReferralDataSummary? {
-        if (userId.isBlank()) return null
+        if (!isActiveAuthenticatedUser(userId)) return null
         val dataPath = "referral_data/$userId"
         return try {
             val existingData = firestore.collection("referral_data").document(userId).get().await()
@@ -219,7 +225,7 @@ class ReferralRepository(
      * Records active date & login telemetry on `referrals/{userId}` if the user was referred and is PENDING.
      */
     suspend fun recordDailyLoginActivity(userId: String) {
-        if (userId.isBlank()) return
+        if (!isActiveAuthenticatedUser(userId)) return
         val docRef = firestore.collection("referrals").document(userId)
         try {
             val snap = docRef.get().await()
@@ -255,7 +261,7 @@ class ReferralRepository(
         seasonsCount: Int? = null,
         episodeId: String? = null
     ) {
-        if (userId.isBlank()) return
+        if (!isActiveAuthenticatedUser(userId)) return
         if (!ReferralQualificationEvaluator.isDramaOrSeriesContent(contentTypeTag, seasonsCount, episodeId)) {
             return
         }
@@ -287,6 +293,11 @@ class ReferralRepository(
     }
 
     fun observeMyReferralData(userId: String): Flow<ReferralDataSummary?> = callbackFlow {
+        if (!isActiveAuthenticatedUser(userId)) {
+            trySend(null)
+            awaitClose { }
+            return@callbackFlow
+        }
         val listener = firestore.collection("referral_data").document(userId)
             .addSnapshotListener { doc, err ->
                 if (err != null) {
@@ -313,6 +324,11 @@ class ReferralRepository(
     }
 
     fun observeMyReferrals(referrerUserId: String): Flow<List<ReferralRecord>> = callbackFlow {
+        if (!isActiveAuthenticatedUser(referrerUserId)) {
+            trySend(emptyList())
+            awaitClose { }
+            return@callbackFlow
+        }
         val listener = firestore.collection("referrals")
             .whereEqualTo("referrerUserId", referrerUserId)
             .addSnapshotListener { snap, err ->
@@ -330,6 +346,11 @@ class ReferralRepository(
     }
 
     fun observeMyWallet(userId: String): Flow<ReferralWalletRecord> = callbackFlow {
+        if (!isActiveAuthenticatedUser(userId)) {
+            trySend(ReferralWalletRecord(userId = userId))
+            awaitClose { }
+            return@callbackFlow
+        }
         val listener = firestore.collection("referral_wallets").document(userId)
             .addSnapshotListener { doc, err ->
                 if (err != null) {
@@ -345,7 +366,6 @@ class ReferralRepository(
                             approvedRewardsBdt = (doc.get("approvedRewardsBdt") as? Number)?.toDouble() ?: 0.0,
                             pendingWithdrawalBdt = (doc.get("pendingWithdrawalBdt") as? Number)?.toDouble() ?: 0.0,
                             withdrawnBdt = (doc.get("withdrawnBdt") as? Number)?.toDouble() ?: 0.0,
-                            spentOnPremiumBdt = (doc.get("spentOnPremiumBdt") as? Number)?.toDouble() ?: 0.0,
                             totalSuccessfulReferrals = (doc.get("totalSuccessfulReferrals") as? Number)?.toInt() ?: 0
                         )
                     )
@@ -357,6 +377,11 @@ class ReferralRepository(
     }
 
     fun observeMyTransactions(userId: String): Flow<List<ReferralTransactionRecord>> = callbackFlow {
+        if (!isActiveAuthenticatedUser(userId)) {
+            trySend(emptyList())
+            awaitClose { }
+            return@callbackFlow
+        }
         val listener = firestore.collection("referral_transactions")
             .whereEqualTo("userId", userId)
             .addSnapshotListener { snap, err ->
@@ -387,6 +412,11 @@ class ReferralRepository(
     }
 
     fun observeMyWithdrawals(userId: String): Flow<List<WithdrawalRequestRecord>> = callbackFlow {
+        if (!isActiveAuthenticatedUser(userId)) {
+            trySend(emptyList())
+            awaitClose { }
+            return@callbackFlow
+        }
         val listener = firestore.collection("withdrawal_requests")
             .whereEqualTo("userId", userId)
             .addSnapshotListener { snap, err ->
@@ -416,150 +446,6 @@ class ReferralRepository(
         awaitClose { listener.remove() }
     }
 
-    fun observeMyMilestoneClaims(userId: String): Flow<List<MilestoneClaimRecord>> = callbackFlow {
-        val listener = firestore.collection("milestone_claims")
-            .whereEqualTo("userId", userId)
-            .addSnapshotListener { snap, err ->
-                if (err != null) {
-                    trySend(emptyList())
-                    return@addSnapshotListener
-                }
-                val list = snap?.documents?.map { doc ->
-                    val expTs = doc.get("expiresAt") as? Timestamp
-                    val createdTs = doc.get("createdAt") as? Timestamp
-                    MilestoneClaimRecord(
-                        claimId = doc.getString("claimId") ?: doc.id,
-                        userId = doc.getString("userId") ?: userId,
-                        milestoneCount = (doc.get("milestoneCount") as? Number)?.toInt() ?: 0,
-                        rewardDays = (doc.get("rewardDays") as? Number)?.toInt() ?: 0,
-                        successfulReferralsSnapshot = (doc.get("successfulReferralsSnapshot") as? Number)?.toInt() ?: 0,
-                        expiresAtMillis = expTs?.toDate()?.time ?: 0L,
-                        createdAtMillis = createdTs?.toDate()?.time ?: 0L
-                    )
-                }?.sortedBy { it.milestoneCount } ?: emptyList()
-                trySend(list)
-            }
-        awaitClose { listener.remove() }
-    }
-
-    fun observeRewardedAdSettings(): Flow<RewardedAdSettingsConfig> = callbackFlow {
-        val listener = firestore.collection("rewarded_ad_settings").document("global_config")
-            .addSnapshotListener { doc, err ->
-                if (err != null || doc == null || !doc.exists()) {
-                    trySend(RewardedAdSettingsConfig())
-                    return@addSnapshotListener
-                }
-                trySend(
-                    RewardedAdSettingsConfig(
-                        configId = doc.getString("configId") ?: doc.id,
-                        isEnabled = doc.getBoolean("isEnabled") ?: true,
-                        requiredAdsCount = ((doc.get("requiredAdsCount") as? Number)?.toInt() ?: 3).coerceIn(1, 50),
-                        rewardDurationHours = ((doc.get("rewardDurationHours") as? Number)?.toInt() ?: 6).coerceIn(1, 168),
-                        verificationEndpointUrl = doc.getString("verificationEndpointUrl") ?: "",
-                        updatedBy = doc.getString("updatedBy") ?: ""
-                    )
-                )
-            }
-        awaitClose { listener.remove() }
-    }
-
-    fun observeMyRewardedAdCreditsCount(userId: String): Flow<Int> = callbackFlow {
-        val listener = firestore.collection("rewarded_ad_credits")
-            .whereEqualTo("userId", userId)
-            .addSnapshotListener { snap, err ->
-                if (err != null) {
-                    trySend(0)
-                    return@addSnapshotListener
-                }
-                trySend(snap?.size() ?: 0)
-            }
-        awaitClose { listener.remove() }
-    }
-
-    /**
-     * Atomically redeems ৳99 from approved Referral Wallet balance for Monthly Ad-Free Pass (30d).
-     * Never double-counts external cash into `premium_sales`.
-     */
-    suspend fun purchaseMonthlyPremiumWithWallet(userId: String): Result<Unit> {
-        if (userId.isBlank()) return Result.failure(IllegalArgumentException("User session required."))
-        val walletRef = firestore.collection("referral_wallets").document(userId)
-        val subRef = firestore.collection("subscriptions").document("${userId}_paid")
-        val txId = "wallet_prem_${userId}_${System.currentTimeMillis()}"
-        val txRef = firestore.collection("referral_transactions").document(txId)
-        val expiresTs = Timestamp(java.util.Date(System.currentTimeMillis() + 30L * 86_400_000L))
-
-        return try {
-            firestore.runTransaction { tx ->
-                val walletSnap = tx.get(walletRef)
-                val subSnap = tx.get(subRef)
-                if (!walletSnap.exists()) {
-                    throw IllegalStateException("No approved Referral Wallet balance available yet.")
-                }
-                val approved = (walletSnap.get("approvedRewardsBdt") as? Number)?.toDouble() ?: 0.0
-                if (approved < WALLET_MONTHLY_PREMIUM_PRICE_BDT) {
-                    throw IllegalStateException("Insufficient wallet balance. Need ৳99 BDT approved balance.")
-                }
-                val prevSpent = (walletSnap.get("spentOnPremiumBdt") as? Number)?.toDouble() ?: 0.0
-                val nowServerTs = FieldValue.serverTimestamp()
-
-                tx.update(
-                    walletRef,
-                    mapOf(
-                        "approvedRewardsBdt" to (approved - WALLET_MONTHLY_PREMIUM_PRICE_BDT),
-                        "spentOnPremiumBdt" to (prevSpent + WALLET_MONTHLY_PREMIUM_PRICE_BDT),
-                        "updatedAt" to nowServerTs
-                    )
-                )
-
-                if (subSnap.exists()) {
-                    tx.update(
-                        subRef,
-                        mapOf(
-                            "planName" to "Monthly Ad-Free Pass (৳99)",
-                            "status" to "ACTIVE",
-                            "adFreeActive" to true,
-                            "expiresAt" to expiresTs,
-                            "updatedAt" to nowServerTs
-                        )
-                    )
-                } else {
-                    tx.set(
-                        subRef,
-                        mapOf(
-                            "userId" to userId,
-                            "planName" to "Monthly Ad-Free Pass (৳99)",
-                            "status" to "ACTIVE",
-                            "adFreeActive" to true,
-                            "expiresAt" to expiresTs,
-                            "createdAt" to nowServerTs,
-                            "updatedAt" to nowServerTs
-                        )
-                    )
-                }
-
-                tx.set(
-                    txRef,
-                    mapOf(
-                        "txId" to txId,
-                        "userId" to userId,
-                        "type" to "WALLET_PREMIUM_PURCHASE",
-                        "amountBdt" to -WALLET_MONTHLY_PREMIUM_PRICE_BDT,
-                        "status" to "COMPLETED",
-                        "description" to "Purchased Monthly Ad-Free Pass (30 days) using Referral Wallet",
-                        "createdBy" to userId,
-                        "createdAt" to nowServerTs
-                    )
-                )
-            }.await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, "referral_wallets/$userId")
-            Result.failure(e)
-        }
-    }
-
     /**
      * Submits a bKash/Nagad cash withdrawal request >= ৳500 BDT and holds the amount atomically.
      */
@@ -569,7 +455,9 @@ class ReferralRepository(
         method: String,
         accountNumber: String
     ): Result<String> {
-        if (userId.isBlank()) return Result.failure(IllegalArgumentException("Sign in required."))
+        if (!isActiveAuthenticatedUser(userId)) {
+            return Result.failure(IllegalArgumentException("Available after verified wallet balance is active."))
+        }
         val cleanMethod = method.trim()
         val cleanAccount = accountNumber.trim()
         if (cleanMethod !in listOf("bKash", "Nagad")) {
@@ -649,95 +537,12 @@ class ReferralRepository(
         }
     }
 
-    /**
-     * Claims a one-time Referral Premium Milestone (5 -> 7d, 10 -> 15d, 20 -> 30d Ad-Free).
-     * Strictly separate from cash rewards.
-     */
-    suspend fun claimReferralMilestone(userId: String, tier: MilestoneTier): Result<Int> {
-        if (userId.isBlank()) return Result.failure(IllegalArgumentException("Sign in required."))
-        val claimId = tier.claimDocId(userId)
-        val walletRef = firestore.collection("referral_wallets").document(userId)
-        val claimRef = firestore.collection("milestone_claims").document(claimId)
-        val subRef = firestore.collection("subscriptions").document("${userId}_milestone")
-
-        return try {
-            firestore.runTransaction { tx ->
-                val walletSnap = tx.get(walletRef)
-                val claimSnap = tx.get(claimRef)
-                val subSnap = tx.get(subRef)
-
-                if (claimSnap.exists()) {
-                    throw IllegalStateException("The ${tier.title} milestone has already been claimed.")
-                }
-                val successful = (walletSnap.get("totalSuccessfulReferrals") as? Number)?.toInt() ?: 0
-                if (successful < tier.requiredReferrals) {
-                    throw IllegalStateException("Need ${tier.requiredReferrals} successful referrals to claim (${successful}/${tier.requiredReferrals}).")
-                }
-
-                val nowMs = System.currentTimeMillis()
-                val existingExpiryMs = (subSnap.get("expiresAt") as? Timestamp)?.toDate()?.time ?: nowMs
-                val baseMs = maxOf(nowMs, existingExpiryMs)
-                val maxCapDays = when (tier) {
-                    MilestoneTier.TIER_5 -> 8L
-                    MilestoneTier.TIER_10 -> 23L
-                    MilestoneTier.TIER_20 -> 53L
-                }
-                val targetExpiryMs = minOf(
-                    baseMs + tier.rewardDays.toLong() * 86_400_000L,
-                    nowMs + maxCapDays * 86_400_000L
-                )
-                val expiresTs = Timestamp(java.util.Date(targetExpiryMs))
-                val nowServerTs = FieldValue.serverTimestamp()
-
-                tx.set(
-                    claimRef,
-                    mapOf(
-                        "claimId" to claimId,
-                        "userId" to userId,
-                        "milestoneCount" to tier.requiredReferrals,
-                        "rewardDays" to tier.rewardDays,
-                        "successfulReferralsSnapshot" to successful,
-                        "expiresAt" to expiresTs,
-                        "createdAt" to nowServerTs
-                    )
-                )
-
-                if (subSnap.exists()) {
-                    tx.update(
-                        subRef,
-                        mapOf(
-                            "planName" to "Referral Milestone (${tier.rewardDays}d Ad-Free)",
-                            "status" to "ACTIVE",
-                            "adFreeActive" to true,
-                            "expiresAt" to expiresTs,
-                            "updatedAt" to nowServerTs
-                        )
-                    )
-                } else {
-                    tx.set(
-                        subRef,
-                        mapOf(
-                            "userId" to userId,
-                            "planName" to "Referral Milestone (${tier.rewardDays}d Ad-Free)",
-                            "status" to "ACTIVE",
-                            "adFreeActive" to true,
-                            "expiresAt" to expiresTs,
-                            "createdAt" to nowServerTs,
-                            "updatedAt" to nowServerTs
-                        )
-                    )
-                }
-            }.await()
-            Result.success(tier.rewardDays)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, "milestone_claims/$claimId")
-            Result.failure(e)
-        }
-    }
-
     fun observeMyReferralNotifications(userId: String): Flow<List<ReferralNotificationItem>> = callbackFlow {
+        if (!isActiveAuthenticatedUser(userId)) {
+            trySend(emptyList())
+            awaitClose { }
+            return@callbackFlow
+        }
         val listener = firestore.collection("notifications")
             .whereEqualTo("userId", userId)
             .orderBy("createdAt", Query.Direction.DESCENDING)

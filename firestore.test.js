@@ -178,6 +178,14 @@ test("Admin security: verified admin email succeeds; unverified spoofed admin fa
     verifiedAdminDb.collection("audit_logs").doc("log_1").update({ action: "TAMPERED" })
   );
   await assertFails(verifiedAdminDb.collection("audit_logs").doc("log_1").delete());
+
+  // Backend PIN custom claim { admin: true } grants Admin access
+  const pinClaimAdminDb = testEnv.authenticatedContext("pin_admin_uid", {
+    admin: true,
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  await assertSucceeds(pinClaimAdminDb.collection("content").doc("draft_1").get());
 });
 
 test("Personal collections (watchlist, watch_history, continue_watching, downloads): scoped queries succeed, cross-user & unfiltered fail", async () => {
@@ -323,7 +331,7 @@ test("Series metadata (seasons, episodes, genres, banners), ratings & ad-free tr
     })
   );
 
-  // Ad-free subscription: user can start TRIAL, cannot grant self paid ACTIVE status, cannot read Bob's sub
+  // Legacy subscription collections remain strictly locked down (no active plans)
   await assertFails(
     aliceDb.collection("subscriptions").doc(`${ALICE_UID}_paid`).set({
       userId: ALICE_UID,
@@ -334,7 +342,7 @@ test("Series metadata (seasons, episodes, genres, banners), ratings & ad-free tr
       updatedAt: past,
     })
   );
-  await assertSucceeds(
+  await assertFails(
     aliceDb.collection("subscriptions").doc(`${ALICE_UID}_trial`).set({
       userId: ALICE_UID,
       planName: "GUDDI Ad-Free Pass",
@@ -397,9 +405,14 @@ test("Phase 10 ad_settings & ad_diagnostics: admin-only configuration writes, 32
     })
   );
 
-  // Admin valid 320x50 config succeeds; signed-in user can read
+  // Admin valid 320x50 config succeeds; guest AND signed-in user can read ad_settings
   await assertSucceeds(verifiedAdminDb.collection("ad_settings").doc("global_config").set(validAdConfig));
+  await assertSucceeds(unauthDb.collection("ad_settings").doc("global_config").get());
+  await assertSucceeds(unauthDb.collection("ad_settings").get());
   await assertSucceeds(aliceDb.collection("ad_settings").doc("global_config").get());
+
+  // Guest cannot write ad_settings
+  await assertFails(unauthDb.collection("ad_settings").doc("global_config").set(validAdConfig));
 
   // Phase 10 rework: full 3-network & 5-placement config with frequency caps succeeds; out-of-bounds frequency cap fails
   const fullPhase10Config = {
@@ -435,29 +448,69 @@ test("Phase 10 ad_settings & ad_diagnostics: admin-only configuration writes, 32
     })
   );
 
-  // Ad diagnostics: signed-in user can log own diagnostic (including ADSTERRA); cannot read list; admin can read
+  // Ad diagnostics: guest (with userId guest_viewer) and signed-in user can log own diagnostic; cannot spoof or read list; admin can read
   const diag = {
     diagId: "d1",
-    userId: ALICE_UID,
+    userId: "guest_viewer",
     provider: "START_IO",
     placement: "home_banner",
     status: "FAILED",
     message: "No fill returned",
     createdAt: past,
   };
-  await assertSucceeds(aliceDb.collection("ad_diagnostics").doc("d1").set(diag));
+  await assertSucceeds(unauthDb.collection("ad_diagnostics").doc("d1").set(diag));
+  await assertFails(
+    unauthDb.collection("ad_diagnostics").doc("d_spoof").set({
+      ...diag,
+      diagId: "d_spoof",
+      userId: ALICE_UID,
+    })
+  );
   await assertSucceeds(
     aliceDb.collection("ad_diagnostics").doc("d2").set({
       ...diag,
       diagId: "d2",
+      userId: ALICE_UID,
       provider: "ADSTERRA",
       placement: "downloads_audio_slot_direct_smartlink",
       status: "LOADED",
       message: "Smartlink_2 ID 32678615 ready",
     })
   );
+  await assertFails(unauthDb.collection("ad_diagnostics").get());
   await assertFails(aliceDb.collection("ad_diagnostics").get());
   await assertSucceeds(verifiedAdminDb.collection("ad_diagnostics").get());
+
+  // Ad traffic events: guest can create valid traffic telemetry; invalid enum/spoofed uid fails; only admin can read
+  await assertSucceeds(
+    unauthDb.collection("ad_traffic_events").doc("evt_1").set({
+      eventId: "evt_1",
+      userId: "guest_viewer",
+      sessionId: "sess_abc123",
+      provider: "ADVERTICA",
+      placement: "HOME_BANNER",
+      format: "BANNER_320X50",
+      eventType: "IMPRESSION",
+      isTestMode: false,
+      message: "DOM creative rendered",
+      createdAt: past,
+    })
+  );
+  await assertFails(
+    unauthDb.collection("ad_traffic_events").doc("evt_bad").set({
+      eventId: "evt_bad",
+      userId: "guest_viewer",
+      sessionId: "sess_abc123",
+      provider: "ADVERTICA",
+      placement: "HOME_BANNER",
+      format: "BANNER_320X50",
+      eventType: "FAKE_EVENT",
+      isTestMode: false,
+      createdAt: past,
+    })
+  );
+  await assertFails(unauthDb.collection("ad_traffic_events").get());
+  await assertSucceeds(verifiedAdminDb.collection("ad_traffic_events").get());
 });
 
 test("Phase 11 referrals, referral_codes, wallets, rewards & notifications: fraud prevention and admin-only wallet credits", async () => {
@@ -1146,21 +1199,8 @@ test("Phase 16 Security: block admin_users self-promotion, audit_logs snooping, 
     })
   );
 
-  // 3. Payment requests: user can create PENDING for self, cannot create APPROVED or self-approve; cross-user blocked
+  // 3. Payment requests collection completely disabled
   await assertFails(
-    aliceDb.collection("payment_requests").doc("pay_spoof").set({
-      paymentId: "pay_spoof",
-      userId: ALICE_UID,
-      planName: "Monthly Ad-Free",
-      amount: 99,
-      method: "bKash",
-      transactionId: "TRX999",
-      status: "APPROVED",
-      createdAt: past,
-      updatedAt: past,
-    })
-  );
-  await assertSucceeds(
     aliceDb.collection("payment_requests").doc("pay_alice_1").set({
       paymentId: "pay_alice_1",
       userId: ALICE_UID,
@@ -1173,19 +1213,7 @@ test("Phase 16 Security: block admin_users self-promotion, audit_logs snooping, 
       updatedAt: past,
     })
   );
-  await assertFails(bobDb.collection("payment_requests").doc("pay_alice_1").get());
-  await assertFails(
-    aliceDb.collection("payment_requests").doc("pay_alice_1").update({
-      status: "APPROVED",
-      updatedAt: new Date(Date.now() - 1000),
-    })
-  );
-  await assertSucceeds(
-    verifiedAdminDb.collection("payment_requests").doc("pay_alice_1").update({
-      status: "APPROVED",
-      updatedAt: new Date(Date.now() - 1000),
-    })
-  );
+  await assertFails(verifiedAdminDb.collection("payment_requests").get());
 });
 
 test("Phase 17 Financial Security: ad_revenue_records, ad_network_sync_status, premium_sales & revenue_settings", async () => {
@@ -1293,7 +1321,7 @@ test("Phase 17 Financial Security: ad_revenue_records, ad_network_sync_status, p
     })
   );
 
-  // 5. Admin records immutable premium_sales for approved bKash/Nagad payment; user cannot create/read; admin cannot tamper/delete
+  // 5. Legacy premium_sales collection is strictly locked down even for admin writes
   const validSale = {
     saleId: "pay_bkash_01",
     paymentId: "pay_bkash_01",
@@ -1308,9 +1336,7 @@ test("Phase 17 Financial Security: ad_revenue_records, ad_network_sync_status, p
     createdAt: past,
   };
   await assertFails(aliceDb.collection("premium_sales").doc("pay_bkash_01").set(validSale));
-  await assertSucceeds(verifiedAdminDb.collection("premium_sales").doc("pay_bkash_01").set(validSale));
-  await assertFails(verifiedAdminDb.collection("premium_sales").doc("pay_bkash_01").update({ approvedAmountBdt: 0 }));
-  await assertFails(verifiedAdminDb.collection("premium_sales").doc("pay_bkash_01").delete());
+  await assertFails(verifiedAdminDb.collection("premium_sales").doc("pay_bkash_01").set(validSale));
 
   // 6. revenue_settings only accessible and writable on global_config by admin
   await assertFails(
@@ -1398,13 +1424,12 @@ test("Phase 18 Finance Security: expenses, profit rewards, wallet premium purcha
   );
   await assertFails(verifiedAdminDb.collection("business_expenses").doc("exp_1").delete());
 
-  // 2. finance_settings & rewarded_ad_settings: Admin write; minWithdrawalBdt >= 500 enforced; non-admin write blocked
+  // 2. finance_settings: Admin write; minWithdrawalBdt >= 500 enforced; non-admin write blocked
   await assertFails(
     aliceDb.collection("finance_settings").doc("global_finance_config").set({
       configId: "global_finance_config",
       referralRewardRatePercent: 50,
       minWithdrawalBdt: 500,
-      walletPremiumPriceBdt: 99,
       createdAt: past,
       updatedAt: past,
     })
@@ -1414,7 +1439,6 @@ test("Phase 18 Finance Security: expenses, profit rewards, wallet premium purcha
       configId: "global_finance_config",
       referralRewardRatePercent: 20,
       minWithdrawalBdt: 100,
-      walletPremiumPriceBdt: 99,
       updatedBy: ADMIN_EMAIL,
       createdAt: past,
       updatedAt: past,
@@ -1425,7 +1449,6 @@ test("Phase 18 Finance Security: expenses, profit rewards, wallet premium purcha
       configId: "global_finance_config",
       referralRewardRatePercent: 20,
       minWithdrawalBdt: 500,
-      walletPremiumPriceBdt: 99,
       backendFinanceEndpointUrl: "https://us-central1-guddi-prod.cloudfunctions.net",
       updatedBy: ADMIN_EMAIL,
       createdAt: past,
@@ -1433,29 +1456,18 @@ test("Phase 18 Finance Security: expenses, profit rewards, wallet premium purcha
     })
   );
 
+  // Rewarded ad settings locked down (removed feature)
   await assertFails(
-    aliceDb.collection("rewarded_ad_settings").doc("global_config").set({
-      configId: "global_config",
-      isEnabled: true,
-      requiredAdsCount: 1,
-      rewardDurationHours: 24,
-      createdAt: past,
-      updatedAt: past,
-    })
-  );
-  await assertSucceeds(
     verifiedAdminDb.collection("rewarded_ad_settings").doc("global_config").set({
       configId: "global_config",
       isEnabled: true,
       requiredAdsCount: 3,
       rewardDurationHours: 6,
-      verificationEndpointUrl: "https://us-central1-guddi-prod.cloudfunctions.net/verifyRewardedAdCredit",
       updatedBy: ADMIN_EMAIL,
       createdAt: past,
       updatedAt: past,
     })
   );
-  await assertSucceeds(aliceDb.collection("rewarded_ad_settings").doc("global_config").get());
 
   // 3. referral_profit_rewards: client creation strictly forbidden; Admin can approve/reject without altering reward amount
   await assertFails(
@@ -1507,19 +1519,9 @@ test("Phase 18 Finance Security: expenses, profit rewards, wallet premium purcha
       approvedRewardsBdt: 700,
       pendingWithdrawalBdt: 0,
       withdrawnBdt: 0,
-      spentOnPremiumBdt: 0,
       totalSuccessfulReferrals: 5,
       createdAt: past,
       updatedAt: past,
-    });
-    await db.collection("rewarded_ad_credits").doc("rad_alice_1").set({
-      creditId: "rad_alice_1",
-      userId: ALICE_UID,
-      adNetwork: "START_IO",
-      nonce: "nonce_server_verified_1234",
-      verifiedByBackend: true,
-      grantedAdFreeHours: 6,
-      createdAt: past,
     });
   });
 
@@ -1552,58 +1554,11 @@ test("Phase 18 Finance Security: expenses, profit rewards, wallet premium purcha
     })
   );
 
-  // 4. Atomic wallet purchase of Monthly Ad-Free Pass (৳99) without touching premium_sales
-  const buyTs = new Date(Date.now() - 1000);
-  const subExpiry = new Date(Date.now() + 29 * 86400000);
-  const badBuyBatch = aliceDb.batch();
-  badBuyBatch.update(aliceDb.collection("referral_wallets").doc(ALICE_UID), {
-    approvedRewardsBdt: 699,
-    spentOnPremiumBdt: 99,
-    updatedAt: buyTs,
-  });
-  badBuyBatch.set(aliceDb.collection("subscriptions").doc(`${ALICE_UID}_paid`), {
-    userId: ALICE_UID,
-    planName: "Monthly Ad-Free Pass (৳99)",
-    status: "ACTIVE",
-    adFreeActive: true,
-    expiresAt: subExpiry,
-    createdAt: buyTs,
-    updatedAt: buyTs,
-  });
-  await assertFails(badBuyBatch.commit());
-
-  const validBuyBatch = aliceDb.batch();
-  validBuyBatch.update(aliceDb.collection("referral_wallets").doc(ALICE_UID), {
-    approvedRewardsBdt: 601,
-    spentOnPremiumBdt: 99,
-    updatedAt: buyTs,
-  });
-  validBuyBatch.set(aliceDb.collection("subscriptions").doc(`${ALICE_UID}_paid`), {
-    userId: ALICE_UID,
-    planName: "Monthly Ad-Free Pass (৳99)",
-    status: "ACTIVE",
-    adFreeActive: true,
-    expiresAt: subExpiry,
-    createdAt: buyTs,
-    updatedAt: buyTs,
-  });
-  validBuyBatch.set(aliceDb.collection("referral_transactions").doc("wallet_prem_tx_1"), {
-    txId: "wallet_prem_tx_1",
-    userId: ALICE_UID,
-    type: "WALLET_PREMIUM_PURCHASE",
-    amountBdt: -99,
-    status: "COMPLETED",
-    description: "Purchased Monthly Ad-Free Pass (30 days) using Referral Wallet",
-    createdBy: ALICE_UID,
-    createdAt: buyTs,
-  });
-  await assertSucceeds(validBuyBatch.commit());
-
-  // 5. Cash Withdrawal >= ৳500 atomic hold & Admin payout/rejection validation (Alice has ৳601 remaining)
+  // 4. Cash Withdrawal >= ৳500 atomic hold & Admin payout/rejection validation (Alice has ৳700 approved)
   const wdrTs = new Date(Date.now() - 900);
   const tooSmallWdr = aliceDb.batch();
   tooSmallWdr.update(aliceDb.collection("referral_wallets").doc(ALICE_UID), {
-    approvedRewardsBdt: 401,
+    approvedRewardsBdt: 500,
     pendingWithdrawalBdt: 200,
     updatedAt: wdrTs,
   });
@@ -1621,7 +1576,7 @@ test("Phase 18 Finance Security: expenses, profit rewards, wallet premium purcha
 
   const validWdrBatch = aliceDb.batch();
   validWdrBatch.update(aliceDb.collection("referral_wallets").doc(ALICE_UID), {
-    approvedRewardsBdt: 101,
+    approvedRewardsBdt: 200,
     pendingWithdrawalBdt: 500,
     updatedAt: wdrTs,
   });
@@ -1663,71 +1618,9 @@ test("Phase 18 Finance Security: expenses, profit rewards, wallet premium purcha
       updatedAt: new Date(Date.now() - 500),
     })
   );
-
-  // 6. Milestones: 5 referrals -> 7d Ad-Free once; duplicate claim & unearned tier 10 fail
-  const msTs = new Date(Date.now() - 700);
-  const msExp7 = new Date(Date.now() + 6 * 86400000);
-  const validMsBatch = aliceDb.batch();
-  validMsBatch.set(aliceDb.collection("milestone_claims").doc(`${ALICE_UID}_5`), {
-    claimId: `${ALICE_UID}_5`,
-    userId: ALICE_UID,
-    milestoneCount: 5,
-    rewardDays: 7,
-    successfulReferralsSnapshot: 5,
-    expiresAt: msExp7,
-    createdAt: msTs,
-  });
-  validMsBatch.set(aliceDb.collection("subscriptions").doc(`${ALICE_UID}_milestone`), {
-    userId: ALICE_UID,
-    planName: "Referral Milestone (7d Ad-Free)",
-    status: "ACTIVE",
-    adFreeActive: true,
-    expiresAt: msExp7,
-    createdAt: msTs,
-    updatedAt: msTs,
-  });
-  await assertSucceeds(validMsBatch.commit());
-
-  await assertFails(
-    aliceDb.collection("milestone_claims").doc(`${ALICE_UID}_5`).set({
-      claimId: `${ALICE_UID}_5`,
-      userId: ALICE_UID,
-      milestoneCount: 5,
-      rewardDays: 7,
-      successfulReferralsSnapshot: 5,
-      expiresAt: msExp7,
-      createdAt: new Date(Date.now() - 400),
-    })
-  );
-  await assertFails(
-    aliceDb.collection("milestone_claims").doc(`${ALICE_UID}_10`).set({
-      claimId: `${ALICE_UID}_10`,
-      userId: ALICE_UID,
-      milestoneCount: 10,
-      rewardDays: 15,
-      successfulReferralsSnapshot: 10,
-      expiresAt: new Date(Date.now() + 14 * 86400000),
-      createdAt: new Date(Date.now() - 400),
-    })
-  );
-
-  // 7. rewarded_ad_credits: strictly server-created; owner reads own, others denied, client writes denied
-  await assertSucceeds(aliceDb.collection("rewarded_ad_credits").doc("rad_alice_1").get());
-  await assertFails(bobDb.collection("rewarded_ad_credits").doc("rad_alice_1").get());
-  await assertFails(
-    aliceDb.collection("rewarded_ad_credits").doc("rad_client_forged").set({
-      creditId: "rad_client_forged",
-      userId: ALICE_UID,
-      adNetwork: "START_IO",
-      nonce: "client_forged_nonce",
-      verifiedByBackend: true,
-      grantedAdFreeHours: 6,
-      createdAt: past,
-    })
-  );
 });
 
-test("Phase 21 payment_settings: signed-in read allowed, unauthenticated read blocked, admin-only writes on global_config", async () => {
+test("Legacy payment_settings collection stays locked down", async () => {
   const unauthDb = testEnv.unauthenticatedContext().firestore();
   const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
     email: "alice@gmail.com",
@@ -1737,44 +1630,9 @@ test("Phase 21 payment_settings: signed-in read allowed, unauthenticated read bl
     email: ADMIN_EMAIL,
     email_verified: true,
   }).firestore();
-  const past = new Date(Date.now() - 5000);
 
-  const validConfig = {
-    configId: "global_config",
-    bkashMerchantNumber: "01700000000",
-    bkashMerchantName: "GUDDI",
-    nagadRecipientNumber: "+8801817921821",
-    nagadRecipientAccountName: "GUDDI",
-    updatedBy: ADMIN_EMAIL,
-    createdAt: past,
-    updatedAt: past,
-  };
-
-  // Unauthenticated reads & regular user writes must fail
   await assertFails(unauthDb.collection("payment_settings").doc("global_config").get());
-  await assertFails(unauthDb.collection("payment_settings").get());
-  await assertFails(aliceDb.collection("payment_settings").doc("global_config").set(validConfig));
-
-  // Admin cannot write to an arbitrary config doc other than global_config
-  await assertFails(
-    verifiedAdminDb.collection("payment_settings").doc("other_config").set({
-      ...validConfig,
-      configId: "other_config",
-    })
-  );
-
-  // Admin create & partial update on global_config succeed; signed-in user can read
-  await assertSucceeds(verifiedAdminDb.collection("payment_settings").doc("global_config").set(validConfig));
-  await assertSucceeds(aliceDb.collection("payment_settings").doc("global_config").get());
-  await assertSucceeds(
-    verifiedAdminDb.collection("payment_settings").doc("global_config").update({
-      bkashMerchantNumber: "01800000000",
-      updatedBy: ADMIN_EMAIL,
-      updatedAt: new Date(Date.now() - 1000),
-    })
-  );
-
-  // Deleting payment_settings fails even for admin
+  await assertFails(aliceDb.collection("payment_settings").doc("global_config").get());
   await assertFails(verifiedAdminDb.collection("payment_settings").doc("global_config").delete());
 });
 
@@ -2242,5 +2100,295 @@ test("Employee Recruitment Applications: PII isolation, Normal User submit/read 
   );
 });
 
+test("Second Owner Gmail (emadchowdhury2824@gmail.com): full Owner permissions, email_verified check & protection from normal users/staff", async () => {
+  const SECOND_OWNER_UID = "second_owner_uid_2824";
+  const SECOND_OWNER_EMAIL = "emadchowdhury2824@gmail.com";
+  const STAFF_ADMIN_UID = "staff_support_uid_99";
 
+  const firstOwnerDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const secondOwnerDb = testEnv.authenticatedContext(SECOND_OWNER_UID, {
+    email: SECOND_OWNER_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const unverifiedSecondOwnerDb = testEnv.authenticatedContext("spoof_second_owner", {
+    email: SECOND_OWNER_EMAIL,
+    email_verified: false,
+  }).firestore();
+  const normalUserDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@gmail.com",
+    email_verified: true,
+  }).firestore();
+  const supportStaffAdminDb = testEnv.authenticatedContext(STAFF_ADMIN_UID, {
+    email: "support.staff@chowdhuryshaheb.com",
+    email_verified: true,
+  }).firestore();
+  const past = new Date(Date.now() - 5000);
 
+  // Seed non-owner support staff record in admin_users & both Owners' records
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("admin_users").doc(STAFF_ADMIN_UID).set({
+      adminId: STAFF_ADMIN_UID,
+      email: "support.staff@chowdhuryshaheb.com",
+      role: "SUPPORT",
+      permissions: ["SUPPORT_TICKETS"],
+      createdAt: past,
+      updatedAt: past,
+    });
+    await db.collection("users").doc(ADMIN_UID).set({
+      userId: ADMIN_UID,
+      email: ADMIN_EMAIL,
+      displayName: "Primary Owner",
+      agreedToTerms: true,
+      subscriptionTier: "FREE",
+      createdAt: past,
+      updatedAt: past,
+    });
+    await db.collection("users").doc(SECOND_OWNER_UID).set({
+      userId: SECOND_OWNER_UID,
+      email: SECOND_OWNER_EMAIL,
+      displayName: "Second Owner",
+      agreedToTerms: true,
+      subscriptionTier: "FREE",
+      createdAt: past,
+      updatedAt: past,
+    });
+  });
+
+  // 1. Unverified spoof of second Owner Gmail must FAIL
+  await assertFails(
+    unverifiedSecondOwnerDb.collection("content").doc("owner2_test_movie").set({
+      contentId: "owner2_test_movie",
+      title: "Unauthorized Draft",
+      contentType: "MOVIE",
+      isPublished: false,
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+
+  // 2. Verified second Owner succeeds independently across Owner operations (content, admin_users, staff_members, audit_logs)
+  await assertSucceeds(
+    secondOwnerDb.collection("content").doc("owner2_movie_1").set({
+      contentId: "owner2_movie_1",
+      title: "Second Owner Exclusive",
+      contentType: "MOVIE",
+      isPublished: true,
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+  await assertSucceeds(
+    secondOwnerDb.collection("admin_users").doc(SECOND_OWNER_UID).set({
+      adminId: SECOND_OWNER_UID,
+      email: SECOND_OWNER_EMAIL,
+      role: "OWNER",
+      permissions: ["ALL"],
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+  await assertSucceeds(
+    firstOwnerDb.collection("admin_users").doc(ADMIN_UID).set({
+      adminId: ADMIN_UID,
+      email: ADMIN_EMAIL,
+      role: "OWNER",
+      permissions: ["ALL"],
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+  await assertSucceeds(
+    secondOwnerDb.collection("audit_logs").doc("owner2_log_1").set({
+      logId: "owner2_log_1",
+      adminId: SECOND_OWNER_UID,
+      adminEmail: SECOND_OWNER_EMAIL,
+      action: "OWNER_ACCESS_VERIFIED",
+      details: "Second Owner verified independently",
+      createdAt: past,
+    })
+  );
+
+  // 3. Normal user and Staff (even with admin_users SUPPORT record) CANNOT delete or modify Owner accounts/permissions
+  await assertFails(normalUserDb.collection("admin_users").doc(SECOND_OWNER_UID).delete());
+  await assertFails(supportStaffAdminDb.collection("admin_users").doc(SECOND_OWNER_UID).delete());
+  await assertFails(supportStaffAdminDb.collection("admin_users").doc(ADMIN_UID).delete());
+  await assertFails(
+    supportStaffAdminDb.collection("admin_users").doc(SECOND_OWNER_UID).update({
+      role: "SUPPORT",
+      permissions: ["READ_ONLY"],
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(
+    supportStaffAdminDb.collection("admin_users").doc(STAFF_ADMIN_UID).update({
+      role: "OWNER",
+      permissions: ["ALL"],
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // 4. Normal user and Support Staff CANNOT delete or overwrite either Owner's users/{uid} document
+  await assertFails(normalUserDb.collection("users").doc(SECOND_OWNER_UID).delete());
+  await assertFails(supportStaffAdminDb.collection("users").doc(SECOND_OWNER_UID).delete());
+  await assertFails(supportStaffAdminDb.collection("users").doc(ADMIN_UID).delete());
+  await assertFails(
+    supportStaffAdminDb.collection("users").doc(SECOND_OWNER_UID).update({
+      displayName: "Tampered by Staff",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // 5. Neither Owner can be deleted or downgraded on protected admin_users records via client writes
+  await assertFails(firstOwnerDb.collection("admin_users").doc(SECOND_OWNER_UID).delete());
+  await assertFails(secondOwnerDb.collection("admin_users").doc(ADMIN_UID).delete());
+  await assertFails(
+    firstOwnerDb.collection("admin_users").doc(SECOND_OWNER_UID).update({
+      role: "SUPPORT",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // 6. Both Owners remain independently read-capable on protected records
+  await assertSucceeds(firstOwnerDb.collection("admin_users").doc(SECOND_OWNER_UID).get());
+  await assertSucceeds(secondOwnerDb.collection("admin_users").doc(ADMIN_UID).get());
+});
+
+test("Telegram Automation collections: admin-only access, zero botToken storage, enum validation & immutable logs", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@gmail.com",
+    email_verified: true,
+  }).firestore();
+  const verifiedAdminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const secondOwnerDb = testEnv.authenticatedContext("second_owner_uid_2824", {
+    email: "emadchowdhury2824@gmail.com",
+    email_verified: true,
+  }).firestore();
+  const past = new Date(Date.now() - 5000);
+
+  const validSettings = {
+    configId: "global_config",
+    autoPublishEnabled: true,
+    autoUpdateEnabled: true,
+    channelUsername: "@GUDDIOfficial",
+    channelUrl: "https://t.me/GUDDIOfficial",
+    communityUrl: "https://t.me/GUDDIOfficial_Community",
+    unpublishPolicy: "KEEP_AS_IS",
+    editFallbackPolicy: "FAIL_WITHOUT_DUPLICATE",
+    includePoster: true,
+    includeInlineButtons: true,
+    updatedBy: ADMIN_EMAIL,
+    createdAt: past,
+    updatedAt: past,
+  };
+
+  // 1. Unauthenticated & normal users cannot read or write any telegram_* collections
+  await assertFails(unauthDb.collection("telegram_settings").doc("global_config").get());
+  await assertFails(aliceDb.collection("telegram_settings").doc("global_config").get());
+  await assertFails(aliceDb.collection("telegram_settings").doc("global_config").set(validSettings));
+  await assertFails(unauthDb.collection("telegram_posts").get());
+  await assertFails(aliceDb.collection("telegram_posts").get());
+  await assertFails(aliceDb.collection("telegram_queue").get());
+  await assertFails(aliceDb.collection("telegram_publish_logs").get());
+  await assertFails(aliceDb.collection("telegram_analytics").get());
+
+  // 2. Bot token MUST NEVER be stored in telegram_settings even by Admin
+  await assertFails(
+    verifiedAdminDb.collection("telegram_settings").doc("global_config").set({
+      ...validSettings,
+      botToken: "123456789:ABCDEF_SECRET",
+    })
+  );
+  await assertFails(
+    verifiedAdminDb.collection("telegram_settings").doc("global_config").set({
+      ...validSettings,
+      telegramBotToken: "123456789:ABCDEF_SECRET",
+    })
+  );
+
+  // 3. Verified Admin & Second Owner can configure telegram_settings
+  await assertSucceeds(verifiedAdminDb.collection("telegram_settings").doc("global_config").set(validSettings));
+  await assertSucceeds(secondOwnerDb.collection("telegram_settings").doc("global_config").get());
+
+  // 4. telegram_posts, telegram_queue, telegram_analytics & append-only telegram_publish_logs
+  const postPayload = {
+    postRecordId: "MOVIE_movie_1",
+    contentId: "movie_1",
+    entityType: "MOVIE",
+    title: "Dhaka Noir",
+    telegramChatId: "@GUDDIOfficial",
+    telegramMessageId: 42,
+    publishingStatus: "PUBLISHED",
+    captionText: "<b>Dhaka Noir</b>",
+    captionHash: "abc123",
+    lastPublishedAt: past,
+    createdAt: past,
+    updatedAt: past,
+  };
+  await assertSucceeds(verifiedAdminDb.collection("telegram_posts").doc("MOVIE_movie_1").set(postPayload));
+  await assertFails(verifiedAdminDb.collection("telegram_posts").doc("MOVIE_movie_1").delete());
+
+  await assertSucceeds(
+    verifiedAdminDb.collection("telegram_queue").doc("evt_pub_1").set({
+      eventId: "evt_pub_1",
+      idempotencyKey: "MANUAL_PUBLISH_MOVIE_movie_1_1",
+      postRecordId: "MOVIE_movie_1",
+      contentId: "movie_1",
+      entityType: "MOVIE",
+      title: "Dhaka Noir",
+      actionType: "MANUAL_PUBLISH",
+      status: "PENDING",
+      retryCount: 0,
+      maxRetries: 5,
+      createdBy: ADMIN_EMAIL,
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+  await assertFails(verifiedAdminDb.collection("telegram_queue").doc("evt_pub_1").delete());
+
+  await assertSucceeds(
+    verifiedAdminDb.collection("telegram_publish_logs").doc("tlog_1").set({
+      logId: "tlog_1",
+      postRecordId: "MOVIE_movie_1",
+      contentId: "movie_1",
+      entityType: "MOVIE",
+      title: "Dhaka Noir",
+      actionType: "MANUAL_PUBLISH",
+      status: "PUBLISHED",
+      telegramChatId: "@GUDDIOfficial",
+      telegramMessageId: 42,
+      attemptNumber: 1,
+      details: "Published to @GUDDIOfficial",
+      actorEmail: ADMIN_EMAIL,
+      createdAt: past,
+    })
+  );
+  await assertFails(
+    verifiedAdminDb.collection("telegram_publish_logs").doc("tlog_1").update({ status: "CANCELLED" })
+  );
+  await assertFails(verifiedAdminDb.collection("telegram_publish_logs").doc("tlog_1").delete());
+
+  await assertSucceeds(
+    verifiedAdminDb.collection("telegram_analytics").doc("summary").set({
+      summaryId: "summary",
+      totalPublished: 1,
+      totalUpdated: 0,
+      pendingCount: 0,
+      scheduledCount: 0,
+      failedCount: 0,
+      cancelledCount: 0,
+      lastSuccessfulPublish: past,
+      lastPublishedTitle: "Dhaka Noir",
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+});

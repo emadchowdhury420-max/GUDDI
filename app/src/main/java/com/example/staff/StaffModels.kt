@@ -3,7 +3,7 @@ package com.example.staff
 enum class StaffRole(val key: String, val title: String, val department: String) {
     MANAGER("MANAGER", "Operations Manager", "Operations & Supervision"),
     MOVIE_SERIES("MOVIE_SERIES", "Movie & Series Executive", "Content Research"),
-    DRAMA_AUDIO("DRAMA_AUDIO", "Drama & Horror Audio Executive", "Drama & Bhoot.com Audio"),
+    DRAMA_AUDIO("DRAMA_AUDIO", "Drama Content Executive", "Drama & Natok"),
     CUSTOMER_SUPPORT("CUSTOMER_SUPPORT", "Customer Support Executive", "User Support & Tickets"),
     SOCIAL_MEDIA("SOCIAL_MEDIA", "Social Media & Acquisition Executive", "Social Media & Growth")
 }
@@ -60,8 +60,7 @@ data class StaffTask(
 enum class ContentSubmissionType(val label: String) {
     MOVIE("Movie"),
     SERIES("Web Series"),
-    DRAMA("Drama"),
-    HORROR_AUDIO("Bhoot.com Audio")
+    DRAMA("Drama")
 }
 
 enum class ContentSubmissionStatus(val label: String) {

@@ -5,7 +5,12 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.Message
+import android.view.View
 import android.view.ViewGroup
+import android.webkit.ConsoleMessage
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -64,16 +69,15 @@ import com.example.ui.theme.GuddiBorder
 import com.example.ui.theme.GuddiRedPrimary
 import com.example.ui.theme.GuddiSurface
 import com.example.ui.theme.GuddiSurfaceVariant
-import com.example.ui.theme.GuddiTextMuted
 import com.example.ui.theme.GuddiTextSecondary
 import com.example.ui.theme.OutfitFontFamily
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Placement 5: Pre-Watch Free-User Interstitial / Popup / Redirect Gate.
- * - Never displayed to Active Trial/Paid subscribers.
  * - Enforces AdFrequencyCapManager limits & cooldowns before mounting.
- * - Uses strict HTTPS + user-gesture WebView sandboxing so no silent redirects or APK installs can occur.
+ * - Uses HTTPS validation + Chrome Mobile WebView + multi-window/redirect handling + real traffic telemetry.
  * - Always provides a clear 48dp Continue/Close control so playback is never blocked.
  */
 @Composable
@@ -81,13 +85,21 @@ fun PreWatchInterstitialAdDialog(
     title: String,
     adSettings: AdSettingsConfig,
     eligibility: AdEligibilityState,
-    onContinueToVideo: () -> Unit,
-    onUpgradeAdFree: () -> Unit
+    onContinueToVideo: () -> Unit
 ) {
     val context = LocalContext.current
 
+    val finishedOrCancelled = remember { AtomicBoolean(false) }
+    val startIoCancelToken = remember { AtomicBoolean(false) }
+    val continueOnce: () -> Unit = {
+        if (finishedOrCancelled.compareAndSet(false, true)) {
+            startIoCancelToken.set(true)
+            onContinueToVideo()
+        }
+    }
+
     if (!eligibility.shouldShowAds || adSettings.forceSuppressAllAds || !adSettings.preWatchInterstitialEnabled) {
-        LaunchedEffect(Unit) { onContinueToVideo() }
+        LaunchedEffect(Unit) { continueOnce() }
         return
     }
 
@@ -105,7 +117,7 @@ fun PreWatchInterstitialAdDialog(
     }
 
     if (providerSequence.isEmpty()) {
-        LaunchedEffect(Unit) { onContinueToVideo() }
+        LaunchedEffect(Unit) { continueOnce() }
         return
     }
 
@@ -113,12 +125,21 @@ fun PreWatchInterstitialAdDialog(
     val currentProvider = providerSequence.getOrNull(attemptIndex)
 
     if (currentProvider == null) {
-        LaunchedEffect(attemptIndex) { onContinueToVideo() }
+        LaunchedEffect(attemptIndex) { continueOnce() }
         return
     }
 
     val handleProviderFailure: (AdProvider, String) -> Unit = { failedProvider, reason ->
         val hasFallback = attemptIndex + 1 < providerSequence.size
+        AdController.trackTrafficEvent(
+            context = context,
+            provider = failedProvider.name,
+            placement = AdPlacement.PRE_WATCH_INTERSTITIAL.name,
+            format = format.name,
+            eventType = if (hasFallback) AdTrafficEventType.FALLBACK else AdTrafficEventType.FAILED,
+            isTestMode = adSettings.testModeEnabled,
+            message = reason
+        )
         AdController.recordDiagnostic(
             context = context,
             provider = failedProvider.name,
@@ -130,30 +151,38 @@ fun PreWatchInterstitialAdDialog(
     }
 
     BackHandler(enabled = true) {
-        onContinueToVideo()
+        continueOnce()
     }
 
     if (currentProvider == AdProvider.START_IO) {
         var loadingStartIo by remember(attemptIndex) { mutableStateOf(true) }
+        DisposableEffect(startIoCancelToken) {
+            onDispose {
+                startIoCancelToken.set(true)
+            }
+        }
         LaunchedEffect(attemptIndex) {
             AdController.showStartIoInterstitial(
                 context = context,
                 placement = AdPlacement.PRE_WATCH_INTERSTITIAL,
                 testModeEnabled = adSettings.testModeEnabled,
                 appId = adSettings.startIoAppId,
+                cancelled = startIoCancelToken,
                 onComplete = {
                     loadingStartIo = false
-                    onContinueToVideo()
+                    continueOnce()
                 },
                 onFailed = { reason ->
                     loadingStartIo = false
-                    handleProviderFailure(AdProvider.START_IO, reason)
+                    if (!finishedOrCancelled.get()) {
+                        handleProviderFailure(AdProvider.START_IO, reason)
+                    }
                 }
             )
         }
         if (loadingStartIo) {
             Dialog(
-                onDismissRequest = onContinueToVideo,
+                onDismissRequest = continueOnce,
                 properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = false)
             ) {
                 Surface(
@@ -188,7 +217,7 @@ fun PreWatchInterstitialAdDialog(
                         )
                         Spacer(modifier = Modifier.height(14.dp))
                         OutlinedButton(
-                            onClick = onContinueToVideo,
+                            onClick = continueOnce,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
@@ -204,7 +233,7 @@ fun PreWatchInterstitialAdDialog(
     }
 
     Dialog(
-        onDismissRequest = onContinueToVideo,
+        onDismissRequest = continueOnce,
         properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = false)
     ) {
         Surface(
@@ -240,7 +269,7 @@ fun PreWatchInterstitialAdDialog(
                         )
                     }
                     IconButton(
-                        onClick = onContinueToVideo,
+                        onClick = continueOnce,
                         modifier = Modifier
                             .size(48.dp)
                             .testTag("pre_watch_close_btn")
@@ -261,13 +290,14 @@ fun PreWatchInterstitialAdDialog(
                         AdverticaScriptWebView(
                             format = format,
                             scriptHtml = scriptHtml,
-                            onLoaded = {
+                            testModeEnabled = adSettings.testModeEnabled,
+                            onLoaded = { msg ->
                                 AdController.recordDiagnostic(
                                     context = context,
                                     provider = "ADVERTICA",
                                     placement = "${AdPlacement.PRE_WATCH_INTERSTITIAL.key}_${format.name.lowercase(Locale.US)}",
                                     status = "LOADED",
-                                    message = "Advertica ${format.label} loaded in safe sandbox",
+                                    message = msg,
                                     persistToFirestore = false
                                 )
                             },
@@ -292,6 +322,16 @@ fun PreWatchInterstitialAdDialog(
                             }
                         } else {
                             LaunchedEffect(attemptIndex, smartlinkUrl) {
+                                AdController.trackTrafficEvent(
+                                    context = context,
+                                    provider = currentProvider.name,
+                                    placement = AdPlacement.PRE_WATCH_INTERSTITIAL.name,
+                                    format = format.name,
+                                    eventType = AdTrafficEventType.IMPRESSION,
+                                    isTestMode = adSettings.testModeEnabled,
+                                    message = "${currentProvider.displayName} ${format.label} dialog displayed",
+                                    targetUrl = smartlinkUrl
+                                )
                                 AdController.recordDiagnostic(
                                     context = context,
                                     provider = currentProvider.name,
@@ -367,7 +407,7 @@ fun PreWatchInterstitialAdDialog(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 Button(
-                    onClick = onContinueToVideo,
+                    onClick = continueOnce,
                     colors = ButtonDefaults.buttonColors(containerColor = GuddiRedPrimary),
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
@@ -385,25 +425,6 @@ fun PreWatchInterstitialAdDialog(
                         color = Color.White
                     )
                 }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                OutlinedButton(
-                    onClick = onUpgradeAdFree,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("pre_watch_upgrade_btn")
-                ) {
-                    Text(
-                        text = "GO AD-FREE WITH GUDDI PASS",
-                        fontFamily = OutfitFontFamily,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp,
-                        color = GuddiTextSecondary
-                    )
-                }
             }
         }
     }
@@ -414,12 +435,15 @@ fun PreWatchInterstitialAdDialog(
 private fun AdverticaScriptWebView(
     format: AdFormat,
     scriptHtml: String,
-    onLoaded: () -> Unit,
+    testModeEnabled: Boolean,
+    onLoaded: (String) -> Unit,
     onFailed: (String) -> Unit
 ) {
     val context = LocalContext.current
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    val popupWebViews = remember { mutableListOf<WebView>() }
     var reportedTerminalState by remember(format, scriptHtml) { mutableStateOf(false) }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     val document = remember(format, scriptHtml) {
         if (format == AdFormat.REDIRECT) {
@@ -430,22 +454,52 @@ private fun AdverticaScriptWebView(
     }
 
     DisposableEffect(format, scriptHtml) {
-        val timeoutHandler = Handler(Looper.getMainLooper())
+        AdController.trackTrafficEvent(
+            context = context,
+            provider = AdProvider.ADVERTICA.name,
+            placement = AdPlacement.PRE_WATCH_INTERSTITIAL.name,
+            format = format.name,
+            eventType = AdTrafficEventType.REQUESTED,
+            isTestMode = testModeEnabled,
+            message = "Requesting Advertica ${format.label} script"
+        )
+
         val timeoutRunnable = Runnable {
             if (!reportedTerminalState) {
                 reportedTerminalState = true
+                AdController.trackTrafficEvent(
+                    context = context,
+                    provider = AdProvider.ADVERTICA.name,
+                    placement = AdPlacement.PRE_WATCH_INTERSTITIAL.name,
+                    format = format.name,
+                    eventType = AdTrafficEventType.FAILED,
+                    isTestMode = testModeEnabled,
+                    message = "Advertica ${format.label} script timed out"
+                )
                 onFailed("Advertica ${format.label} timed out (bonepa.com)")
             }
         }
-        timeoutHandler.postDelayed(timeoutRunnable, 10_000L)
+        mainHandler.postDelayed(timeoutRunnable, 12_000L)
 
         onDispose {
-            timeoutHandler.removeCallbacks(timeoutRunnable)
-            webViewRef?.apply {
-                stopLoading()
-                loadUrl("about:blank")
-                removeAllViews()
-                destroy()
+            mainHandler.removeCallbacksAndMessages(null)
+            popupWebViews.forEach { child ->
+                runCatching {
+                    child.stopLoading()
+                    child.loadUrl("about:blank")
+                    child.removeAllViews()
+                    child.destroy()
+                }
+            }
+            popupWebViews.clear()
+            runCatching {
+                webViewRef?.apply {
+                    stopLoading()
+                    removeJavascriptInterface("GuddiAdBridge")
+                    loadUrl("about:blank")
+                    removeAllViews()
+                    destroy()
+                }
             }
             webViewRef = null
         }
@@ -462,7 +516,8 @@ private fun AdverticaScriptWebView(
     ) {
         AndroidView(
             factory = { ctx ->
-                WebView(ctx).apply {
+                runCatching {
+                    WebView(ctx).apply {
                     layoutParams = ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
@@ -473,10 +528,131 @@ private fun AdverticaScriptWebView(
                         domStorageEnabled = true
                         allowFileAccess = false
                         allowContentAccess = false
-                        mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                        setSupportMultipleWindows(false)
-                        javaScriptCanOpenWindowsAutomatically = false
+                        userAgentString = AdController.CHROME_MOBILE_USER_AGENT
+                        mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                        setSupportMultipleWindows(true)
+                        javaScriptCanOpenWindowsAutomatically = true
                         loadsImagesAutomatically = true
+                    }
+
+                    addJavascriptInterface(
+                        object {
+                            @JavascriptInterface
+                            fun onAdRendered(msg: String) {
+                                mainHandler.post {
+                                    if (!reportedTerminalState) {
+                                        reportedTerminalState = true
+                                        AdController.trackTrafficEvent(
+                                            context = context,
+                                            provider = AdProvider.ADVERTICA.name,
+                                            placement = AdPlacement.PRE_WATCH_INTERSTITIAL.name,
+                                            format = format.name,
+                                            eventType = AdTrafficEventType.LOADED,
+                                            isTestMode = testModeEnabled,
+                                            message = msg
+                                        )
+                                        AdController.trackTrafficEvent(
+                                            context = context,
+                                            provider = AdProvider.ADVERTICA.name,
+                                            placement = AdPlacement.PRE_WATCH_INTERSTITIAL.name,
+                                            format = format.name,
+                                            eventType = AdTrafficEventType.IMPRESSION,
+                                            isTestMode = testModeEnabled,
+                                            message = msg
+                                        )
+                                        onLoaded(msg)
+                                    }
+                                }
+                            }
+
+                            @JavascriptInterface
+                            fun onAdFailed(reason: String) {
+                                mainHandler.post {
+                                    if (!reportedTerminalState) {
+                                        reportedTerminalState = true
+                                        AdController.trackTrafficEvent(
+                                            context = context,
+                                            provider = AdProvider.ADVERTICA.name,
+                                            placement = AdPlacement.PRE_WATCH_INTERSTITIAL.name,
+                                            format = format.name,
+                                            eventType = AdTrafficEventType.FAILED,
+                                            isTestMode = testModeEnabled,
+                                            message = reason
+                                        )
+                                        onFailed(reason)
+                                    }
+                                }
+                            }
+                        },
+                        "GuddiAdBridge"
+                    )
+
+                    webChromeClient = object : WebChromeClient() {
+                        override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+                            if (consoleMessage?.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                                val text = consoleMessage.message().orEmpty()
+                                if (text.contains("bonepa", ignoreCase = true) && !reportedTerminalState) {
+                                    reportedTerminalState = true
+                                    onFailed("Advertica ${format.label} console error: $text")
+                                }
+                            }
+                            return super.onConsoleMessage(consoleMessage)
+                        }
+
+                        override fun onCreateWindow(
+                            view: WebView?,
+                            isDialog: Boolean,
+                            isUserGesture: Boolean,
+                            resultMsg: Message?
+                        ): Boolean {
+                            val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                            val popupWebView = runCatching { WebView(ctx) }.getOrNull() ?: return false
+                            popupWebViews.add(popupWebView)
+                            popupWebView.webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(
+                                    v: WebView?,
+                                    req: WebResourceRequest?
+                                ): Boolean {
+                                    val targetUrl = req?.url?.toString().orEmpty()
+                                    if (AdController.isSafeHttpsAdUrl(targetUrl)) {
+                                        runCatching {
+                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
+                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            }
+                                            context.startActivity(intent)
+                                            AdController.trackTrafficEvent(
+                                                context = context,
+                                                provider = AdProvider.ADVERTICA.name,
+                                                placement = AdPlacement.PRE_WATCH_INTERSTITIAL.name,
+                                                format = format.name,
+                                                eventType = if (format == AdFormat.REDIRECT) {
+                                                    AdTrafficEventType.REDIRECT
+                                                } else {
+                                                    AdTrafficEventType.CLICK
+                                                },
+                                                isTestMode = testModeEnabled,
+                                                message = "Advertica ${format.label} window opened",
+                                                targetUrl = targetUrl
+                                            )
+                                        }
+                                    }
+                                    popupWebViews.remove(v)
+                                    runCatching { v?.destroy() }
+                                    return true
+                                }
+                            }
+                            transport.webView = popupWebView
+                            resultMsg.sendToTarget()
+                            return true
+                        }
+
+                        override fun onCloseWindow(window: WebView?) {
+                            if (window != null) {
+                                popupWebViews.remove(window)
+                                runCatching { window.destroy() }
+                            }
+                            super.onCloseWindow(window)
+                        }
                     }
 
                     webViewClient = object : WebViewClient() {
@@ -486,24 +662,33 @@ private fun AdverticaScriptWebView(
                         ): Boolean {
                             val url = request?.url ?: return true
                             val scheme = url.scheme?.lowercase() ?: ""
-                            // Play Policy: block non-HTTPS schemes and silent/forced auto-redirects without user tap
-                            if (scheme != "https" || !request.hasGesture()) {
+                            if (scheme != "https") {
                                 return true
                             }
-                            runCatching {
-                                val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url.toString())).apply {
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            val targetUrl = url.toString()
+                            if (request.hasGesture() || format == AdFormat.REDIRECT) {
+                                runCatching {
+                                    val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                    context.startActivity(browserIntent)
+                                    AdController.trackTrafficEvent(
+                                        context = context,
+                                        provider = AdProvider.ADVERTICA.name,
+                                        placement = AdPlacement.PRE_WATCH_INTERSTITIAL.name,
+                                        format = format.name,
+                                        eventType = if (format == AdFormat.REDIRECT) {
+                                            AdTrafficEventType.REDIRECT
+                                        } else {
+                                            AdTrafficEventType.CLICK
+                                        },
+                                        isTestMode = testModeEnabled,
+                                        message = "Advertica ${format.label} navigated",
+                                        targetUrl = targetUrl
+                                    )
                                 }
-                                context.startActivity(browserIntent)
                             }
                             return true
-                        }
-
-                        override fun onPageFinished(view: WebView?, url: String?) {
-                            if (!reportedTerminalState) {
-                                reportedTerminalState = true
-                                onLoaded()
-                            }
                         }
 
                         override fun onReceivedError(
@@ -515,7 +700,17 @@ private fun AdverticaScriptWebView(
                             if (request?.isForMainFrame == true || reqUrl.contains("bonepa.com")) {
                                 if (!reportedTerminalState) {
                                     reportedTerminalState = true
-                                    onFailed("Advertica ${format.label} WebView error (${error?.errorCode}): ${error?.description}")
+                                    val reason = "Advertica ${format.label} WebView error (${error?.errorCode}): ${error?.description}"
+                                    AdController.trackTrafficEvent(
+                                        context = context,
+                                        provider = AdProvider.ADVERTICA.name,
+                                        placement = AdPlacement.PRE_WATCH_INTERSTITIAL.name,
+                                        format = format.name,
+                                        eventType = AdTrafficEventType.FAILED,
+                                        isTestMode = testModeEnabled,
+                                        message = reason
+                                    )
+                                    onFailed(reason)
                                 }
                             }
                         }
@@ -529,7 +724,17 @@ private fun AdverticaScriptWebView(
                             if (reqUrl.contains("bonepa.com") && (errorResponse?.statusCode ?: 200) >= 400) {
                                 if (!reportedTerminalState) {
                                     reportedTerminalState = true
-                                    onFailed("Advertica ${format.label} HTTP ${errorResponse?.statusCode}")
+                                    val reason = "Advertica ${format.label} HTTP ${errorResponse?.statusCode}"
+                                    AdController.trackTrafficEvent(
+                                        context = context,
+                                        provider = AdProvider.ADVERTICA.name,
+                                        placement = AdPlacement.PRE_WATCH_INTERSTITIAL.name,
+                                        format = format.name,
+                                        eventType = AdTrafficEventType.FAILED,
+                                        isTestMode = testModeEnabled,
+                                        message = reason
+                                    )
+                                    onFailed(reason)
                                 }
                             }
                         }
@@ -543,6 +748,15 @@ private fun AdverticaScriptWebView(
                         null
                     )
                     webViewRef = this
+                }
+                }.getOrElse { err ->
+                    mainHandler.post {
+                        if (!reportedTerminalState) {
+                            reportedTerminalState = true
+                            onFailed("WebView unavailable: ${err.localizedMessage ?: "init error"}")
+                        }
+                    }
+                    View(ctx)
                 }
             },
             modifier = Modifier

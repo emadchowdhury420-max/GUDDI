@@ -667,13 +667,14 @@ fun EmployeeApplicationScreen(
 
                                 Spacer(Modifier.height(10.dp))
 
-                                if (liveSelfieBitmap != null) {
+                                val currentSelfieBitmap = liveSelfieBitmap
+                                if (currentSelfieBitmap != null) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Image(
-                                            bitmap = liveSelfieBitmap!!.asImageBitmap(),
+                                            bitmap = currentSelfieBitmap.asImageBitmap(),
                                             contentDescription = "Live Selfie Preview",
                                             modifier = Modifier
                                                 .size(72.dp)
@@ -733,13 +734,14 @@ fun EmployeeApplicationScreen(
 
                                 Spacer(Modifier.height(10.dp))
 
-                                if (nidFrontBitmap != null) {
+                                val currentFrontBitmap = nidFrontBitmap
+                                if (currentFrontBitmap != null) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Image(
-                                            bitmap = nidFrontBitmap!!.asImageBitmap(),
+                                            bitmap = currentFrontBitmap.asImageBitmap(),
                                             contentDescription = "NID Front Preview",
                                             modifier = Modifier
                                                 .size(72.dp)
@@ -826,13 +828,14 @@ fun EmployeeApplicationScreen(
 
                                 Spacer(Modifier.height(10.dp))
 
-                                if (nidBackBitmap != null) {
+                                val currentBackBitmap = nidBackBitmap
+                                if (currentBackBitmap != null) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Image(
-                                            bitmap = nidBackBitmap!!.asImageBitmap(),
+                                            bitmap = currentBackBitmap.asImageBitmap(),
                                             contentDescription = "NID Back Preview",
                                             modifier = Modifier
                                                 .size(72.dp)

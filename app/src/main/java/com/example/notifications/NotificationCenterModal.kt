@@ -329,7 +329,7 @@ fun NotificationCenterModal(
                             text = if (searchQuery.isNotEmpty() || selectedCategory != null || unreadOnly) {
                                 "No notifications match your active filters."
                             } else {
-                                "You're all caught up! New content, payment, and referral updates will appear here."
+                                "You're all caught up! New content, referral, and support updates will appear here."
                             },
                             fontFamily = OutfitFontFamily,
                             fontSize = 13.sp,
@@ -531,7 +531,7 @@ private fun NotificationCardItem(
                     Text(
                         text = when (target) {
                             is DeepLinkTarget.Content -> "Watch Now"
-                            is DeepLinkTarget.SubscriptionWallet -> "View Subscription & Wallet"
+                            is DeepLinkTarget.Wallet -> "Open Referral Wallet"
                             is DeepLinkTarget.ReferralDashboard -> "Open Referral Dashboard"
                             is DeepLinkTarget.SupportTicket -> "View Support Ticket"
                             is DeepLinkTarget.Downloads -> "Open Downloads"

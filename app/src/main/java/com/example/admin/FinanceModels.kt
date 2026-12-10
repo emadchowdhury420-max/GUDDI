@@ -98,7 +98,6 @@ data class FinanceSettingsConfig(
     val configId: String = "global_finance_config",
     val referralRewardRatePercent: Double = 20.0,
     val minWithdrawalBdt: Double = 500.0,
-    val walletPremiumPriceBdt: Double = 99.0,
     val backendFinanceEndpointUrl: String = "",
     val updatedBy: String = ""
 )
@@ -129,8 +128,6 @@ data class FinanceDashboardReport(
     val confirmedAdRevenueUsd: Double,
     val estimatedAdRevenueUsd: Double,
     val confirmedAdRevenueBdt: Double,
-    val approvedPremiumSalesBdt: Double,
-    val approvedSalesCount: Int,
     val totalCollectedRevenueBdt: Double,
     val confirmedBusinessExpensesBdt: Double,
     val confirmedDeductionsBdt: Double,
@@ -157,7 +154,6 @@ object FinanceCalculator {
     fun summarize(
         period: FinancePeriod,
         adRecords: List<AdRevenueRecord>,
-        premiumSales: List<PremiumSaleRecord>,
         expenses: List<BusinessExpenseRecord>,
         profitRewards: List<ReferralProfitRewardRecord>,
         withdrawals: List<WithdrawalRequestRecord>,
@@ -170,9 +166,6 @@ object FinanceCalculator {
         val revPeriod = period.toRevenuePeriod()
         val uniqueAds = adRecords.distinctBy { it.recordId }
             .filter { revPeriod.includesReportDate(it.reportDate, nowMillis) }
-        val uniqueSales = premiumSales.distinctBy { it.saleId.ifBlank { it.paymentId } }
-            .filter { !it.paymentMethod.equals("REWARDED_AD", ignoreCase = true) }
-            .filter { revPeriod.includesTimestamp(it.approvedAtMillis, nowMillis) }
         val uniqueExpenses = expenses.distinctBy { it.expenseId }
             .filter { it.status != ExpenseStatus.VOIDED }
             .filter { revPeriod.includesReportDate(it.paymentDate, nowMillis) }
@@ -186,7 +179,6 @@ object FinanceCalculator {
 
         val validFx = revenueSettings.usdToBdtRate?.takeIf { it > 0.0 }
         val confirmedAdBdt = if (validFx != null) confirmedAdUsd * validFx else 0.0
-        val approvedSalesBdt = uniqueSales.sumOf { it.approvedAmountBdt.coerceAtLeast(0.0) }
 
         var businessExpensesBdt = 0.0
         var deductionsBdt = 0.0
@@ -211,7 +203,7 @@ object FinanceCalculator {
             }
         }
 
-        val totalRevenueBdt = round2(approvedSalesBdt + confirmedAdBdt)
+        val totalRevenueBdt = round2(confirmedAdBdt)
         val totalExpensesBdt = round2(businessExpensesBdt + deductionsBdt)
         val actualNetProfitBdt = round2(totalRevenueBdt - totalExpensesBdt)
         val rate = financeSettings.referralRewardRatePercent.coerceIn(0.0, 100.0)
@@ -259,8 +251,6 @@ object FinanceCalculator {
             confirmedAdRevenueUsd = round2(confirmedAdUsd),
             estimatedAdRevenueUsd = round2(estimatedAdUsd),
             confirmedAdRevenueBdt = round2(confirmedAdBdt),
-            approvedPremiumSalesBdt = round2(approvedSalesBdt),
-            approvedSalesCount = uniqueSales.size,
             totalCollectedRevenueBdt = totalRevenueBdt,
             confirmedBusinessExpensesBdt = round2(businessExpensesBdt),
             confirmedDeductionsBdt = round2(deductionsBdt),

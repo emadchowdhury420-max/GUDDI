@@ -77,6 +77,7 @@ fun AdManagementSection(
     var showCodeEditor by remember { mutableStateOf(false) }
     var capResetTick by remember { mutableStateOf(0) }
     val runtimeDiagnostics by AdController.recentDiagnostics.collectAsStateWithLifecycle()
+    val networkTrafficStats by AdController.networkTrafficStats.collectAsStateWithLifecycle()
 
     val mergedDiagnostics = remember(runtimeDiagnostics, persistedDiagnostics) {
         (runtimeDiagnostics + persistedDiagnostics)
@@ -149,18 +150,62 @@ fun AdManagementSection(
                 )
                 StatusBadgeRow(
                     label = "3. Start.io SDK (App ID: ${draft.startIoAppId})",
-                    value = if (AdController.isStartIoSdkInitialized) "Initialized (Lazy)" else "Standby (Free-User Lazy Init)",
+                    value = if (AdController.isStartIoSdkInitialized) "Initialized (App Startup)" else "Standby",
                     healthy = draft.startIoEnabled
                 )
                 StatusBadgeRow(
-                    label = "Free vs Subscriber Enforcement",
+                    label = "Ad-Supported Access Mode",
                     value = if (draft.forceSuppressAllAds) {
                         "GLOBAL OVERRIDE: All ads suppressed"
                     } else {
-                        "Free & Expired Users: Ads Active • Trial/Paid Subscribers: 100% Ad-Free"
+                        "Login-Free All-Access • Ads Active across all 5 placements"
                     },
                     healthy = !draft.forceSuppressAllAds
                 )
+            }
+        }
+
+        // 1b. Live Ad Traffic Telemetry (Genuine Counts Only — Zero Fabricated Metrics)
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(GuddiSurface)
+                    .border(1.dp, GuddiBorder, RoundedCornerShape(12.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "LIVE AD TRAFFIC TELEMETRY (THIS SESSION)",
+                    fontFamily = BebasNeueFontFamily,
+                    fontSize = 16.sp,
+                    color = Color.White
+                )
+                listOf(AdProvider.START_IO, AdProvider.ADVERTICA, AdProvider.ADSTERRA).forEach { provider ->
+                    val stats = networkTrafficStats[provider]
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(GuddiSurfaceVariant)
+                            .padding(10.dp)
+                    ) {
+                        Text(
+                            text = provider.displayName,
+                            fontFamily = OutfitFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "Req: ${stats?.requests ?: 0} • Load: ${stats?.loads ?: 0} • Imp: ${stats?.impressions ?: 0} • Click: ${stats?.clicks ?: 0} • Redir: ${stats?.redirects ?: 0} • Fail: ${stats?.failures ?: 0}",
+                            fontFamily = OutfitFontFamily,
+                            fontSize = 11.sp,
+                            color = GuddiTextSecondary
+                        )
+                    }
+                }
             }
         }
 

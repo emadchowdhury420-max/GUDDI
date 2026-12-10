@@ -49,6 +49,7 @@ import com.example.ui.theme.OutfitFontFamily
 fun StaffLoginModal(
     staffList: List<StaffMember>,
     isOwner: Boolean = false,
+    currentOwnerEmail: String = com.example.admin.OwnerAccounts.PRIMARY_OWNER_EMAIL,
     onLogin: (email: String, role: String, staffId: String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -87,8 +88,13 @@ fun StaffLoginModal(
 
         // Owner/Admin Quick Login (Visible only to authenticated Owner)
         if (isOwner) {
+            val resolvedOwnerEmail = if (com.example.admin.OwnerAccounts.isOwnerEmail(currentOwnerEmail)) {
+                currentOwnerEmail.trim()
+            } else {
+                com.example.admin.OwnerAccounts.PRIMARY_OWNER_EMAIL
+            }
             Surface(
-                onClick = { onLogin("emadchowdhury420@gmail.com", "OWNER", "owner_admin") },
+                onClick = { onLogin(resolvedOwnerEmail, "OWNER", "owner_admin") },
                 shape = RoundedCornerShape(10.dp),
                 color = GuddiRedPrimary.copy(alpha = 0.2f),
                 border = androidx.compose.foundation.BorderStroke(1.dp, GuddiRedPrimary),

@@ -58,7 +58,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -84,6 +83,7 @@ import com.example.ui.theme.OutfitFontFamily
 fun AdminPanelScreen(
     currentUserId: String,
     onClose: () -> Unit,
+    onExitAdmin: () -> Unit = onClose,
     modifier: Modifier = Modifier
 ) {
     val viewModel: AdminViewModel = viewModel(
@@ -99,8 +99,6 @@ fun AdminPanelScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val staffViewModel: com.example.staff.StaffViewModel = viewModel()
     val staffState by staffViewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    val bhootRepository = remember { com.example.bhoot.BhootRepository(FirestoreProvider.getDatabase(context)) }
 
     LaunchedEffect(state.isAdminAuthorized, state.activeSection) {
         if (state.isAdminAuthorized && state.activeSection == AdminSection.STAFF_MANAGEMENT) {
@@ -158,7 +156,7 @@ fun AdminPanelScreen(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Only verified administrators (emadchowdhury420@gmail.com or authorized admin_users records) can access the GUDDI CMS.",
+                    text = "Only verified administrators (${OwnerAccounts.PRIMARY_OWNER_EMAIL}, ${OwnerAccounts.SECONDARY_OWNER_EMAIL}, or authorized admin_users records) can access the GUDDI CMS.",
                     fontFamily = OutfitFontFamily,
                     fontSize = 13.sp,
                     color = GuddiTextSecondary,
@@ -194,8 +192,22 @@ fun AdminPanelScreen(
                             color = Color.White
                         )
                     }
-                    IconButton(onClick = onClose) {
-                        Icon(Icons.Default.Close, contentDescription = "Close Admin", tint = Color.White)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(
+                            onClick = onExitAdmin,
+                            modifier = Modifier.testTag("admin_exit_session_btn")
+                        ) {
+                            Text(
+                                text = "EXIT ADMIN",
+                                fontFamily = OutfitFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                color = GuddiRedPrimary
+                            )
+                        }
+                        IconButton(onClick = onClose) {
+                            Icon(Icons.Default.Close, contentDescription = "Close Admin", tint = Color.White)
+                        }
                     }
                 }
 
@@ -285,18 +297,6 @@ fun AdminPanelScreen(
                             onEditEpisode = { editingEpisode = it },
                             onDeleteEpisode = viewModel::deleteEpisode
                         )
-                        AdminSection.BHOOT_AUDIO -> {
-                            val adminStories by bhootRepository.observeAllStoriesAdmin()
-                                .collectAsStateWithLifecycle(initialValue = emptyList())
-                            val adminArtists by bhootRepository.observeArtists()
-                                .collectAsStateWithLifecycle(initialValue = emptyList())
-                            com.example.bhoot.BhootAdminPanelScreen(
-                                onBack = { viewModel.selectSection(AdminSection.DASHBOARD) },
-                                repository = bhootRepository,
-                                stories = adminStories,
-                                artists = adminArtists
-                            )
-                        }
                         AdminSection.TAXONOMIES -> TaxonomiesSection(
                             activeCollection = state.activeTaxonomyCollection,
                             items = state.taxonomies,
@@ -324,10 +324,7 @@ fun AdminPanelScreen(
                             onRefresh = viewModel::loadRevenueDashboardData,
                             onSaveSettings = viewModel::saveRevenueSettings,
                             onSaveManualRecord = viewModel::saveManualRevenueRecord,
-                            onCorrectManualRecord = viewModel::correctManualRevenueRecord,
-                            onApprovePayment = viewModel::approvePaymentRequest,
-                            onRejectPayment = viewModel::rejectPaymentRequest,
-                            onUpdatePaymentSettings = viewModel::updatePaymentSettings
+                            onCorrectManualRecord = viewModel::correctManualRevenueRecord
                         )
                         AdminSection.FINANCE -> AdminFinanceSection(
                             state = state,
@@ -335,7 +332,6 @@ fun AdminPanelScreen(
                             onRefresh = viewModel::loadFinanceDashboardData,
                             onSaveExpense = viewModel::saveBusinessExpense,
                             onSaveFinanceSettings = viewModel::saveFinanceSettings,
-                            onSaveRewardedAdSettings = viewModel::saveRewardedAdSettings,
                             onTriggerProfitRewardCalc = viewModel::triggerServerProfitRewardCalculation,
                             onApproveProfitReward = viewModel::approveProfitReward,
                             onRejectProfitReward = viewModel::rejectProfitReward,
@@ -372,6 +368,21 @@ fun AdminPanelScreen(
                             onPublishAnnouncement = viewModel::publishAnnouncement
                         )
                         AdminSection.USERS -> UsersAndLogsSection(users = state.users, logs = state.auditLogs)
+                        AdminSection.TELEGRAM -> AdminTelegramSection(
+                            state = state,
+                            onRefresh = viewModel::loadTelegramDashboardData,
+                            onLoadSeasonsAndEpisodes = viewModel::loadSeasonsAndEpisodesForPreview,
+                            onSaveSettings = viewModel::saveTelegramSettings,
+                            onTestConnection = viewModel::testTelegramBotConnection,
+                            onProcessQueueNow = viewModel::processTelegramQueueNow,
+                            onPublishNow = viewModel::publishToTelegramNow,
+                            onSchedulePublish = viewModel::scheduleTelegramPublish,
+                            onSyncUpdate = viewModel::syncTelegramPostUpdate,
+                            onRetryQueueItem = viewModel::retryTelegramQueueItem,
+                            onCancelQueueItem = viewModel::cancelTelegramQueueItem,
+                            onRescheduleQueueItem = viewModel::rescheduleTelegramQueueItem,
+                            onManualDeletePost = viewModel::manualDeleteTelegramPost
+                        )
                         AdminSection.STAFF_MANAGEMENT -> OwnerStaffAdminSection(
                             state = staffState,
                             onPaySalary = staffViewModel::paySalary,
@@ -541,19 +552,23 @@ private fun DashboardSection(state: AdminUiState, onNavigate: (AdminSection) -> 
                 StatCard("Banners", "${state.banners.size}", Modifier.weight(1f)) { onNavigate(AdminSection.BANNERS) }
             }
             Spacer(Modifier.height(10.dp))
-            val pendingPaymentsCount = state.paymentRequests.count { it.status.equals("PENDING", ignoreCase = true) }
-            val confirmedSalesTotal = state.premiumSales.sumOf { it.approvedAmountBdt }
+            val confirmedAdUsd = state.adRevenueRecords
+                .filter { it.verificationStatus != RevenueVerificationStatus.ESTIMATED }
+                .sumOf { it.revenueUsd }
+            val pendingWithdrawalsCount = state.withdrawalRequests.count {
+                it.status == com.example.referral.WithdrawalStatus.PENDING
+            }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StatCard(
-                    "Premium Sales",
-                    RevenueAggregator.formatBdt(confirmedSalesTotal),
+                    "Ad Revenue (USD)",
+                    RevenueAggregator.formatUsd(confirmedAdUsd),
                     Modifier.weight(1f)
                 ) { onNavigate(AdminSection.REVENUE) }
                 StatCard(
-                    "Pending Payments",
-                    "$pendingPaymentsCount",
+                    "Pending Withdrawals",
+                    "$pendingWithdrawalsCount",
                     Modifier.weight(1f)
-                ) { onNavigate(AdminSection.REVENUE) }
+                ) { onNavigate(AdminSection.FINANCE) }
             }
         }
 

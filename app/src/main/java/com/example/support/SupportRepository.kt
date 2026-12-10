@@ -15,6 +15,7 @@ import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
@@ -29,8 +30,11 @@ class SupportRepository(
             ?: throw IllegalStateException("Please sign in to submit or view support tickets.")
     }
 
-    fun observeMyTickets(userId: String): Flow<List<SupportTicketRecord>> =
-        db.collection("support_tickets")
+    fun observeMyTickets(userId: String): Flow<List<SupportTicketRecord>> {
+        if (userId.isBlank() || userId == "guest_viewer" || auth.currentUser?.uid != userId) {
+            return flowOf(emptyList())
+        }
+        return db.collection("support_tickets")
             .whereEqualTo("userId", userId)
             .snapshots()
             .map { snapshot ->
@@ -47,9 +51,13 @@ class SupportRepository(
                 }
                 emit(emptyList())
             }
+    }
 
-    fun observeTicketMessages(ticketId: String, ticketOwnerId: String): Flow<List<SupportMessageRecord>> =
-        db.collection("support_messages")
+    fun observeTicketMessages(ticketId: String, ticketOwnerId: String): Flow<List<SupportMessageRecord>> {
+        if (ticketId.isBlank() || ticketOwnerId.isBlank() || ticketOwnerId == "guest_viewer" || auth.currentUser == null) {
+            return flowOf(emptyList())
+        }
+        return db.collection("support_messages")
             .whereEqualTo("ticketId", ticketId)
             .whereEqualTo("ticketOwnerId", ticketOwnerId)
             .snapshots()
@@ -67,9 +75,13 @@ class SupportRepository(
                 }
                 emit(emptyList())
             }
+    }
 
-    fun observeTicketAttachments(ticketId: String, userId: String): Flow<List<SupportAttachmentRecord>> =
-        db.collection("support_attachments")
+    fun observeTicketAttachments(ticketId: String, userId: String): Flow<List<SupportAttachmentRecord>> {
+        if (ticketId.isBlank() || userId.isBlank() || userId == "guest_viewer" || auth.currentUser == null) {
+            return flowOf(emptyList())
+        }
+        return db.collection("support_attachments")
             .whereEqualTo("ticketId", ticketId)
             .whereEqualTo("userId", userId)
             .snapshots()
@@ -87,6 +99,7 @@ class SupportRepository(
                 }
                 emit(emptyList())
             }
+    }
 
     fun observePublishedFaqs(): Flow<List<SupportFaqRecord>> =
         db.collection("support_faqs")
@@ -108,8 +121,11 @@ class SupportRepository(
                 emit(SupportDefaultFaqs.INITIAL_FAQS)
             }
 
-    fun observeUserSupportNotifications(userId: String): Flow<List<SupportNotificationRecord>> =
-        db.collection("support_notifications")
+    fun observeUserSupportNotifications(userId: String): Flow<List<SupportNotificationRecord>> {
+        if (userId.isBlank() || userId == "guest_viewer" || auth.currentUser?.uid != userId) {
+            return flowOf(emptyList())
+        }
+        return db.collection("support_notifications")
             .whereEqualTo("audience", "USER")
             .whereEqualTo("userId", userId)
             .snapshots()
@@ -127,6 +143,7 @@ class SupportRepository(
                 }
                 emit(emptyList())
             }
+    }
 
     suspend fun createTicket(
         userDisplayName: String,
@@ -294,7 +311,7 @@ class SupportRepository(
     }
 
     suspend fun markNotificationRead(notificationId: String) {
-        if (notificationId.isBlank()) return
+        if (notificationId.isBlank() || auth.currentUser == null) return
         try {
             db.collection("support_notifications").document(notificationId)
                 .update(

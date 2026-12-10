@@ -173,34 +173,6 @@ data class AdNetworkSyncStatus(
 )
 
 @Keep
-data class PremiumSaleRecord(
-    val saleId: String = "",
-    val paymentId: String = "",
-    val userId: String = "",
-    val subscriptionPackage: String = "Monthly Ad-Free Pass (৳99)",
-    val paymentMethod: String = "bKash",
-    val approvedAmountBdt: Double = 0.0,
-    val transactionReference: String = "",
-    val durationDays: Int = 30,
-    val approvedBy: String = "",
-    val approvedAtMillis: Long = 0L
-)
-
-@Keep
-data class PendingPaymentReviewItem(
-    val paymentId: String = "",
-    val userId: String = "",
-    val planName: String = "Monthly Ad-Free Pass (৳99)",
-    val amount: Double = 99.0,
-    val method: String = "bKash Payment",
-    val transactionId: String = "",
-    val status: String = "PENDING",
-    val rejectionReason: String = "",
-    val createdAtMillis: Long = 0L,
-    val screenshotUrl: String = ""
-)
-
-@Keep
 data class RevenueSettingsConfig(
     val configId: String = "global_config",
     val backendSyncEndpointUrl: String = "",
@@ -228,10 +200,6 @@ data class RevenueSummaryReport(
     val totalApiConfirmedAdUsd: Double,
     val totalManualVerifiedAdUsd: Double,
     val totalEstimatedAdUsd: Double,
-    val approvedPremiumSalesBdt: Double,
-    val approvedSalesCount: Int,
-    val pendingPaymentsExcludedCount: Int,
-    val rejectedPaymentsExcludedCount: Int,
     val consolidatedConfirmedBdt: Double?,
     val usdToBdtRate: Double?,
     val lastSuccessSyncMillis: Long?
@@ -243,15 +211,11 @@ object RevenueAggregator {
     fun summarize(
         period: RevenuePeriod,
         adRecords: List<AdRevenueRecord>,
-        premiumSales: List<PremiumSaleRecord>,
-        paymentRequests: List<PendingPaymentReviewItem>,
         syncStatuses: List<AdNetworkSyncStatus>,
         settings: RevenueSettingsConfig,
         nowMillis: Long = System.currentTimeMillis()
     ): RevenueSummaryReport {
         val filteredAds = adRecords.filter { period.includesReportDate(it.reportDate, nowMillis) }
-        val filteredSales = premiumSales.filter { period.includesTimestamp(it.approvedAtMillis, nowMillis) }
-        val filteredPayments = paymentRequests.filter { period.includesTimestamp(it.createdAtMillis, nowMillis) }
 
         val perNetwork = RevenueAdNetwork.entries.associateWith { network ->
             val rows = filteredAds.filter { it.network == network }
@@ -298,10 +262,9 @@ object RevenueAggregator {
         val totalApiConfirmedUsd = perNetwork.values.sumOf { it.apiConfirmedUsd }
         val totalManualVerifiedUsd = perNetwork.values.sumOf { it.manualVerifiedUsd }
         val totalEstimatedUsd = perNetwork.values.sumOf { it.estimatedUsd }
-        val approvedPremiumBdt = filteredSales.sumOf { it.approvedAmountBdt }
         val rate = settings.usdToBdtRate?.takeIf { it > 0.0 }
         val consolidatedBdt = rate?.let { fx ->
-            ((totalApiConfirmedUsd + totalManualVerifiedUsd) * fx) + approvedPremiumBdt
+            (totalApiConfirmedUsd + totalManualVerifiedUsd) * fx
         }
 
         val lastSuccess = syncStatuses.mapNotNull { it.lastSuccessAtMillis }.maxOrNull()
@@ -312,24 +275,10 @@ object RevenueAggregator {
             totalApiConfirmedAdUsd = totalApiConfirmedUsd,
             totalManualVerifiedAdUsd = totalManualVerifiedUsd,
             totalEstimatedAdUsd = totalEstimatedUsd,
-            approvedPremiumSalesBdt = approvedPremiumBdt,
-            approvedSalesCount = filteredSales.size,
-            pendingPaymentsExcludedCount = filteredPayments.count { it.status.equals("PENDING", ignoreCase = true) },
-            rejectedPaymentsExcludedCount = filteredPayments.count { it.status.equals("REJECTED", ignoreCase = true) },
             consolidatedConfirmedBdt = consolidatedBdt,
             usdToBdtRate = rate,
             lastSuccessSyncMillis = lastSuccess
         )
-    }
-
-    fun inferDurationDays(planName: String): Int {
-        val lower = planName.lowercase(Locale.US)
-        return when {
-            lower.contains("annual") || lower.contains("yearly") || lower.contains("365") -> 365
-            lower.contains("quarter") || lower.contains("90") || lower.contains("3 month") -> 90
-            lower.contains("week") || lower.contains("7") -> 7
-            else -> 30
-        }
     }
 
     fun formatUsd(amount: Double): String = String.format(Locale.US, "$%.2f", amount)
@@ -341,14 +290,12 @@ object RevenueCsvExporter {
     fun buildReportCsv(
         period: RevenuePeriod,
         adRecords: List<AdRevenueRecord>,
-        premiumSales: List<PremiumSaleRecord>,
         nowMillis: Long = System.currentTimeMillis()
     ): String {
         val sb = StringBuilder()
-        val dateFmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
 
-        sb.appendLine("GUDDI Revenue Report (${period.label})")
-        sb.appendLine("Section,ID,Source/Method,Package/Placement,Date,Amount,Currency,Verification/Status,Impressions,Clicks,eCPM_USD,Actor,Notes")
+        sb.appendLine("GUDDI Ad Revenue Report (${period.label})")
+        sb.appendLine("Section,ID,Source/Method,Placement,Date,Amount,Currency,Verification/Status,Impressions,Clicks,eCPM_USD,Actor,Notes")
 
         adRecords.filter { period.includesReportDate(it.reportDate, nowMillis) }.forEach { rec ->
             sb.appendLine(
@@ -366,27 +313,6 @@ object RevenueCsvExporter {
                     rec.ecpmUsd?.let { String.format(Locale.US, "%.4f", it) } ?: "",
                     rec.enteredBy,
                     rec.correctionReason.ifBlank { rec.notes }
-                ).joinToString(",") { escapeCsv(it) }
-            )
-        }
-
-        premiumSales.filter { period.includesTimestamp(it.approvedAtMillis, nowMillis) }.forEach { sale ->
-            val dateStr = if (sale.approvedAtMillis > 0L) dateFmt.format(Date(sale.approvedAtMillis)) else ""
-            sb.appendLine(
-                listOf(
-                    "PREMIUM_SALE",
-                    sale.saleId,
-                    sale.paymentMethod,
-                    "${sale.subscriptionPackage} (${sale.durationDays}d)",
-                    dateStr,
-                    String.format(Locale.US, "%.2f", sale.approvedAmountBdt),
-                    "BDT",
-                    "APPROVED",
-                    "",
-                    "",
-                    "",
-                    sale.approvedBy,
-                    "User=${sale.userId}; TrxID=${sale.transactionReference}"
                 ).joinToString(",") { escapeCsv(it) }
             )
         }

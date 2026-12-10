@@ -82,8 +82,9 @@ fun DevicesAndSettingsModal(
     initialTab: Int = 0,
     deviceSession: DeviceSessionInfo,
     preferences: UserProfilePreferences,
+    isAdminSession: Boolean = false,
     onRefreshSession: () -> Unit,
-    onSignOutThisDevice: () -> Unit,
+    onSignOutThisDevice: () -> Unit = {},
     onUpdatePreferences: (UserProfilePreferences) -> Unit,
     onClose: () -> Unit
 ) {
@@ -128,7 +129,7 @@ fun DevicesAndSettingsModal(
                     color = Color.White
                 )
                 Text(
-                    text = "Active Firebase session status & per-account streaming settings",
+                    text = "Device playback information & personal streaming preferences",
                     fontFamily = OutfitFontFamily,
                     fontSize = 11.sp,
                     color = GuddiTextMuted
@@ -253,38 +254,39 @@ fun DevicesAndSettingsModal(
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = onRefreshSession,
-                                shape = RoundedCornerShape(10.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, GuddiBorder),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(46.dp)
-                                    .testTag("refresh_session_btn")
+                        if (isAdminSession) {
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Icon(imageVector = Icons.Default.Refresh, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("REFRESH TOKEN", fontFamily = BebasNeueFontFamily, fontSize = 14.sp, color = Color.White)
-                            }
+                                OutlinedButton(
+                                    onClick = onRefreshSession,
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, GuddiBorder),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(46.dp)
+                                        .testTag("refresh_session_btn")
+                                ) {
+                                    Icon(imageVector = Icons.Default.Refresh, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("REFRESH TOKEN", fontFamily = BebasNeueFontFamily, fontSize = 14.sp, color = Color.White)
+                                }
 
-                            Button(
-                                onClick = { showSignOutConfirm = true },
-                                colors = ButtonDefaults.buttonColors(containerColor = GuddiRedPrimary),
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(46.dp)
-                                    .testTag("session_signout_btn")
-                            ) {
-                                Icon(imageVector = Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("SIGN OUT DEVICE", fontFamily = BebasNeueFontFamily, fontSize = 14.sp)
+                                Button(
+                                    onClick = { showSignOutConfirm = true },
+                                    colors = ButtonDefaults.buttonColors(containerColor = GuddiRedPrimary),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(46.dp)
+                                        .testTag("session_signout_btn")
+                                ) {
+                                    Icon(imageVector = Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("EXIT ADMIN", fontFamily = BebasNeueFontFamily, fontSize = 14.sp)
+                                }
                             }
                         }
                     }
@@ -325,8 +327,8 @@ fun DevicesAndSettingsModal(
                         Spacer(modifier = Modifier.height(8.dp))
 
                         PreferenceToggleRow(
-                            title = "Account & Referral Notifications",
-                            subtitle = "Subscription status, bKash updates, and ৳10 referral alerts",
+                            title = "Referral & App Alerts",
+                            subtitle = "Referral wallet payouts (bKash/Nagad) and ৳10 referral alerts",
                             checked = preferences.accountNotificationsEnabled,
                             onCheckedChange = { enabled ->
                                 onUpdatePreferences(preferences.copy(accountNotificationsEnabled = enabled))
@@ -416,13 +418,13 @@ fun DevicesAndSettingsModal(
         }
     }
 
-    if (activePickerTitle != null) {
+    activePickerTitle?.let { pickerTitle ->
         AlertDialog(
             onDismissRequest = { activePickerTitle = null },
             containerColor = GuddiSurface,
             shape = RoundedCornerShape(16.dp),
             title = {
-                Text(activePickerTitle!!, fontFamily = BebasNeueFontFamily, fontSize = 20.sp, color = Color.White)
+                Text(pickerTitle, fontFamily = BebasNeueFontFamily, fontSize = 20.sp, color = Color.White)
             },
             text = {
                 Column {

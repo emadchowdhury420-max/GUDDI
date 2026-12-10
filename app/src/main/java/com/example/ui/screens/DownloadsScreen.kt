@@ -267,7 +267,7 @@ fun DownloadsScreen(
             Spacer(modifier = Modifier.height(14.dp))
         }
 
-        // 2b. Phase 10 Placement 4: Downloads & Audio Slot (suppressed for subscribers)
+        // 2b. Phase 10 Placement 4: Downloads Slot (suppressed for subscribers)
         item {
             GuddiBannerAdSlot(
                 placement = AdPlacement.DOWNLOADS_AUDIO_SLOT,

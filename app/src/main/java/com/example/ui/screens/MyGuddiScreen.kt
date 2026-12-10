@@ -2,9 +2,11 @@ package com.example.ui.screens
 
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,7 +40,6 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.AlertDialog
@@ -69,11 +70,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ads.AdController
 import com.example.ads.AdEligibilityState
-import com.example.ads.SubscriptionAdStatus
 import com.example.model.UserProfile
 import com.example.profile.GuddiAppearancePreference
 import com.example.profile.GuddiAvatarView
 import com.example.profile.GuddiCompanyInfo
+import com.example.profile.SupportCategory
 import com.example.profile.UserProfilePreferences
 import com.example.referral.REFERRAL_REWARD_BDT
 import com.example.referral.ReferralDataSummary
@@ -93,12 +94,12 @@ import com.example.ui.theme.OutfitFontFamily
 import java.text.SimpleDateFormat
 import java.util.Locale
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MyGuddiScreen(
     userProfile: UserProfile?,
     userPreferences: UserProfilePreferences = UserProfilePreferences(),
-    adEligibility: AdEligibilityState = AdEligibilityState(),
-    isAdFree: Boolean = !adEligibility.shouldShowAds,
+    @Suppress("UNUSED_PARAMETER") adEligibility: AdEligibilityState = AdEligibilityState(),
     referralSummary: ReferralDataSummary? = null,
     referralsCount: Int = 0,
     walletApprovedBdt: Double = 0.0,
@@ -115,7 +116,6 @@ fun MyGuddiScreen(
     onOpenLibrary: () -> Unit = {},
     onOpenDownloadsTab: () -> Unit = {},
     onOpenWalletTab: (Int) -> Unit = {},
-    onOpenAdFreeSheet: () -> Unit = {},
     onOpenReferralDashboard: () -> Unit = {},
     onOpenDevicesTab: (Int) -> Unit = {},
     onOpenSupportTab: (Int) -> Unit = {},
@@ -139,8 +139,6 @@ fun MyGuddiScreen(
     var showAdPrivacyDialog by remember { mutableStateOf(false) }
     var showLogoutConfirmation by remember { mutableStateOf(false) }
 
-    // Strict business rule: only verified backend AdEligibilityState suppresses ads
-    val adFreeEffective = isAdFree && !adEligibility.shouldShowAds
     val canvasColor = if (userPreferences.appearancePreference == GuddiAppearancePreference.AMOLED_BLACK) {
         Color.Black
     } else {
@@ -149,7 +147,7 @@ fun MyGuddiScreen(
 
     val memberSinceLabel = remember(userProfile?.createdAt) {
         val date = userProfile?.createdAt?.toDate()
-        if (date != null) "Member since ${SimpleDateFormat("MMM yyyy", Locale.US).format(date)}" else "Verified Member"
+        if (date != null) "Active since ${SimpleDateFormat("MMM yyyy", Locale.US).format(date)}" else "Instant Login-Free Streaming"
     }
 
     LazyColumn(
@@ -196,30 +194,12 @@ fun MyGuddiScreen(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        if (adFreeEffective) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(Color(0xFFFFD700))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    .testTag("my_guddi_premium_vip_badge")
-                            ) {
-                                Text(
-                                    text = "👑 VIP PREMIUM",
-                                    fontFamily = BebasNeueFontFamily,
-                                    fontSize = 11.sp,
-                                    color = Color.Black
-                                )
-                            }
-                        }
                     }
                     Text(
-                        text = when {
-                            !userProfile?.email.isNullOrBlank() && !userProfile?.phoneNumber.isNullOrBlank() ->
-                                "${userProfile?.email} • ${userProfile?.phoneNumber}"
-                            !userProfile?.email.isNullOrBlank() -> userProfile?.email ?: ""
-                            !userProfile?.phoneNumber.isNullOrBlank() -> userProfile?.phoneNumber ?: ""
-                            else -> "GUDDI Verified Account"
+                        text = if (isAdmin) {
+                            "Owner Admin Session"
+                        } else {
+                            "Open Free Streaming • All Content Unlocked"
                         },
                         fontFamily = OutfitFontFamily,
                         fontSize = 11.sp,
@@ -250,23 +230,16 @@ fun MyGuddiScreen(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(4.dp))
-                            .background(if (adFreeEffective) GuddiGreen.copy(alpha = 0.2f) else GuddiRedPrimary)
+                            .background(GuddiRedPrimary)
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                             .testTag("my_guddi_ad_status_badge")
                     ) {
-                        val badgeText = when (adEligibility.subscriptionStatus) {
-                            SubscriptionAdStatus.ACTIVE -> "AD-FREE PASS ACTIVE • 4K"
-                            SubscriptionAdStatus.EXPIRED -> "PASS EXPIRED • ADS RESTORED"
-                            SubscriptionAdStatus.PENDING_PAYMENT -> "PAYMENT PENDING • ADS ENABLED"
-                            SubscriptionAdStatus.REJECTED_PAYMENT -> "PAYMENT DECLINED • ADS ENABLED"
-                            SubscriptionAdStatus.FREE -> "FREE ALL-ACCESS • AD-SUPPORTED"
-                        }
                         Text(
-                            text = badgeText,
+                            text = "FREE ALL-ACCESS • AD-SUPPORTED",
                             fontFamily = OutfitFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 9.sp,
-                            color = if (adFreeEffective) GuddiGreen else Color.White
+                            color = Color.White
                         )
                     }
                 }
@@ -282,97 +255,54 @@ fun MyGuddiScreen(
             Spacer(modifier = Modifier.height(14.dp))
         }
 
-        // 2. Side-by-Side Referral Wallet & Subscription Summary Tiles
+        // 2. Referral Wallet Summary Card (Full width; no premium subscription card)
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(GuddiSurface)
+                    .border(1.dp, GuddiBorder, RoundedCornerShape(14.dp))
+                    .clickable { onOpenWalletTab(0) }
+                    .padding(14.dp)
+                    .testTag("my_guddi_wallet_summary_card")
             ) {
-                // Referral Wallet Summary Card
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(GuddiSurface)
-                        .border(1.dp, GuddiBorder, RoundedCornerShape(14.dp))
-                        .clickable { onOpenWalletTab(0) }
-                        .padding(14.dp)
-                        .testTag("my_guddi_wallet_summary_card")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Default.AccountBalanceWallet,
                             contentDescription = "Referral Wallet",
                             tint = GuddiGreen,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(18.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "REFERRAL WALLET",
                             fontFamily = BebasNeueFontFamily,
-                            fontSize = 14.sp,
+                            fontSize = 16.sp,
                             color = Color.White
                         )
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = "${com.example.admin.FinanceCalculator.formatBdtExact(walletApprovedBdt)} BDT",
                         fontFamily = BebasNeueFontFamily,
                         fontSize = 24.sp,
                         color = GuddiGreen
                     )
-                    Text(
-                        text = "Pending: ${com.example.admin.FinanceCalculator.formatBdtExact(walletPendingBdt)} • $referralsCount invited",
-                        fontFamily = OutfitFontFamily,
-                        fontSize = 10.sp,
-                        color = GuddiTextMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
-
-                // Ad-Free Pass Card
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(GuddiRedDark.copy(alpha = 0.38f))
-                        .border(1.dp, GuddiBorderRed, RoundedCornerShape(14.dp))
-                        .clickable { onOpenWalletTab(1) }
-                        .padding(14.dp)
-                        .testTag("my_guddi_subscription_summary_card")
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Star,
-                            contentDescription = "Subscription",
-                            tint = GuddiGold,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "AD-FREE PASS",
-                            fontFamily = BebasNeueFontFamily,
-                            fontSize = 14.sp,
-                            color = Color.White
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = if (adFreeEffective) "ACTIVE" else "FREE TIER",
-                        fontFamily = BebasNeueFontFamily,
-                        fontSize = 24.sp,
-                        color = if (adFreeEffective) GuddiGreen else Color.White
-                    )
-                    Text(
-                        text = if (adFreeEffective) "Ads Disabled • Tap History" else "Tap to remove banner ads",
-                        fontFamily = OutfitFontFamily,
-                        fontSize = 10.sp,
-                        color = GuddiTextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Pending: ${com.example.admin.FinanceCalculator.formatBdtExact(walletPendingBdt)} • $referralsCount invited • Withdraw at ৳500 (bKash / Nagad)",
+                    fontFamily = OutfitFontFamily,
+                    fontSize = 11.sp,
+                    color = GuddiTextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
 
             Spacer(modifier = Modifier.height(18.dp))
@@ -434,9 +364,9 @@ fun MyGuddiScreen(
                 HorizontalDivider(color = GuddiDivider)
                 ProfileOptionRow(
                     icon = Icons.Default.AccountBalanceWallet,
-                    title = "My Wallet & Subscription Payments",
-                    value = "Referral Wallet ${com.example.admin.FinanceCalculator.formatBdtExact(walletApprovedBdt)} • Withdrawals & Pass",
-                    onClick = { onOpenWalletTab(1) },
+                    title = "My Referral Wallet & Withdrawals",
+                    value = "Balance ${com.example.admin.FinanceCalculator.formatBdtExact(walletApprovedBdt)} • bKash / Nagad Payout",
+                    onClick = { onOpenWalletTab(0) },
                     modifier = Modifier.testTag("row_wallet_subscription")
                 )
                 HorizontalDivider(color = GuddiDivider)
@@ -498,7 +428,7 @@ fun MyGuddiScreen(
                     icon = Icons.AutoMirrored.Filled.HelpOutline,
                     title = "Help & Support",
                     value = buildString {
-                        append("11 Support Categories • FAQs & Tickets")
+                        append("${SupportCategory.entries.size} Support Categories • FAQs & Tickets")
                         if (openSupportTicketsCount > 0) append(" ($openSupportTicketsCount open)")
                         if (unreadSupportNotifications > 0) append(" • $unreadSupportNotifications new")
                     },
@@ -529,8 +459,8 @@ fun MyGuddiScreen(
                     onClick = onOpenBrandHub
                 )
                 // ROLE-BASED ACCESS CONTROL: ADMIN vs STAFF vs NORMAL USER
+                // Normal users never see any Admin Login or Admin Panel entry row.
                 if (isAdmin) {
-                    // 1. Exclusive Owner/Admin Access: Admin Panel and Owner Staff Control
                     HorizontalDivider(color = GuddiDivider)
                     ProfileOptionRow(
                         icon = Icons.Default.AdminPanelSettings,
@@ -548,7 +478,6 @@ fun MyGuddiScreen(
                         modifier = Modifier.testTag("row_staff_portal")
                     )
                 } else if (isStaff) {
-                    // 2. Staff Member: Staff Portal only. Admin Panel is strictly omitted.
                     HorizontalDivider(color = GuddiDivider)
                     ProfileOptionRow(
                         icon = Icons.Default.Work,
@@ -558,7 +487,6 @@ fun MyGuddiScreen(
                         modifier = Modifier.testTag("row_staff_portal")
                     )
                 } else {
-                    // 3. Normal User: Become a GUDDI Employee. Admin Panel & Staff Portal strictly omitted.
                     HorizontalDivider(color = GuddiDivider)
                     val applicationStatusDesc = when (employeeApplication?.status) {
                         com.example.staff.ApplicationStatus.PENDING -> "Application Status: Under Admin Review (Tap to view)"
@@ -579,42 +507,51 @@ fun MyGuddiScreen(
             Spacer(modifier = Modifier.height(22.dp))
         }
 
-        // 5. Secure Logout Button + Copyright Footer
+        // 5. Admin-Only Session Exit + Copyright Footer (with invisible Owner long-press trigger)
         item {
-            OutlinedButton(
-                onClick = { showLogoutConfirmation = true },
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, GuddiRedPrimary),
-                colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Transparent),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("my_guddi_logout_btn")
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Logout,
-                    contentDescription = "Log Out",
-                    tint = GuddiRedPrimary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "LOG OUT OF GUDDI",
-                    fontFamily = BebasNeueFontFamily,
-                    fontSize = 16.sp,
-                    letterSpacing = 1.sp,
-                    color = GuddiRedPrimary
-                )
+            if (isAdmin) {
+                OutlinedButton(
+                    onClick = { showLogoutConfirmation = true },
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, GuddiRedPrimary),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Transparent),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("my_guddi_logout_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Logout,
+                        contentDescription = "Exit Admin Session",
+                        tint = GuddiRedPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "EXIT ADMIN SESSION",
+                        fontFamily = BebasNeueFontFamily,
+                        fontSize = 16.sp,
+                        letterSpacing = 1.sp,
+                        color = GuddiRedPrimary
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
             Text(
                 text = "${GuddiCompanyInfo.COPYRIGHT_NOTICE}\n${GuddiCompanyInfo.COMPANY_ADDRESS}",
                 fontFamily = OutfitFontFamily,
                 fontSize = 10.sp,
                 lineHeight = 14.sp,
                 color = GuddiTextMuted,
-                modifier = Modifier.padding(horizontal = 4.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(
+                        onClick = {},
+                        onLongClick = onOpenAdminPanel
+                    )
+                    .padding(horizontal = 4.dp, vertical = 6.dp)
             )
             Spacer(modifier = Modifier.height(16.dp))
         }
@@ -637,14 +574,14 @@ fun MyGuddiScreen(
         )
     }
 
-    if (showLogoutConfirmation) {
+    if (showLogoutConfirmation && isAdmin) {
         AlertDialog(
             onDismissRequest = { showLogoutConfirmation = false },
             containerColor = GuddiSurface,
             shape = RoundedCornerShape(16.dp),
             title = {
                 Text(
-                    text = "Log Out of GUDDI?",
+                    text = "Exit Admin Session?",
                     fontFamily = BebasNeueFontFamily,
                     fontSize = 20.sp,
                     color = Color.White
@@ -652,7 +589,7 @@ fun MyGuddiScreen(
             },
             text = {
                 Text(
-                    text = "You will be securely signed out and returned to the Home screen. You can continue browsing freely or sign back in anytime with Gmail. Your downloaded offline videos and cloud library remain preserved.",
+                    text = "Your Owner Admin authentication session will end on this device.",
                     fontFamily = OutfitFontFamily,
                     fontSize = 13.sp,
                     color = GuddiTextSecondary
@@ -667,7 +604,7 @@ fun MyGuddiScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = GuddiRedPrimary),
                     shape = RoundedCornerShape(10.dp)
                 ) {
-                    Text("YES, LOG OUT", fontFamily = BebasNeueFontFamily, fontSize = 14.sp)
+                    Text("EXIT ADMIN", fontFamily = BebasNeueFontFamily, fontSize = 14.sp)
                 }
             },
             dismissButton = {

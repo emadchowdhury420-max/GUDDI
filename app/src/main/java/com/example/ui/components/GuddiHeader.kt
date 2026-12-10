@@ -14,11 +14,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cast
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -35,21 +33,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.ui.theme.BebasNeueFontFamily
 import com.example.ui.theme.GuddiBlack
-import com.example.ui.theme.GuddiRedDark
-import com.example.ui.theme.GuddiRedGradient
-import com.example.ui.theme.GuddiRedLight
 import com.example.ui.theme.GuddiRedPrimary
 import com.example.ui.theme.GuddiTextPrimary
-import androidx.compose.material.icons.filled.Notifications
 import com.example.ui.theme.OutfitFontFamily
 
 @Composable
 fun GuddiHeader(
     onLogoClick: () -> Unit,
     onCastClick: () -> Unit,
-    onSubscribeClick: () -> Unit,
     onNotificationClick: () -> Unit = {},
     unreadNotificationCount: Int = 0,
     modifier: Modifier = Modifier
@@ -105,7 +97,7 @@ fun GuddiHeader(
                 )
             }
 
-            // 2. Right Controls: Notification Bell + Cast + Prominent Subscribe Button
+            // 2. Right Controls: Notification Bell + Cast
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -158,37 +150,6 @@ fun GuddiHeader(
                         contentDescription = "Cast to TV",
                         tint = GuddiTextPrimary,
                         modifier = Modifier.size(24.dp)
-                    )
-                }
-
-                // Prominent Subscribe Button (Orange/Red Pill as in Screenshot 6)
-                Button(
-                    onClick = onSubscribeClick,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
-                    shape = RoundedCornerShape(22.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                        horizontal = 18.dp,
-                        vertical = 8.dp
-                    ),
-                    modifier = Modifier
-                        .height(38.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    Color(0xFFFF5722), // Vibrant Cinema Orange
-                                    GuddiRedPrimary    // GUDDI Scarlet
-                                )
-                            )
-                        )
-                        .testTag("header_subscribe_btn")
-                ) {
-                    Text(
-                        text = "Subscribe",
-                        fontFamily = OutfitFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        color = Color.White
                     )
                 }
             }

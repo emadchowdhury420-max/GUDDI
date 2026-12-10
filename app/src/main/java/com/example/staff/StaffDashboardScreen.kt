@@ -84,7 +84,7 @@ fun StaffDashboardScreen(
     var descInput by remember { mutableStateOf("") }
     var typeInput by remember(currentStaff?.role) {
         mutableStateOf(
-            if (currentStaff?.role == StaffRole.DRAMA_AUDIO) ContentSubmissionType.HORROR_AUDIO else ContentSubmissionType.MOVIE
+            if (currentStaff?.role == StaffRole.DRAMA_AUDIO) ContentSubmissionType.DRAMA else ContentSubmissionType.MOVIE
         )
     }
 

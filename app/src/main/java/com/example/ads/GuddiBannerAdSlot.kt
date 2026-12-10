@@ -5,14 +5,20 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.Message
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.ConsoleMessage
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -56,7 +62,6 @@ import com.example.ui.theme.BebasNeueFontFamily
 import com.example.ui.theme.GuddiBorder
 import com.example.ui.theme.GuddiRedPrimary
 import com.example.ui.theme.GuddiSurface
-import com.example.ui.theme.GuddiSurfaceVariant
 import com.example.ui.theme.GuddiTextMuted
 import com.example.ui.theme.GuddiTextSecondary
 import com.example.ui.theme.OutfitFontFamily
@@ -66,9 +71,9 @@ import java.util.Locale
 
 /**
  * GUDDI Phase 10 Multi-Network Ad Placement Slot.
- * - Strictly suppressed (zero height, zero SDK calls) for active subscribers.
- * - Supports Advertica, Adsterra, and Start.io with format-aware routing per placement.
- * - Never renders two providers simultaneously in the same slot; supports single-step fallback on failure.
+ * - Supports Start.io, Advertica, and Adsterra with format-aware routing per placement.
+ * - Reports genuine REQUESTED / LOADED / IMPRESSION / CLICK / REDIRECT / FAILED / FALLBACK traffic events.
+ * - Single-step safe fallback on failure or timeout without blocking UI.
  */
 @Composable
 fun GuddiBannerAdSlot(
@@ -79,12 +84,7 @@ fun GuddiBannerAdSlot(
 ) {
     val context = LocalContext.current
 
-    // Strict business rule: Active subscribers never see any advertisement
-    if (!eligibility.shouldShowAds) {
-        return
-    }
-
-    if (!adSettings.isPlacementEnabled(placement)) {
+    if (!eligibility.shouldShowAds || !adSettings.isPlacementEnabled(placement)) {
         return
     }
 
@@ -125,6 +125,15 @@ fun GuddiBannerAdSlot(
 
     val onProviderFailure: (AdProvider, String) -> Unit = { failedProvider, reason ->
         val hasFallback = attemptIndex + 1 < providerSequence.size
+        AdController.trackTrafficEvent(
+            context = context,
+            provider = failedProvider.name,
+            placement = placement.name,
+            format = format.name,
+            eventType = if (hasFallback) AdTrafficEventType.FALLBACK else AdTrafficEventType.FAILED,
+            isTestMode = adSettings.testModeEnabled,
+            message = reason
+        )
         AdController.recordDiagnostic(
             context = context,
             provider = failedProvider.name,
@@ -196,13 +205,14 @@ fun GuddiBannerAdSlot(
                             AdverticaBannerWebView(
                                 placement = placement,
                                 bannerHtml = adSettings.adverticaBannerHtml,
-                                onLoaded = {
+                                testModeEnabled = adSettings.testModeEnabled,
+                                onLoaded = { msg ->
                                     AdController.recordDiagnostic(
                                         context = context,
                                         provider = "ADVERTICA",
                                         placement = placement.key,
                                         status = "LOADED",
-                                        message = "320x50 Advertica banner script loaded",
+                                        message = msg,
                                         persistToFirestore = false
                                     )
                                 },
@@ -245,6 +255,16 @@ fun GuddiBannerAdSlot(
             }
 
             LaunchedEffect(placement.key, currentProvider, format, resolvedUrl) {
+                AdController.trackTrafficEvent(
+                    context = context,
+                    provider = currentProvider.name,
+                    placement = placement.name,
+                    format = format.name,
+                    eventType = AdTrafficEventType.IMPRESSION,
+                    isTestMode = adSettings.testModeEnabled,
+                    message = "${currentProvider.displayName} ${format.label} card displayed",
+                    targetUrl = resolvedUrl
+                )
                 AdController.recordDiagnostic(
                     context = context,
                     provider = currentProvider.name,
@@ -298,8 +318,8 @@ private fun SmartlinkInlineAdCard(
         else -> "Sponsored Partner Link • Tap to Visit"
     }
     val subtitle = when (placement) {
-        AdPlacement.DETAIL_BANNER -> "Supports free streaming on GUDDI • Subscribe anytime for 100% Ad-Free"
-        AdPlacement.DOWNLOADS_AUDIO_SLOT -> "Free-tier sponsor • Audio & Offline downloads remain uninterrupted"
+        AdPlacement.DETAIL_BANNER -> "Supports free streaming on GUDDI • All movies & series unlocked"
+        AdPlacement.DOWNLOADS_AUDIO_SLOT -> "Sponsored offer • Offline downloads remain uninterrupted"
         else -> "Verified external HTTPS partner link • Safe browser open"
     }
 
@@ -411,9 +431,28 @@ private fun StartIoBannerView(
     }
 
     var bannerInstance by remember { mutableStateOf<Banner?>(null) }
+    var settled by remember(placement.key, testModeEnabled, appId) { mutableStateOf(false) }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     DisposableEffect(placement.key, testModeEnabled, appId) {
+        val timeoutRunnable = Runnable {
+            if (!settled) {
+                settled = true
+                AdController.trackTrafficEvent(
+                    context = context,
+                    provider = AdProvider.START_IO.name,
+                    placement = placement.name,
+                    format = AdFormat.BANNER_320X50.name,
+                    eventType = AdTrafficEventType.FAILED,
+                    isTestMode = testModeEnabled,
+                    message = "Start.io 320x50 banner timed out after 12s"
+                )
+                onFailed("Start.io 320x50 banner timed out after 12s (${placement.key})")
+            }
+        }
+        mainHandler.postDelayed(timeoutRunnable, 12_000L)
         onDispose {
+            mainHandler.removeCallbacksAndMessages(null)
             runCatching { bannerInstance?.hideBanner() }
             bannerInstance = null
         }
@@ -425,31 +464,99 @@ private fun StartIoBannerView(
             val widthPx = (AdController.BANNER_WIDTH_DP * density).toInt()
             val heightPx = (AdController.BANNER_HEIGHT_DP * density).toInt()
 
-            val banner = Banner(
-                ctx,
-                object : BannerListener {
-                    override fun onReceiveAd(view: View) {
-                        onLoaded()
-                    }
-
-                    override fun onFailedToReceiveAd(view: View) {
-                        // Do NOT call loadAd() again here; notify parent for single-step safe fallback
-                        onFailed("Start.io onFailedToReceiveAd (${placement.key})")
-                    }
-
-                    override fun onImpression(view: View) = Unit
-
-                    override fun onClick(view: View) = Unit
-                }
-            )
-            banner.layoutParams = ViewGroup.LayoutParams(widthPx, heightPx)
-            bannerInstance = banner
-            runCatching {
-                banner.loadAd(AdController.BANNER_WIDTH_DP, AdController.BANNER_HEIGHT_DP)
-            }.onFailure { e ->
-                onFailed("Start.io loadAd error: ${e.localizedMessage ?: "unknown"}")
+            val container = FrameLayout(ctx).apply {
+                layoutParams = ViewGroup.LayoutParams(widthPx, heightPx)
             }
-            banner
+
+            AdController.trackTrafficEvent(
+                context = ctx,
+                provider = AdProvider.START_IO.name,
+                placement = placement.name,
+                format = AdFormat.BANNER_320X50.name,
+                eventType = AdTrafficEventType.REQUESTED,
+                isTestMode = testModeEnabled,
+                message = "Requesting Start.io 320x50 banner (${placement.key})"
+            )
+
+            lateinit var bannerRef: Banner
+            val listener = object : BannerListener {
+                override fun onReceiveAd(view: View) {
+                    mainHandler.post {
+                        runCatching { bannerRef.showBanner() }
+                        if (!settled) {
+                            settled = true
+                            AdController.trackTrafficEvent(
+                                context = ctx,
+                                provider = AdProvider.START_IO.name,
+                                placement = placement.name,
+                                format = AdFormat.BANNER_320X50.name,
+                                eventType = AdTrafficEventType.LOADED,
+                                isTestMode = testModeEnabled,
+                                message = "Start.io 320x50 banner loaded"
+                            )
+                            onLoaded()
+                        }
+                    }
+                }
+
+                override fun onFailedToReceiveAd(view: View) {
+                    mainHandler.post {
+                        if (!settled) {
+                            settled = true
+                            val msg = "Start.io onFailedToReceiveAd (${placement.key})"
+                            AdController.trackTrafficEvent(
+                                context = ctx,
+                                provider = AdProvider.START_IO.name,
+                                placement = placement.name,
+                                format = AdFormat.BANNER_320X50.name,
+                                eventType = AdTrafficEventType.FAILED,
+                                isTestMode = testModeEnabled,
+                                message = msg
+                            )
+                            onFailed(msg)
+                        }
+                    }
+                }
+
+                override fun onImpression(view: View) {
+                    AdController.trackTrafficEvent(
+                        context = ctx,
+                        provider = AdProvider.START_IO.name,
+                        placement = placement.name,
+                        format = AdFormat.BANNER_320X50.name,
+                        eventType = AdTrafficEventType.IMPRESSION,
+                        isTestMode = testModeEnabled,
+                        message = "Start.io 320x50 impression recorded"
+                    )
+                }
+
+                override fun onClick(view: View) {
+                    AdController.trackTrafficEvent(
+                        context = ctx,
+                        provider = AdProvider.START_IO.name,
+                        placement = placement.name,
+                        format = AdFormat.BANNER_320X50.name,
+                        eventType = AdTrafficEventType.CLICK,
+                        isTestMode = testModeEnabled,
+                        message = "Start.io 320x50 banner clicked"
+                    )
+                }
+            }
+            bannerRef = Banner(ctx, listener)
+            bannerInstance = bannerRef
+            container.addView(
+                bannerRef,
+                FrameLayout.LayoutParams(widthPx, heightPx, Gravity.CENTER)
+            )
+            runCatching {
+                bannerRef.loadAd(AdController.BANNER_WIDTH_DP, AdController.BANNER_HEIGHT_DP)
+            }.onFailure { e ->
+                if (!settled) {
+                    settled = true
+                    onFailed("Start.io loadAd error: ${e.localizedMessage ?: "unknown"}")
+                }
+            }
+            container
         },
         modifier = Modifier
             .width(AdController.BANNER_WIDTH_DP.dp)
@@ -463,30 +570,63 @@ private fun StartIoBannerView(
 private fun AdverticaBannerWebView(
     placement: AdPlacement,
     bannerHtml: String,
-    onLoaded: () -> Unit,
+    testModeEnabled: Boolean,
+    onLoaded: (String) -> Unit,
     onFailed: (String) -> Unit
 ) {
     val context = LocalContext.current
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    val popupWebViews = remember { mutableListOf<WebView>() }
     var reportedTerminalState by remember(placement.key, bannerHtml) { mutableStateOf(false) }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     DisposableEffect(placement.key, bannerHtml) {
-        val timeoutHandler = Handler(Looper.getMainLooper())
+        AdController.trackTrafficEvent(
+            context = context,
+            provider = AdProvider.ADVERTICA.name,
+            placement = placement.name,
+            format = AdFormat.BANNER_320X50.name,
+            eventType = AdTrafficEventType.REQUESTED,
+            isTestMode = testModeEnabled,
+            message = "Requesting Advertica 320x50 banner (${placement.key})"
+        )
+
         val timeoutRunnable = Runnable {
             if (!reportedTerminalState) {
                 reportedTerminalState = true
+                AdController.trackTrafficEvent(
+                    context = context,
+                    provider = AdProvider.ADVERTICA.name,
+                    placement = placement.name,
+                    format = AdFormat.BANNER_320X50.name,
+                    eventType = AdTrafficEventType.FAILED,
+                    isTestMode = testModeEnabled,
+                    message = "Advertica 320x50 creative did not render within 12s"
+                )
                 onFailed("Advertica 320x50 banner load timed out (bonepa.com)")
             }
         }
-        timeoutHandler.postDelayed(timeoutRunnable, 12_000L)
+        mainHandler.postDelayed(timeoutRunnable, 12_000L)
 
         onDispose {
-            timeoutHandler.removeCallbacks(timeoutRunnable)
-            webViewRef?.apply {
-                stopLoading()
-                loadUrl("about:blank")
-                removeAllViews()
-                destroy()
+            mainHandler.removeCallbacksAndMessages(null)
+            popupWebViews.forEach { child ->
+                runCatching {
+                    child.stopLoading()
+                    child.loadUrl("about:blank")
+                    child.removeAllViews()
+                    child.destroy()
+                }
+            }
+            popupWebViews.clear()
+            runCatching {
+                webViewRef?.apply {
+                    stopLoading()
+                    removeJavascriptInterface("GuddiAdBridge")
+                    loadUrl("about:blank")
+                    removeAllViews()
+                    destroy()
+                }
             }
             webViewRef = null
         }
@@ -498,24 +638,143 @@ private fun AdverticaBannerWebView(
             val widthPx = (AdController.BANNER_WIDTH_DP * density).toInt()
             val heightPx = (AdController.BANNER_HEIGHT_DP * density).toInt()
 
-            WebView(ctx).apply {
-                layoutParams = ViewGroup.LayoutParams(widthPx, heightPx)
-                setBackgroundColor(android.graphics.Color.parseColor("#020203"))
-                isVerticalScrollBarEnabled = false
-                isHorizontalScrollBarEnabled = false
+            runCatching {
+                WebView(ctx).apply {
+                    layoutParams = ViewGroup.LayoutParams(widthPx, heightPx)
+                    setBackgroundColor(android.graphics.Color.parseColor("#020203"))
+                    isVerticalScrollBarEnabled = false
+                    isHorizontalScrollBarEnabled = false
 
                 settings.apply {
                     javaScriptEnabled = true
                     domStorageEnabled = true
                     allowFileAccess = false
                     allowContentAccess = false
-                    mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                    setSupportMultipleWindows(false)
-                    javaScriptCanOpenWindowsAutomatically = false
+                    userAgentString = AdController.CHROME_MOBILE_USER_AGENT
+                    mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                    setSupportMultipleWindows(true)
+                    javaScriptCanOpenWindowsAutomatically = true
                     loadsImagesAutomatically = true
                     useWideViewPort = false
                     loadWithOverviewMode = false
                     cacheMode = WebSettings.LOAD_DEFAULT
+                }
+
+                addJavascriptInterface(
+                    object {
+                        @JavascriptInterface
+                        fun onAdRendered(msg: String) {
+                            mainHandler.post {
+                                if (!reportedTerminalState) {
+                                    reportedTerminalState = true
+                                    AdController.trackTrafficEvent(
+                                        context = context,
+                                        provider = AdProvider.ADVERTICA.name,
+                                        placement = placement.name,
+                                        format = AdFormat.BANNER_320X50.name,
+                                        eventType = AdTrafficEventType.LOADED,
+                                        isTestMode = testModeEnabled,
+                                        message = msg
+                                    )
+                                    AdController.trackTrafficEvent(
+                                        context = context,
+                                        provider = AdProvider.ADVERTICA.name,
+                                        placement = placement.name,
+                                        format = AdFormat.BANNER_320X50.name,
+                                        eventType = AdTrafficEventType.IMPRESSION,
+                                        isTestMode = testModeEnabled,
+                                        message = msg
+                                    )
+                                    onLoaded(msg)
+                                }
+                            }
+                        }
+
+                        @JavascriptInterface
+                        fun onAdFailed(reason: String) {
+                            mainHandler.post {
+                                if (!reportedTerminalState) {
+                                    reportedTerminalState = true
+                                    AdController.trackTrafficEvent(
+                                        context = context,
+                                        provider = AdProvider.ADVERTICA.name,
+                                        placement = placement.name,
+                                        format = AdFormat.BANNER_320X50.name,
+                                        eventType = AdTrafficEventType.FAILED,
+                                        isTestMode = testModeEnabled,
+                                        message = reason
+                                    )
+                                    onFailed(reason)
+                                }
+                            }
+                        }
+                    },
+                    "GuddiAdBridge"
+                )
+
+                webChromeClient = object : WebChromeClient() {
+                    override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+                        if (consoleMessage?.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                            val text = consoleMessage.message().orEmpty()
+                            if (text.contains("bonepa", ignoreCase = true) && !reportedTerminalState) {
+                                reportedTerminalState = true
+                                onFailed("Advertica JS console error: $text")
+                            }
+                        }
+                        return super.onConsoleMessage(consoleMessage)
+                    }
+
+                    override fun onCreateWindow(
+                        view: WebView?,
+                        isDialog: Boolean,
+                        isUserGesture: Boolean,
+                        resultMsg: Message?
+                    ): Boolean {
+                        if (!isUserGesture) return false
+                        val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                        val tempWebView = runCatching { WebView(ctx) }.getOrNull() ?: return false
+                        popupWebViews.add(tempWebView)
+                        tempWebView.webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(
+                                v: WebView?,
+                                req: WebResourceRequest?
+                            ): Boolean {
+                                val target = req?.url?.toString().orEmpty()
+                                if (AdController.isSafeHttpsAdUrl(target)) {
+                                    runCatching {
+                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(target)).apply {
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        }
+                                        context.startActivity(intent)
+                                        AdController.trackTrafficEvent(
+                                            context = context,
+                                            provider = AdProvider.ADVERTICA.name,
+                                            placement = placement.name,
+                                            format = AdFormat.BANNER_320X50.name,
+                                            eventType = AdTrafficEventType.CLICK,
+                                            isTestMode = testModeEnabled,
+                                            message = "Advertica 320x50 popup window opened",
+                                            targetUrl = target
+                                        )
+                                    }
+                                }
+                                popupWebViews.remove(v)
+                                runCatching { v?.destroy() }
+                                return true
+                            }
+                        }
+                        transport.webView = tempWebView
+                        resultMsg.sendToTarget()
+                        return true
+                    }
+
+                    override fun onCloseWindow(window: WebView?) {
+                        if (window != null) {
+                            popupWebViews.remove(window)
+                            runCatching { window.destroy() }
+                        }
+                        super.onCloseWindow(window)
+                    }
                 }
 
                 webViewClient = object : WebViewClient() {
@@ -525,8 +784,6 @@ private fun AdverticaBannerWebView(
                     ): Boolean {
                         val url = request?.url ?: return true
                         val scheme = url.scheme?.lowercase() ?: ""
-
-                        // Block non-HTTPS schemes and auto-redirects without user tap gesture
                         if (scheme != "https") {
                             return true
                         }
@@ -534,20 +791,22 @@ private fun AdverticaBannerWebView(
                             return true
                         }
 
-                        // Open genuine user-initiated click safely in external browser
                         runCatching {
                             val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url.toString()))
                             browserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             context.startActivity(browserIntent)
+                            AdController.trackTrafficEvent(
+                                context = context,
+                                provider = AdProvider.ADVERTICA.name,
+                                placement = placement.name,
+                                format = AdFormat.BANNER_320X50.name,
+                                eventType = AdTrafficEventType.CLICK,
+                                isTestMode = testModeEnabled,
+                                message = "Advertica 320x50 banner clicked",
+                                targetUrl = url.toString()
+                            )
                         }
                         return true
-                    }
-
-                    override fun onPageFinished(view: WebView?, url: String?) {
-                        if (!reportedTerminalState) {
-                            reportedTerminalState = true
-                            onLoaded()
-                        }
                     }
 
                     override fun onReceivedError(
@@ -559,7 +818,17 @@ private fun AdverticaBannerWebView(
                         if (request?.isForMainFrame == true || reqUrl.contains("bonepa.com")) {
                             if (!reportedTerminalState) {
                                 reportedTerminalState = true
-                                onFailed("Advertica WebView error (${error?.errorCode}): ${error?.description}")
+                                val reason = "Advertica WebView error (${error?.errorCode}): ${error?.description}"
+                                AdController.trackTrafficEvent(
+                                    context = context,
+                                    provider = AdProvider.ADVERTICA.name,
+                                    placement = placement.name,
+                                    format = AdFormat.BANNER_320X50.name,
+                                    eventType = AdTrafficEventType.FAILED,
+                                    isTestMode = testModeEnabled,
+                                    message = reason
+                                )
+                                onFailed(reason)
                             }
                         }
                     }
@@ -573,7 +842,17 @@ private fun AdverticaBannerWebView(
                         if (reqUrl.contains("bonepa.com") && (errorResponse?.statusCode ?: 200) >= 400) {
                             if (!reportedTerminalState) {
                                 reportedTerminalState = true
-                                onFailed("Advertica HTTP ${errorResponse?.statusCode} on $reqUrl")
+                                val reason = "Advertica HTTP ${errorResponse?.statusCode} on $reqUrl"
+                                AdController.trackTrafficEvent(
+                                    context = context,
+                                    provider = AdProvider.ADVERTICA.name,
+                                    placement = placement.name,
+                                    format = AdFormat.BANNER_320X50.name,
+                                    eventType = AdTrafficEventType.FAILED,
+                                    isTestMode = testModeEnabled,
+                                    message = reason
+                                )
+                                onFailed(reason)
                             }
                         }
                     }
@@ -587,6 +866,15 @@ private fun AdverticaBannerWebView(
                     null
                 )
                 webViewRef = this
+            }
+            }.getOrElse { err ->
+                mainHandler.post {
+                    if (!reportedTerminalState) {
+                        reportedTerminalState = true
+                        onFailed("WebView unavailable: ${err.localizedMessage ?: "init error"}")
+                    }
+                }
+                View(ctx).apply { layoutParams = ViewGroup.LayoutParams(widthPx, heightPx) }
             }
         },
         modifier = Modifier

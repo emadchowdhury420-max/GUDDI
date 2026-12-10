@@ -54,4 +54,12 @@ interface DownloadDao {
 
     @Query("DELETE FROM downloads WHERE userId = :userId")
     suspend fun clearForUser(userId: String)
+
+    @Query("UPDATE downloads SET status = :pausedStatus, speedBytesPerSec = 0, etaSeconds = -1, errorMessage = :errorMessage, updatedAt = :updatedAt WHERE status = :downloadingStatus")
+    suspend fun pauseOrphanedDownloads(
+        downloadingStatus: String = DownloadStatus.DOWNLOADING.name,
+        pausedStatus: String = DownloadStatus.PAUSED.name,
+        errorMessage: String = "Paused after app restart. Tap Resume.",
+        updatedAt: Long = System.currentTimeMillis()
+    )
 }

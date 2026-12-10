@@ -182,91 +182,67 @@ object SupportTicketFilterHelper {
 object SupportDefaultFaqs {
     val INITIAL_FAQS: List<SupportFaqRecord> = listOf(
         SupportFaqRecord(
-            faqId = "faq_01_create_account",
-            category = SupportCategory.REGISTRATION_OTP.title,
-            question = "How to create a GUDDI account",
-            answer = "Open the GUDDI app and accept the Terms & Conditions. You can create your account using your Bangladesh mobile number (+880) with OTP verification or sign in directly with your Google account. If a friend shared a referral code, enter it during registration before completing sign-up.",
+            faqId = "faq_01_instant_access",
+            category = SupportCategory.APP_ACCESS.title,
+            question = "Do I need an account or password to watch on GUDDI?",
+            answer = "No. Open the GUDDI app and start watching directly on the Home screen. No Gmail Sign-In, phone OTP, registration, or password is required for normal viewers.",
             displayOrder = 1,
             isPublished = true
         ),
         SupportFaqRecord(
-            faqId = "faq_02_login",
-            category = SupportCategory.ACCOUNT_LOGIN.title,
-            question = "How to log in",
-            answer = "Tap Sign In with Google for one-tap Google authentication, or enter your registered Bangladesh mobile number (+880) and verify the 6-digit SMS OTP code sent to your phone.",
+            faqId = "faq_02_free_streaming",
+            category = SupportCategory.APP_ACCESS.title,
+            question = "Are all movies and series free?",
+            answer = "Yes. Every movie, drama, and web series on GUDDI is open to everyone without paywalls or subscription packages. Free access is supported by advertisements.",
             displayOrder = 2,
             isPublished = true
         ),
         SupportFaqRecord(
-            faqId = "faq_03_verify_otp",
-            category = SupportCategory.REGISTRATION_OTP.title,
-            question = "How to verify OTP",
-            answer = "Enter a valid 11-digit Bangladesh number starting with 013–019, tap Send OTP, and enter the 6-digit SMS code received via Firebase Authentication. If the code expires, tap Resend OTP after the cooldown timer completes.",
+            faqId = "faq_03_video_playback",
+            category = SupportCategory.VIDEO_PLAYBACK.title,
+            question = "How do I change streaming quality or audio/subtitles?",
+            answer = "Start playing any title and tap the player controls to switch video quality or subtitle preferences. You can also set your default quality under My GUDDI -> Notifications & Preferences.",
             displayOrder = 3,
             isPublished = true
         ),
         SupportFaqRecord(
-            faqId = "faq_04_bkash_payment",
-            category = SupportCategory.BKASH_PAYMENT.title,
-            question = "How to submit bKash Payment",
-            answer = "Open Ad-Free Pass from Home or My GUDDI, choose 'Submit bKash Transaction for Ad-Free Pass', enter your verified bKash Transaction ID (TrxID), and submit the request. Keep your bKash confirmation SMS in case support requests verification.",
+            faqId = "faq_04_download_content",
+            category = SupportCategory.DOWNLOAD_PROBLEMS.title,
+            question = "How to download content",
+            answer = "Open any Movie, Drama, or Web Series details page and tap the Download icon (or individual episode download icon). Choose your preferred quality (e.g., 480p, 720p, or 1080p) and track live progress, pause, resume, or retry under the Downloads tab.",
             displayOrder = 4,
             isPublished = true
         ),
         SupportFaqRecord(
-            faqId = "faq_05_nagad_payment",
-            category = SupportCategory.NAGAD_PAYMENT.title,
-            question = "How to submit Nagad Send Money",
-            answer = "If you sent payment via Nagad Send Money for an Ad-Free Pass, submit your payment details with the Nagad Transaction ID and keep the receipt screenshot. You can also attach your screenshot in a Nagad Payment support ticket for faster Admin verification.",
+            faqId = "faq_05_watch_offline",
+            category = SupportCategory.DOWNLOAD_PROBLEMS.title,
+            question = "How to watch downloaded content offline",
+            answer = "Open the Downloads tab from the bottom navigation bar and tap Completed. Select any finished download to play it directly inside GUDDI's built-in offline video player without requiring an active internet connection.",
             displayOrder = 5,
             isPublished = true
         ),
         SupportFaqRecord(
-            faqId = "faq_06_manual_approval",
-            category = SupportCategory.PREMIUM_SUBSCRIPTION.title,
-            question = "How manual payment approval works",
-            answer = "All payment requests stay in PENDING status while our billing team verifies the Transaction ID. Once an authorized administrator approves your payment, your Ad-Free Pass activates automatically. While PENDING or if REJECTED, free ad-supported playback remains available.",
+            faqId = "faq_06_referral_rewards",
+            category = SupportCategory.REFERRAL_REWARDS.title,
+            question = "How referral rewards work",
+            answer = "Share your unique referral code or link from My Referrals. When an invited friend meets eligibility rules and passes Admin review, ৳10 BDT is credited to your Referral Wallet.",
             displayOrder = 6,
             isPublished = true
         ),
         SupportFaqRecord(
-            faqId = "faq_07_ads_removal",
-            category = SupportCategory.PREMIUM_SUBSCRIPTION.title,
-            question = "How subscriptions remove advertisements",
-            answer = "Every movie, drama, and web series on GUDDI is free to stream for all users. An active Ad-Free Pass strictly removes 320x50 advertisements from the app experience; when a pass expires, the app returns automatically to the free ad-supported tier.",
+            faqId = "faq_07_referral_withdrawal",
+            category = SupportCategory.WITHDRAWAL_PAYOUT.title,
+            question = "How to withdraw Referral Wallet earnings via bKash or Nagad",
+            answer = "Once your available Referral Wallet balance reaches at least ৳500 BDT, open My Referral Wallet, choose bKash or Nagad, enter your 11-digit personal wallet number, and submit a withdrawal request for Admin payout.",
             displayOrder = 7,
             isPublished = true
         ),
         SupportFaqRecord(
-            faqId = "faq_08_download_content",
-            category = SupportCategory.DOWNLOAD_PROBLEMS.title,
-            question = "How to download content",
-            answer = "Open any Movie, Drama, or Web Series details page and tap the Download icon (or individual episode download icon). Choose your preferred quality (e.g., 480p, 720p, or 1080p) and track live progress, pause, resume, or retry under the Downloads tab.",
-            displayOrder = 8,
-            isPublished = true
-        ),
-        SupportFaqRecord(
-            faqId = "faq_09_watch_offline",
-            category = SupportCategory.DOWNLOAD_PROBLEMS.title,
-            question = "How to watch downloaded content offline",
-            answer = "Open the Downloads tab from the bottom navigation bar and tap Completed. Select any finished download to play it directly inside GUDDI's built-in offline video player without requiring an active internet connection.",
-            displayOrder = 9,
-            isPublished = true
-        ),
-        SupportFaqRecord(
-            faqId = "faq_10_referral_rewards",
-            category = SupportCategory.REFERRAL_REWARDS.title,
-            question = "How referral rewards work",
-            answer = "Share your unique referral code or link from My Referrals. When a new user registers with your code, the referral stays Pending until eligibility checks and Admin review confirm ৳10 BDT for your Referral Wallet (one reward per eligible referred user).",
-            displayOrder = 10,
-            isPublished = true
-        ),
-        SupportFaqRecord(
-            faqId = "faq_11_report_tech",
+            faqId = "faq_08_report_tech",
             category = SupportCategory.TECHNICAL_SUPPORT.title,
             question = "How to report technical problems",
             answer = "Tap Submit New Ticket under Help & Support, select Technical Support or Report a Problem, describe your device/issue, and attach a screenshot using the photo picker. You can also email ${GuddiCompanyInfo.SUPPORT_EMAIL} for urgent technical assistance.",
-            displayOrder = 11,
+            displayOrder = 8,
             isPublished = true
         )
     )

@@ -380,7 +380,7 @@ object GuddiCatalogRepository {
         ),
         FaqItem(
             question = "Is GUDDI free to use?",
-            answer = "Yes — GUDDI offers both free streaming with standard access and Ultra VIP passes with 4K UHD, Dolby Atmos audio, and ad-free offline downloads."
+            answer = "Yes — all movies, dramas, and web series on GUDDI are completely free to stream and download without any subscription required, supported by advertisements."
         ),
         FaqItem(
             question = "How often is new content added to GUDDI?",

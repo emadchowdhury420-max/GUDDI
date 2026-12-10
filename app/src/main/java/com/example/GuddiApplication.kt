@@ -12,6 +12,7 @@ class GuddiApplication : Application(), ImageLoaderFactory {
         super.onCreate()
         FirebaseApp.initializeApp(this)
         com.example.notifications.GuddiNotificationChannels.createNotificationChannels(this)
+        com.example.ads.AdController.ensureStartIoInitialized(this, testModeEnabled = false)
     }
 
     override fun newImageLoader(): ImageLoader {

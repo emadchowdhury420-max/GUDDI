@@ -8,7 +8,6 @@ import android.os.Build
 object GuddiNotificationChannels {
     const val CHANNEL_CONTENT = "guddi_content_updates"
     const val CHANNEL_ACCOUNT = "guddi_account_security"
-    const val CHANNEL_SUBSCRIPTION = "guddi_subscription_payment"
     const val CHANNEL_REFERRAL = "guddi_referral_wallet"
     const val CHANNEL_DOWNLOADS = "guddi_downloads"
     const val CHANNEL_SUPPORT = "guddi_support"
@@ -32,15 +31,7 @@ object GuddiNotificationChannels {
                     "Account & Security (অ্যাকাউন্ট ও নিরাপত্তা)",
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply {
-                    description = "Important notifications regarding login, security, and account status."
-                    enableLights(true)
-                },
-                NotificationChannel(
-                    CHANNEL_SUBSCRIPTION,
-                    "Subscription & Payments (সাবস্ক্রিপশন ও পেমেন্ট)",
-                    NotificationManager.IMPORTANCE_HIGH
-                ).apply {
-                    description = "Updates on subscription activation, bKash/Nagad verification, and expiry."
+                    description = "Important notifications regarding security and admin alerts."
                     enableLights(true)
                 },
                 NotificationChannel(
@@ -82,7 +73,6 @@ object GuddiNotificationChannels {
         return when (category) {
             NotificationCategory.CONTENT_UPDATES -> CHANNEL_CONTENT
             NotificationCategory.ACCOUNT_SECURITY -> CHANNEL_ACCOUNT
-            NotificationCategory.SUBSCRIPTION_PAYMENT -> CHANNEL_SUBSCRIPTION
             NotificationCategory.REFERRAL_WALLET -> CHANNEL_REFERRAL
             NotificationCategory.DOWNLOAD_UPDATES -> CHANNEL_DOWNLOADS
             NotificationCategory.SUPPORT_UPDATES -> CHANNEL_SUPPORT

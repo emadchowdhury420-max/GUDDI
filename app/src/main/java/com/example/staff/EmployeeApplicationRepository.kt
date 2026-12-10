@@ -11,6 +11,7 @@ import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
@@ -24,6 +25,9 @@ class EmployeeApplicationRepository(
         auth.currentUser?.uid ?: throw IllegalStateException("User authentication required to submit application.")
 
     fun observeUserApplication(userId: String): Flow<EmployeeApplication?> {
+        if (userId.isBlank() || userId == "guest_viewer" || auth.currentUser?.uid != userId) {
+            return flowOf(null)
+        }
         return db.collection("employee_applications")
             .whereEqualTo("userId", userId)
             .snapshots()
@@ -39,6 +43,9 @@ class EmployeeApplicationRepository(
     }
 
     fun observeAllApplications(): Flow<List<EmployeeApplication>> {
+        if (auth.currentUser == null) {
+            return flowOf(emptyList())
+        }
         return db.collection("employee_applications")
             .snapshots()
             .map { snap ->

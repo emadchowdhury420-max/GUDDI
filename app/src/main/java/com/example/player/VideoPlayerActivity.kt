@@ -119,6 +119,9 @@ import com.example.ui.theme.GuddiTextMuted
 import com.example.ui.theme.GuddiTextSecondary
 import com.example.ui.theme.GuddiTheme
 import com.example.ui.theme.OutfitFontFamily
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
@@ -225,7 +228,7 @@ fun VideoPlayerScreen(
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
-    val scope = rememberCoroutineScope()
+    val persistScope = remember { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
     val firestoreRepo = remember { GuddiFirestoreRepository(context) }
     val downloadManager = remember { GuddiDownloadManager.getInstance(context) }
 
@@ -410,9 +413,10 @@ fun VideoPlayerScreen(
             }
 
             if (lastPos > 1_000L) {
-                scope.launch {
-                    if (cfg.isOffline && !cfg.downloadId.isNullOrBlank()) {
-                        downloadManager.saveOfflineResumePosition(cfg.downloadId, lastPos)
+                persistScope.launch {
+                    val dlId = cfg.downloadId
+                    if (cfg.isOffline && !dlId.isNullOrBlank()) {
+                        downloadManager.saveOfflineResumePosition(dlId, lastPos)
                     } else if (!cfg.isOffline && cfg.contentId.isNotBlank()) {
                         firestoreRepo.savePlaybackProgress(
                             contentId = cfg.contentId,
@@ -439,8 +443,9 @@ fun VideoPlayerScreen(
             if (dur > 0L) durationMs = dur
             tickCounter++
             if (tickCounter % 10 == 0 && exoPlayer.isPlaying && currentPosMs > 2_000L) {
-                if (activeConfig.isOffline && !activeConfig.downloadId.isNullOrBlank()) {
-                    downloadManager.saveOfflineResumePosition(activeConfig.downloadId!!, currentPosMs)
+                val dlId = activeConfig.downloadId
+                if (activeConfig.isOffline && !dlId.isNullOrBlank()) {
+                    downloadManager.saveOfflineResumePosition(dlId, currentPosMs)
                 } else if (!activeConfig.isOffline && activeConfig.contentId.isNotBlank()) {
                     firestoreRepo.savePlaybackProgress(
                         contentId = activeConfig.contentId,
@@ -783,7 +788,7 @@ fun VideoPlayerScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "Free Ad-Supported Stream • All titles unlocked. Activate Ad-Free Pass to hide notices.",
+                                text = "Free Ad-Supported Stream • All titles unlocked for everyone.",
                                 fontFamily = OutfitFontFamily,
                                 fontSize = 10.sp,
                                 color = GuddiTextSecondary,
@@ -920,7 +925,7 @@ fun VideoPlayerScreen(
                             )
                         }
 
-                        if (!activeConfig.nextEpisodeUrl.isNullOrBlank()) {
+                        activeConfig.nextEpisodeUrl?.takeIf { it.isNotBlank() }?.let { nextUrl ->
                             Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
@@ -929,7 +934,7 @@ fun VideoPlayerScreen(
                                         activeConfig = activeConfig.copy(
                                             episodeId = activeConfig.nextEpisodeId,
                                             title = activeConfig.nextEpisodeTitle ?: "Next Episode",
-                                            videoUrl = activeConfig.nextEpisodeUrl!!,
+                                            videoUrl = nextUrl,
                                             resumePositionMs = 0L,
                                             nextEpisodeId = null,
                                             nextEpisodeTitle = null,

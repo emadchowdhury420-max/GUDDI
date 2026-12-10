@@ -42,7 +42,7 @@ class StaffRepository(
             ),
             StaffMember(
                 staffId = "staff_drama_03",
-                name = "Sakib Hasan (Drama & Horror Audio)",
+                name = "Sakib Hasan (Drama Content)",
                 email = "audio.guddi@chowdhuryshaheb.com",
                 role = StaffRole.DRAMA_AUDIO,
                 gender = StaffGender.MALE,

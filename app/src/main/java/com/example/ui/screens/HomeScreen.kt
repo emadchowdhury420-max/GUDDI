@@ -52,7 +52,6 @@ import com.example.ads.AdEligibilityState
 import com.example.ads.AdPlacement
 import com.example.ads.AdSettingsConfig
 import com.example.ads.GuddiBannerAdSlot
-import com.example.bhoot.BhootEntryBanner
 import com.example.data.GuddiCatalogRepository
 import com.example.model.ContinueWatchingEntry
 import com.example.model.GenreItem
@@ -85,7 +84,6 @@ fun HomeScreen(
     onPlayClick: (MediaItem) -> Unit,
     onWatchlistToggle: (MediaItem) -> Unit,
     onCastClick: () -> Unit,
-    onSubscribeClick: () -> Unit,
     onShareClick: (MediaItem) -> Unit,
     onFacebookClick: () -> Unit,
     onTelegramClick: () -> Unit,
@@ -98,7 +96,6 @@ fun HomeScreen(
     continueWatchingMap: Map<String, ContinueWatchingEntry> = emptyMap(),
     adSettings: AdSettingsConfig = AdSettingsConfig(),
     adEligibility: AdEligibilityState = AdEligibilityState(),
-    onBhootClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var selectedContentType by remember { mutableStateOf("All") }
@@ -227,9 +224,11 @@ fun HomeScreen(
     }
 
     val displaySectionTitle = remember(activeGenreFilter, activeLanguageFilter, searchQuery, selectedContentType) {
+        val genreFilter = activeGenreFilter
+        val langFilter = activeLanguageFilter
         when {
-            !activeGenreFilter.isNullOrBlank() -> activeGenreFilter!!.uppercase()
-            !activeLanguageFilter.isNullOrBlank() -> activeLanguageFilter!!.uppercase()
+            !genreFilter.isNullOrBlank() -> genreFilter.uppercase()
+            !langFilter.isNullOrBlank() -> langFilter.uppercase()
             searchQuery.isNotBlank() -> "SEARCH RESULTS"
             selectedContentType != "All" -> selectedContentType.uppercase()
             else -> "RECENTLY UPDATED"
@@ -245,7 +244,7 @@ fun HomeScreen(
 
     // Compute exact LazyColumn item index of the primary 30-card display section
     val hasActiveChips = activeGenreFilter != null || activeLanguageFilter != null
-    val recentlyUpdatedItemIndex = 4 +
+    val recentlyUpdatedItemIndex = 3 +
         (if (hasActiveChips) 1 else 0) +
         (if (continueWatchingItems.isNotEmpty()) 1 else 0)
 
@@ -284,12 +283,7 @@ fun HomeScreen(
                 )
             }
 
-            // 1. Bhoot.com Bengali Horror Audio Platform Entry Point Banner
-            item {
-                BhootEntryBanner(onClick = onBhootClick)
-            }
-
-            // 2. Category Shortcuts, WATCH BY OTT, Search & Special Collections
+            // 1. Category Shortcuts, WATCH BY OTT, Search & Special Collections
             item {
                 GuddiShortcutsAndSearch(
                     selectedFilter = selectedContentType,
@@ -644,7 +638,6 @@ fun HomeScreen(
         GuddiHeader(
             onLogoClick = clearAllFilters,
             onCastClick = onCastClick,
-            onSubscribeClick = onSubscribeClick,
             onNotificationClick = onNotificationClick,
             unreadNotificationCount = unreadNotificationCount,
             modifier = Modifier.align(Alignment.TopCenter)

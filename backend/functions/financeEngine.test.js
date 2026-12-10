@@ -3,10 +3,9 @@ const assert = require("node:assert/strict");
 const {
   computeNetProfitSummary,
   computeDynamicReferralRewards,
-  evaluateRewardedAdCompletion,
 } = require("./financeEngine");
 
-test("Phase 18 financeEngine: Net Profit deducts confirmed expenses/fees/taxes/refunds and excludes estimated/pending/rewarded", () => {
+test("financeEngine: Net Profit deducts confirmed expenses/fees/taxes from confirmed Ad Revenue only and excludes estimated records", () => {
   const now = Date.UTC(2026, 11, 6, 6, 0, 0);
   const summary = computeNetProfitSummary({
     periodType: "MONTHLY",
@@ -38,27 +37,12 @@ test("Phase 18 financeEngine: Net Profit deducts confirmed expenses/fees/taxes/r
         verificationStatus: "ESTIMATED",
       },
     ],
-    premiumSales: [
-      {
-        saleId: "sale_1",
-        paymentMethod: "bKash",
-        approvedAmountBdt: 99,
-        approvedAtMillis: now - 3600 * 1000,
-      },
-      // Rewarded ad access must NEVER count as sales revenue
-      {
-        saleId: "sale_rewarded_invalid",
-        paymentMethod: "REWARDED_AD",
-        approvedAmountBdt: 99,
-        approvedAtMillis: now - 1800 * 1000,
-      },
-    ],
     expenses: [
       {
         expenseId: "exp_1",
         category: "EXPENSE",
         currency: "BDT",
-        amount: 200,
+        amount: 100,
         paymentDate: "2026-12-06",
         status: "CONFIRMED",
       },
@@ -83,7 +67,7 @@ test("Phase 18 financeEngine: Net Profit deducts confirmed expenses/fees/taxes/r
         expenseId: "tax_1",
         category: "TAX",
         currency: "BDT",
-        amount: 49,
+        amount: 50,
         paymentDate: "2026-12-06",
         status: "CONFIRMED",
       },
@@ -98,21 +82,21 @@ test("Phase 18 financeEngine: Net Profit deducts confirmed expenses/fees/taxes/r
     ],
   });
 
-  // Gross collected = 1200 + 99 = 1299
-  assert.equal(summary.totalCollectedRevenueBdt, 1299);
+  // Gross collected = 1200 BDT (ad revenue only)
+  assert.equal(summary.totalCollectedRevenueBdt, 1200);
   assert.equal(summary.estimatedAdUsd, 500);
-  // Confirmed expenses = 200, Deductions (fee + tax) = 99 -> Total = 299
-  assert.equal(summary.confirmedBusinessExpensesBdt, 200);
-  assert.equal(summary.confirmedDeductionsBdt, 99);
+  // Confirmed expenses = 100, Deductions (fee + tax) = 100 -> Total = 200
+  assert.equal(summary.confirmedBusinessExpensesBdt, 100);
+  assert.equal(summary.confirmedDeductionsBdt, 100);
   assert.equal(summary.actualNetProfitBdt, 1000);
 });
 
-test("Phase 18 financeEngine: Dynamic referral reward is 20% of Net Profit (not gross) and 0 when Net Profit <= 0", () => {
+test("financeEngine: Dynamic referral reward is 20% of Net Profit (not gross) and 0 when Net Profit <= 0", () => {
   const positiveSummary = {
     periodType: "MONTHLY",
     periodKey: "MONTHLY_2026-12",
-    totalCollectedRevenueBdt: 1299,
-    totalConfirmedExpensesBdt: 299,
+    totalCollectedRevenueBdt: 1200,
+    totalConfirmedExpensesBdt: 200,
     actualNetProfitBdt: 1000,
   };
 
@@ -128,13 +112,13 @@ test("Phase 18 financeEngine: Dynamic referral reward is 20% of Net Profit (not 
     ],
   });
 
-  assert.equal(rewardsOut.totalPoolBdt, 200); // 20% of 1000 (not 1299)
+  assert.equal(rewardsOut.totalPoolBdt, 200);
   assert.equal(rewardsOut.rewards.length, 2);
   const aliceReward = rewardsOut.rewards.find((r) => r.referrerUserId === "alice");
   const bobReward = rewardsOut.rewards.find((r) => r.referrerUserId === "bob");
   assert.equal(aliceReward.calculatedRewardBdt, 133.33);
   assert.equal(bobReward.calculatedRewardBdt, 66.67);
-  assert.equal(aliceReward.status, "PENDING"); // Must require manual Admin approval
+  assert.equal(aliceReward.status, "PENDING");
 
   // Zero or negative profit protection
   const lossOut = computeDynamicReferralRewards({
@@ -144,14 +128,4 @@ test("Phase 18 financeEngine: Dynamic referral reward is 20% of Net Profit (not 
   });
   assert.equal(lossOut.totalPoolBdt, 0);
   assert.equal(lossOut.rewards.length, 0);
-});
-
-test("Phase 18 financeEngine: Rewarded Ad completion tracks configurable X ads -> Y hours", () => {
-  const step1 = evaluateRewardedAdCompletion({ verifiedCreditsCount: 1, requiredAdsCount: 3, rewardDurationHours: 6 });
-  assert.equal(step1.shouldGrantAdFreeAccess, false);
-  assert.equal(step1.adsRemaining, 2);
-
-  const step3 = evaluateRewardedAdCompletion({ verifiedCreditsCount: 3, requiredAdsCount: 3, rewardDurationHours: 6 });
-  assert.equal(step3.shouldGrantAdFreeAccess, true);
-  assert.equal(step3.grantedHours, 6);
 });

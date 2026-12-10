@@ -28,10 +28,42 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isProtectedOwnerEmail(emailVal) {
+      return emailVal is string &&
+        emailVal.lower() in [
+          "emadchowdhury420@gmail.com",
+          "emadchowdhury2824@gmail.com"
+        ];
+    }
+
+    function hasProtectedOwnerEmail(data) {
+      return data != null && ('email' in data) && isProtectedOwnerEmail(data.email);
+    }
+
+    function hasProtectedOwnerRoleOrEmail(data, docId) {
+      return docId == "guddi_owner_admin" ||
+        (data != null &&
+         ((('role' in data) && data.role == "OWNER") ||
+          hasProtectedOwnerEmail(data)));
+    }
+
+    function isVerifiedOwnerEmail() {
+      return isSignedIn() &&
+        request.auth.token.get('email_verified', false) == true &&
+        isProtectedOwnerEmail(request.auth.token.get('email', ''));
+    }
+
+    function isRootOwner() {
+      return isSignedIn() &&
+        (isVerifiedOwnerEmail() ||
+         (request.auth.token.get('admin', false) == true &&
+          request.auth.token.get('role', '') == "OWNER"));
+    }
+
     function isAdmin() {
       return isSignedIn() &&
-        ((request.auth.token.email == "emadchowdhury420@gmail.com" &&
-          request.auth.token.email_verified == true) ||
+        (request.auth.token.get('admin', false) == true ||
+         isVerifiedOwnerEmail() ||
          exists(/databases/$(database)/documents/admin_users/$(request.auth.uid)));
     }
 
@@ -252,42 +284,6 @@ service cloud.firestore {
       return !(key in data) || data[key] == null || data[key] is timestamp;
     }
 
-    function isValidSubscription(data) {
-      return data.userId is string && data.userId.size() <= 128 &&
-        data.planName is string && data.planName.size() >= 1 && data.planName.size() <= 80 &&
-        data.status is string && data.status in ['ACTIVE', 'TRIAL', 'EXPIRED', 'CANCELLED'] &&
-        data.adFreeActive is bool &&
-        isOptionalTimestamp(data, 'expiresAt') &&
-        isValidTimestamp(data.createdAt) &&
-        isValidTimestamp(data.updatedAt);
-    }
-
-    function isValidPaymentRequest(data) {
-      return data.paymentId is string && data.paymentId.size() >= 1 && data.paymentId.size() <= 128 &&
-        data.userId is string && data.userId.size() <= 128 &&
-        isOptionalString(data, 'planName', 100) &&
-        data.amount is number && data.amount >= 0 &&
-        data.method is string && data.method.size() >= 1 && data.method.size() <= 50 &&
-        data.transactionId is string && data.transactionId.size() >= 1 && data.transactionId.size() <= 128 &&
-        data.status is string && data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
-        isOptionalString(data, 'rejectionReason', 300) &&
-        isOptionalString(data, 'screenshotUrl', 2000) &&
-        isValidTimestamp(data.createdAt) &&
-        isValidTimestamp(data.updatedAt);
-    }
-
-    function isValidPaymentSettings(data, configId) {
-      return configId == 'global_config' &&
-        data.configId is string && data.configId == configId &&
-        isOptionalString(data, 'bkashMerchantNumber', 32) &&
-        isOptionalString(data, 'bkashMerchantName', 80) &&
-        isOptionalString(data, 'nagadRecipientNumber', 32) &&
-        isOptionalString(data, 'nagadRecipientAccountName', 80) &&
-        isOptionalString(data, 'updatedBy', 160) &&
-        isValidTimestamp(data.createdAt) &&
-        isValidTimestamp(data.updatedAt);
-    }
-
     function isValidReferralData(data) {
       return data.userId is string && data.userId.size() <= 128 &&
         data.referralCode is string && data.referralCode.size() >= 3 && data.referralCode.size() <= 40 &&
@@ -397,9 +393,6 @@ service cloud.firestore {
           (data.type == 'PROFIT_SHARE_REWARD' &&
            data.amountBdt > 0 &&
            data.status == 'APPROVED') ||
-          (data.type == 'WALLET_PREMIUM_PURCHASE' &&
-           data.amountBdt == -99 &&
-           data.status == 'COMPLETED') ||
           (data.type == 'WITHDRAWAL_REQUEST' &&
            data.amountBdt <= -500 &&
            data.status == 'PENDING') ||
@@ -590,11 +583,38 @@ service cloud.firestore {
 
     function isValidAdDiagnostic(data) {
       return data.diagId is string && data.diagId.size() >= 1 && data.diagId.size() <= 128 &&
-        data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        ((!isSignedIn() && data.userId == 'guest_viewer') || (isSignedIn() && data.userId == request.auth.uid)) &&
         data.provider is string && data.provider in ['START_IO', 'ADVERTICA', 'ADSTERRA', 'SYSTEM'] &&
         data.placement is string && data.placement.size() >= 1 && data.placement.size() <= 60 &&
         data.status is string && data.status in ['LOADED', 'FAILED', 'FALLBACK', 'BLOCKED'] &&
         isOptionalString(data, 'message', 500) &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAdTrafficEvent(data, eventId) {
+      return data.keys().hasAll([
+          'eventId', 'userId', 'sessionId', 'provider', 'placement',
+          'format', 'eventType', 'isTestMode', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'eventId', 'userId', 'sessionId', 'provider', 'placement',
+          'format', 'eventType', 'isTestMode', 'message', 'targetUrl', 'createdAt'
+        ]) &&
+        data.eventId is string && data.eventId == eventId &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        ((!isSignedIn() && data.userId == 'guest_viewer') || (isSignedIn() && data.userId == request.auth.uid)) &&
+        data.sessionId is string && data.sessionId.size() >= 4 && data.sessionId.size() <= 128 &&
+        data.provider is string && data.provider in ['START_IO', 'ADVERTICA', 'ADSTERRA', 'SYSTEM'] &&
+        data.placement is string && data.placement in [
+          'HOME_BANNER', 'BROWSE_BANNER', 'DETAIL_BANNER', 'DOWNLOADS_AUDIO_SLOT', 'PRE_WATCH_INTERSTITIAL',
+          'home_banner', 'browse_banner', 'detail_banner', 'downloads_audio_slot', 'pre_watch_interstitial'
+        ] &&
+        data.format is string && data.format in ['BANNER_320X50', 'SMARTLINK', 'DIRECT_SMARTLINK', 'POPUP', 'REDIRECT'] &&
+        data.eventType is string && data.eventType in ['REQUESTED', 'LOADED', 'IMPRESSION', 'CLICK', 'REDIRECT', 'FAILED', 'FALLBACK'] &&
+        data.isTestMode is bool &&
+        isOptionalString(data, 'message', 500) &&
+        isOptionalString(data, 'targetUrl', 500) &&
         isValidTimestamp(data.createdAt);
     }
 
@@ -713,20 +733,6 @@ service cloud.firestore {
         isValidTimestamp(data.createdAt);
     }
 
-    function isValidPremiumSale(data, saleId) {
-      return data.saleId is string && data.saleId == saleId &&
-        data.paymentId is string && data.paymentId == saleId &&
-        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
-        data.subscriptionPackage is string && data.subscriptionPackage.size() >= 1 && data.subscriptionPackage.size() <= 100 &&
-        data.paymentMethod is string && data.paymentMethod.size() >= 1 && data.paymentMethod.size() <= 50 &&
-        data.approvedAmountBdt is number && data.approvedAmountBdt >= 0 &&
-        data.transactionReference is string && data.transactionReference.size() >= 1 && data.transactionReference.size() <= 128 &&
-        data.durationDays is int && data.durationDays >= 1 && data.durationDays <= 3650 &&
-        data.approvedBy is string && data.approvedBy.size() >= 1 && data.approvedBy.size() <= 160 &&
-        isValidTimestamp(data.approvedAt) &&
-        isValidTimestamp(data.createdAt);
-    }
-
     function isValidAdRevenueRecord(data, recordId) {
       return data.recordId is string && data.recordId == recordId &&
         data.network is string && data.network in ['START_IO', 'ADVERTICA', 'ADSTERRA'] &&
@@ -798,7 +804,7 @@ service cloud.firestore {
         data.referralRewardRatePercent is number &&
         data.referralRewardRatePercent >= 0 && data.referralRewardRatePercent <= 100 &&
         data.minWithdrawalBdt is number && data.minWithdrawalBdt >= 500 &&
-        data.walletPremiumPriceBdt is number && data.walletPremiumPriceBdt >= 1 &&
+        isOptionalNumber(data, 'walletPremiumPriceBdt') &&
         isOptionalString(data, 'backendFinanceEndpointUrl', 500) &&
         isOptionalString(data, 'updatedBy', 160) &&
         isValidTimestamp(data.createdAt) &&
@@ -832,65 +838,6 @@ service cloud.firestore {
         isOptionalString(data, 'rejectionReason', 400) &&
         isOptionalString(data, 'reviewedBy', 160) &&
         isOptionalTimestamp(data, 'reviewedAt') &&
-        isValidTimestamp(data.createdAt) &&
-        isValidTimestamp(data.updatedAt);
-    }
-
-    function isValidMilestoneClaim(data, claimId) {
-      return data.claimId is string && data.claimId == claimId &&
-        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
-        data.milestoneCount is int && data.milestoneCount in [5, 10, 20] &&
-        data.rewardDays is int && data.rewardDays in [7, 15, 30] &&
-        data.successfulReferralsSnapshot is int && data.successfulReferralsSnapshot >= data.milestoneCount &&
-        data.expiresAt is timestamp &&
-        isValidTimestamp(data.createdAt);
-    }
-
-    function isValidRewardedAdSettings(data, configId) {
-      return configId == 'global_config' &&
-        data.configId is string && data.configId == configId &&
-        data.isEnabled is bool &&
-        data.requiredAdsCount is int && data.requiredAdsCount >= 1 && data.requiredAdsCount <= 50 &&
-        data.rewardDurationHours is int && data.rewardDurationHours >= 1 && data.rewardDurationHours <= 168 &&
-        isOptionalString(data, 'verificationEndpointUrl', 500) &&
-        isOptionalString(data, 'updatedBy', 160) &&
-        isValidTimestamp(data.createdAt) &&
-        isValidTimestamp(data.updatedAt);
-    }
-
-    function isValidRewardedAdCredit(data, creditId) {
-      return data.creditId is string && data.creditId == creditId &&
-        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
-        data.adNetwork is string && data.adNetwork.size() >= 1 && data.adNetwork.size() <= 60 &&
-        data.nonce is string && data.nonce.size() >= 8 && data.nonce.size() <= 128 &&
-        data.verifiedByBackend is bool &&
-        isOptionalNumber(data, 'grantedAdFreeHours') &&
-        isValidTimestamp(data.createdAt);
-    }
-
-    function isValidBhootStory(data, storyId) {
-      return data.storyId is string && data.storyId == storyId &&
-        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
-        isOptionalString(data, 'synopsis', 4000) &&
-        isOptionalString(data, 'artistName', 120) &&
-        isOptionalString(data, 'artistAvatarUrl', 1000) &&
-        isOptionalString(data, 'coverUrl', 1000) &&
-        data.audioUrl is string && data.audioUrl.size() >= 1 && data.audioUrl.size() <= 1500 &&
-        data.durationSeconds is int && data.durationSeconds >= 1 && data.durationSeconds <= 86400 &&
-        isOptionalString(data, 'releaseDate', 40) &&
-        isOptionalString(data, 'copyrightInfo', 300) &&
-        isOptionalBool(data, 'isFeatured') &&
-        data.isPublished is bool &&
-        isOptionalString(data, 'viewCount', 40) &&
-        isValidTimestamp(data.createdAt) &&
-        isValidTimestamp(data.updatedAt);
-    }
-
-    function isValidBhootArtist(data, artistId) {
-      return data.artistId is string && data.artistId == artistId &&
-        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
-        isOptionalString(data, 'imageUrl', 1000) &&
-        isOptionalString(data, 'bio', 1000) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
     }
@@ -955,7 +902,7 @@ service cloud.firestore {
         isOptionalString(data, 'staffName', 120) &&
         data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
         data.contentTitle is string && data.contentTitle.size() >= 1 && data.contentTitle.size() <= 200 &&
-        data.contentType is string && data.contentType in ['MOVIE', 'SERIES', 'DRAMA', 'HORROR_AUDIO'] &&
+        data.contentType is string && data.contentType in ['MOVIE', 'SERIES', 'DRAMA'] &&
         isOptionalString(data, 'description', 4000) &&
         isOptionalString(data, 'genre', 60) &&
         isOptionalString(data, 'posterUrl', 1000) &&
@@ -1028,37 +975,125 @@ service cloud.firestore {
         isValidTimestamp(data.createdAt);
     }
 
-    function isWalletPremiumSubAtomic(subId) {
-      return subId == (request.auth.uid + '_paid') &&
-        incoming().userId == request.auth.uid &&
-        incoming().status == 'ACTIVE' &&
-        incoming().adFreeActive == true &&
-        incoming().planName == 'Monthly Ad-Free Pass (৳99)' &&
-        incoming().expiresAt is timestamp &&
-        incoming().expiresAt <= request.time + duration.value(31, 'd') &&
-        exists(/databases/$(database)/documents/referral_wallets/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/referral_wallets/$(request.auth.uid)).data.approvedRewardsBdt >= 99 &&
-        getAfter(/databases/$(database)/documents/referral_wallets/$(request.auth.uid)).data.approvedRewardsBdt ==
-          get(/databases/$(database)/documents/referral_wallets/$(request.auth.uid)).data.approvedRewardsBdt - 99;
+    function isValidTelegramSettings(data, configId) {
+      return configId == 'global_config' &&
+        data.configId is string && data.configId == configId &&
+        !('botToken' in data) &&
+        !('telegramBotToken' in data) &&
+        !('botSecret' in data) &&
+        data.autoPublishEnabled is bool &&
+        data.autoUpdateEnabled is bool &&
+        data.channelUsername is string && data.channelUsername.size() >= 2 && data.channelUsername.size() <= 80 &&
+        data.channelUrl is string && data.channelUrl.size() >= 10 && data.channelUrl.size() <= 300 &&
+        data.communityUrl is string && data.communityUrl.size() >= 10 && data.communityUrl.size() <= 300 &&
+        isOptionalString(data, 'backendEndpointUrl', 500) &&
+        data.unpublishPolicy is string && data.unpublishPolicy in ['KEEP_AS_IS', 'MARK_UNAVAILABLE_NOTICE', 'MANUAL_ONLY'] &&
+        data.editFallbackPolicy is string && data.editFallbackPolicy in ['RESEND_IF_EDIT_FAILS', 'FAIL_WITHOUT_DUPLICATE'] &&
+        data.includePoster is bool &&
+        data.includeInlineButtons is bool &&
+        isOptionalString(data, 'brandHeader', 300) &&
+        isOptionalString(data, 'brandFooter', 400) &&
+        isOptionalString(data, 'movieTemplate', 2000) &&
+        isOptionalString(data, 'seriesTemplate', 2000) &&
+        isOptionalString(data, 'seasonTemplate', 2000) &&
+        isOptionalString(data, 'episodeTemplate', 2000) &&
+        isOptionalString(data, 'watchButtonLabel', 60) &&
+        isOptionalString(data, 'detailsButtonLabel', 60) &&
+        isOptionalString(data, 'appButtonLabel', 60) &&
+        isOptionalString(data, 'communityButtonLabel', 60) &&
+        isOptionalString(data, 'watchUrlTemplate', 400) &&
+        isOptionalString(data, 'detailsUrlTemplate', 400) &&
+        isOptionalString(data, 'openAppUrl', 400) &&
+        isOptionalString(data, 'lastConnectionStatus', 40) &&
+        isOptionalString(data, 'lastConnectionBotUsername', 80) &&
+        isOptionalString(data, 'lastConnectionMessage', 500) &&
+        isOptionalTimestamp(data, 'lastConnectionCheckedAt') &&
+        isOptionalString(data, 'updatedBy', 160) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
     }
 
-    function isMilestoneSubAtomic(subId) {
-      return subId == (request.auth.uid + '_milestone') &&
-        incoming().userId == request.auth.uid &&
-        incoming().status == 'ACTIVE' &&
-        incoming().adFreeActive == true &&
-        incoming().expiresAt is timestamp &&
-        (
-          (!exists(/databases/$(database)/documents/milestone_claims/$(request.auth.uid + '_5')) &&
-           existsAfter(/databases/$(database)/documents/milestone_claims/$(request.auth.uid + '_5')) &&
-           incoming().expiresAt <= request.time + duration.value(8, 'd')) ||
-          (!exists(/databases/$(database)/documents/milestone_claims/$(request.auth.uid + '_10')) &&
-           existsAfter(/databases/$(database)/documents/milestone_claims/$(request.auth.uid + '_10')) &&
-           incoming().expiresAt <= request.time + duration.value(23, 'd')) ||
-          (!exists(/databases/$(database)/documents/milestone_claims/$(request.auth.uid + '_20')) &&
-           existsAfter(/databases/$(database)/documents/milestone_claims/$(request.auth.uid + '_20')) &&
-           incoming().expiresAt <= request.time + duration.value(53, 'd'))
-        );
+    function isValidTelegramPost(data, postRecordId) {
+      return data.postRecordId is string && data.postRecordId == postRecordId &&
+        data.contentId is string && data.contentId.size() >= 1 && data.contentId.size() <= 128 &&
+        isOptionalString(data, 'seasonId', 128) &&
+        isOptionalString(data, 'episodeId', 128) &&
+        data.entityType is string && data.entityType in ['MOVIE', 'SERIES', 'SEASON', 'EPISODE'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.telegramChatId is string && data.telegramChatId.size() >= 2 && data.telegramChatId.size() <= 120 &&
+        isOptionalNumber(data, 'telegramMessageId') &&
+        data.publishingStatus is string &&
+        data.publishingStatus in ['PENDING', 'SCHEDULED', 'PUBLISHING', 'PUBLISHED', 'UPDATED', 'FAILED', 'CANCELLED', 'UNAVAILABLE_MARKED', 'DELETED_MANUALLY'] &&
+        isOptionalString(data, 'captionText', 4500) &&
+        isOptionalString(data, 'captionHash', 128) &&
+        isOptionalString(data, 'posterUrl', 1000) &&
+        isOptionalString(data, 'mediaType', 40) &&
+        isOptionalString(data, 'inlineButtonsJson', 2000) &&
+        isOptionalNumber(data, 'retryCount') &&
+        isOptionalNumber(data, 'scheduledAtMs') &&
+        isOptionalString(data, 'lastError', 1000) &&
+        isOptionalString(data, 'lastActionBy', 160) &&
+        isOptionalTimestamp(data, 'lastPublishedAt') &&
+        isOptionalTimestamp(data, 'lastUpdatedAt') &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTelegramQueueItem(data, eventId) {
+      return data.eventId is string && data.eventId == eventId &&
+        data.idempotencyKey is string && data.idempotencyKey.size() >= 1 && data.idempotencyKey.size() <= 180 &&
+        data.postRecordId is string && data.postRecordId.size() >= 1 && data.postRecordId.size() <= 160 &&
+        data.contentId is string && data.contentId.size() >= 1 && data.contentId.size() <= 128 &&
+        isOptionalString(data, 'seasonId', 128) &&
+        isOptionalString(data, 'episodeId', 128) &&
+        data.entityType is string && data.entityType in ['MOVIE', 'SERIES', 'SEASON', 'EPISODE'] &&
+        isOptionalString(data, 'title', 200) &&
+        data.actionType is string && data.actionType in ['AUTO_PUBLISH', 'MANUAL_PUBLISH', 'SCHEDULED_PUBLISH', 'SYNC_UPDATE', 'UNPUBLISH_POLICY', 'MANUAL_DELETE'] &&
+        data.status is string && data.status in ['PENDING', 'SCHEDULED', 'PUBLISHING', 'PUBLISHED', 'UPDATED', 'FAILED', 'CANCELLED'] &&
+        isOptionalNumber(data, 'scheduledAtMs') &&
+        isOptionalNumber(data, 'nextAttemptAtMs') &&
+        data.retryCount is int && data.retryCount >= 0 && data.retryCount <= 20 &&
+        data.maxRetries is int && data.maxRetries >= 1 && data.maxRetries <= 20 &&
+        isOptionalString(data, 'lastError', 1000) &&
+        isOptionalString(data, 'createdBy', 160) &&
+        isOptionalTimestamp(data, 'lockedAt') &&
+        isOptionalTimestamp(data, 'completedAt') &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTelegramPublishLog(data, logId) {
+      return data.logId is string && data.logId == logId &&
+        data.postRecordId is string && data.postRecordId.size() >= 1 && data.postRecordId.size() <= 160 &&
+        data.contentId is string && data.contentId.size() >= 1 && data.contentId.size() <= 128 &&
+        data.entityType is string && data.entityType in ['MOVIE', 'SERIES', 'SEASON', 'EPISODE'] &&
+        isOptionalString(data, 'title', 200) &&
+        data.actionType is string && data.actionType.size() >= 1 && data.actionType.size() <= 60 &&
+        data.status is string && data.status in ['PENDING', 'SCHEDULED', 'PUBLISHING', 'PUBLISHED', 'UPDATED', 'FAILED', 'CANCELLED'] &&
+        isOptionalString(data, 'telegramChatId', 120) &&
+        isOptionalNumber(data, 'telegramMessageId') &&
+        isOptionalNumber(data, 'attemptNumber') &&
+        isOptionalString(data, 'errorMessage', 1000) &&
+        isOptionalString(data, 'details', 2000) &&
+        isOptionalString(data, 'actorEmail', 160) &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidTelegramAnalytics(data, summaryId) {
+      return summaryId == 'summary' &&
+        data.summaryId is string && data.summaryId == summaryId &&
+        data.totalPublished is int && data.totalPublished >= 0 &&
+        data.totalUpdated is int && data.totalUpdated >= 0 &&
+        data.pendingCount is int && data.pendingCount >= 0 &&
+        data.scheduledCount is int && data.scheduledCount >= 0 &&
+        data.failedCount is int && data.failedCount >= 0 &&
+        data.cancelledCount is int && data.cancelledCount >= 0 &&
+        isOptionalTimestamp(data, 'lastSuccessfulPublish') &&
+        isOptionalTimestamp(data, 'lastFailedPublish') &&
+        isOptionalString(data, 'lastPublishedTitle', 200) &&
+        isOptionalString(data, 'lastErrorSummary', 500) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
     }
 
     // 1. Users & User Profiles (Strict PII Isolation: Owner or Admin only)
@@ -1071,7 +1106,8 @@ service cloud.firestore {
                        isValidUser(incoming(), userId) &&
                        (!('subscriptionTier' in incoming()) || incoming().subscriptionTier == 'FREE' || isAdmin());
       allow update: if isValidId(userId) && isValidUser(incoming(), userId) && (
-                       isAdmin() ||
+                       isRootOwner() ||
+                       (!hasProtectedOwnerEmail(existing()) && isAdmin()) ||
                        (isOwner(userId) &&
                         incoming().userId == existing().userId &&
                         incoming().createdAt == existing().createdAt &&
@@ -1081,7 +1117,9 @@ service cloud.firestore {
                           (request.auth.token.phone_number != null && incoming().phoneNumber == request.auth.token.phone_number)) &&
                         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'agreedToTerms', 'updatedAt']))
                      );
-      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow delete: if isValidId(userId) &&
+                       (isOwner(userId) || isAdmin()) &&
+                       (resource == null || !hasProtectedOwnerEmail(existing()));
     }
 
     match /user_profiles/{userId} {
@@ -1336,54 +1374,7 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // 4. Subscriptions (Ad-Free Experience Toggle) & Payment Requests
-    match /subscriptions/{subId} {
-      allow get: if isValidId(subId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
-      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
-      allow create: if isValidId(subId) && isSignedIn() && isValidSubscription(incoming()) && (
-                       isAdmin() ||
-                       (incoming().userId == request.auth.uid && incoming().status == 'TRIAL') ||
-                       isWalletPremiumSubAtomic(subId) ||
-                       isMilestoneSubAtomic(subId)
-                     );
-      allow update: if isValidId(subId) && isSignedIn() && isValidSubscription(incoming()) && (
-                       isAdmin() ||
-                       (existing().userId == request.auth.uid &&
-                        incoming().userId == existing().userId &&
-                        incoming().createdAt == existing().createdAt && (
-                          (incoming().status in ['TRIAL', 'CANCELLED'] &&
-                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adFreeActive', 'updatedAt'])) ||
-                          isWalletPremiumSubAtomic(subId) ||
-                          isMilestoneSubAtomic(subId)
-                        ))
-                     );
-      allow delete: if isAdmin() && isValidId(subId);
-    }
-
-    match /payment_requests/{paymentId} {
-      allow get: if isValidId(paymentId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
-      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
-      allow create: if isValidId(paymentId) && isSignedIn() &&
-                       incoming().userId == request.auth.uid &&
-                       incoming().status == 'PENDING' &&
-                       isValidPaymentRequest(incoming());
-      allow update: if isAdmin() && isValidId(paymentId) && isValidPaymentRequest(incoming()) &&
-                       existing().status == 'PENDING' &&
-                       incoming().userId == existing().userId &&
-                       incoming().createdAt == existing().createdAt;
-      allow delete: if isAdmin() && isValidId(paymentId);
-    }
-
-    match /payment_settings/{configId} {
-      allow get, list: if isSignedIn();
-      allow create: if isAdmin() && isValidPaymentSettings(incoming(), configId);
-      allow update: if isAdmin() &&
-                       isValidPaymentSettings(incoming(), configId) &&
-                       incoming().createdAt == existing().createdAt;
-      allow delete: if false;
-    }
-
-    // 5. Referrals, Wallets, Rewards & Transactions (Phase 11)
+    // 4. Referrals, Wallets, Rewards & Transactions (Cash Referral & Withdrawals Only)
     match /referral_codes/{code} {
       allow get: if isValidId(code) && isSignedIn();
       allow list: if isSignedIn() && (existing().ownerUserId == request.auth.uid || isAdmin());
@@ -1462,19 +1453,10 @@ service cloud.firestore {
                           incoming().pendingRewardsBdt == existing().pendingRewardsBdt &&
                           incoming().totalSuccessfulReferrals == existing().totalSuccessfulReferrals &&
                           incoming().approvedRewardsBdt >= 0 &&
-                          (
-                            (incoming().diff(existing()).affectedKeys().hasOnly(['approvedRewardsBdt', 'spentOnPremiumBdt', 'updatedAt']) &&
-                             incoming().approvedRewardsBdt == existing().approvedRewardsBdt - 99 &&
-                             ('spentOnPremiumBdt' in incoming()) &&
-                             incoming().spentOnPremiumBdt == (('spentOnPremiumBdt' in existing() && existing().spentOnPremiumBdt != null ? existing().spentOnPremiumBdt : 0) + 99) &&
-                             getAfter(/databases/$(database)/documents/subscriptions/$(userId + '_paid')).data.status == 'ACTIVE' &&
-                             getAfter(/databases/$(database)/documents/subscriptions/$(userId + '_paid')).data.adFreeActive == true &&
-                             getAfter(/databases/$(database)/documents/subscriptions/$(userId + '_paid')).data.updatedAt == incoming().updatedAt) ||
-                            (incoming().diff(existing()).affectedKeys().hasOnly(['approvedRewardsBdt', 'pendingWithdrawalBdt', 'updatedAt']) &&
-                             incoming().approvedRewardsBdt <= existing().approvedRewardsBdt - 500 &&
-                             ('pendingWithdrawalBdt' in incoming()) &&
-                             incoming().pendingWithdrawalBdt == (('pendingWithdrawalBdt' in existing() && existing().pendingWithdrawalBdt != null ? existing().pendingWithdrawalBdt : 0) + (existing().approvedRewardsBdt - incoming().approvedRewardsBdt)))
-                          ))
+                          incoming().diff(existing()).affectedKeys().hasOnly(['approvedRewardsBdt', 'pendingWithdrawalBdt', 'updatedAt']) &&
+                          incoming().approvedRewardsBdt <= existing().approvedRewardsBdt - 500 &&
+                          ('pendingWithdrawalBdt' in incoming()) &&
+                          incoming().pendingWithdrawalBdt == (('pendingWithdrawalBdt' in existing() && existing().pendingWithdrawalBdt != null ? existing().pendingWithdrawalBdt : 0) + (existing().approvedRewardsBdt - incoming().approvedRewardsBdt)))
                        );
       allow delete: if isAdmin() && isValidId(userId);
     }
@@ -1489,14 +1471,9 @@ service cloud.firestore {
                          (isSignedIn() &&
                           incoming().userId == request.auth.uid &&
                           exists(/databases/$(database)/documents/referral_wallets/$(request.auth.uid)) &&
-                          (
-                            (incoming().type == 'WALLET_PREMIUM_PURCHASE' &&
-                             getAfter(/databases/$(database)/documents/referral_wallets/$(request.auth.uid)).data.approvedRewardsBdt ==
-                               get(/databases/$(database)/documents/referral_wallets/$(request.auth.uid)).data.approvedRewardsBdt - 99) ||
-                            (incoming().type == 'WITHDRAWAL_REQUEST' &&
-                             getAfter(/databases/$(database)/documents/referral_wallets/$(request.auth.uid)).data.approvedRewardsBdt ==
-                               get(/databases/$(database)/documents/referral_wallets/$(request.auth.uid)).data.approvedRewardsBdt + incoming().amountBdt)
-                          ))
+                          incoming().type == 'WITHDRAWAL_REQUEST' &&
+                          getAfter(/databases/$(database)/documents/referral_wallets/$(request.auth.uid)).data.approvedRewardsBdt ==
+                            get(/databases/$(database)/documents/referral_wallets/$(request.auth.uid)).data.approvedRewardsBdt + incoming().amountBdt)
                        );
       allow update, delete: if false;
     }
@@ -1529,8 +1506,8 @@ service cloud.firestore {
     }
 
     match /ad_settings/{configId} {
-      allow get: if isValidId(configId) && isSignedIn();
-      allow list: if isSignedIn();
+      allow get: if isValidId(configId);
+      allow list: if true;
       allow create: if isAdmin() && isValidId(configId) && isValidAdSettings(incoming());
       allow update: if isAdmin() && isValidId(configId) && isValidAdSettings(incoming()) &&
                        incoming().configId == existing().configId &&
@@ -1540,8 +1517,14 @@ service cloud.firestore {
 
     match /ad_diagnostics/{diagId} {
       allow get, list: if isAdmin();
-      allow create: if isValidId(diagId) && isSignedIn() && isValidAdDiagnostic(incoming());
+      allow create: if isValidId(diagId) && isValidAdDiagnostic(incoming());
       allow update, delete: if isAdmin() && isValidId(diagId);
+    }
+
+    match /ad_traffic_events/{eventId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(eventId) && isValidAdTrafficEvent(incoming(), eventId);
+      allow update, delete: if false;
     }
 
     match /support_settings/{configId} {
@@ -1667,16 +1650,30 @@ service cloud.firestore {
                         incoming().userId == existing().userId &&
                         incoming().createdAt == existing().createdAt)
                      );
-      allow delete: if isAdmin() && isValidId(userId);
+      allow delete: if isRootOwner() && isValidId(userId);
     }
 
     // 7. Admin Backend Management & Immutable Audit Logs
     match /admin_users/{adminId} {
       allow get: if isValidId(adminId) && isAdmin();
       allow list: if isAdmin();
-      allow create: if isAdmin() && isValidId(adminId) && isValidAdminUser(incoming());
-      allow update: if isAdmin() && isValidId(adminId) && isValidAdminUser(incoming()) && incoming().createdAt == existing().createdAt;
-      allow delete: if isAdmin() && isValidId(adminId);
+      allow create: if isValidId(adminId) &&
+                       isValidAdminUser(incoming()) &&
+                       (isRootOwner() || (isAdmin() && !hasProtectedOwnerRoleOrEmail(incoming(), adminId)));
+      allow update: if isValidId(adminId) &&
+                       isValidAdminUser(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       ((isRootOwner() &&
+                         (!hasProtectedOwnerRoleOrEmail(existing(), adminId) ||
+                          (incoming().adminId == existing().adminId &&
+                           incoming().email == existing().email &&
+                           incoming().role == existing().role))) ||
+                        (isAdmin() &&
+                         !hasProtectedOwnerRoleOrEmail(existing(), adminId) &&
+                         !hasProtectedOwnerRoleOrEmail(incoming(), adminId)));
+      allow delete: if isAdmin() &&
+                       isValidId(adminId) &&
+                       (resource == null ? adminId != "guddi_owner_admin" : !hasProtectedOwnerRoleOrEmail(existing(), adminId));
     }
 
     match /audit_logs/{logId} {
@@ -1686,13 +1683,7 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // 8. Phase 17 Financial Tracking, Ad Revenue & Premium Sales (Strictly Admin-Only)
-    match /premium_sales/{saleId} {
-      allow get, list: if isAdmin();
-      allow create: if isAdmin() && isValidId(saleId) && isValidPremiumSale(incoming(), saleId);
-      allow update, delete: if false;
-    }
-
+    // 8. Phase 17 Financial Tracking & Ad Revenue (Strictly Admin-Only)
     match /ad_revenue_records/{recordId} {
       allow get, list: if isAdmin();
       allow create: if isAdmin() &&
@@ -1805,66 +1796,21 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    match /milestone_claims/{claimId} {
-      allow get, list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
-      allow create: if isSignedIn() &&
-                       isValidId(claimId) &&
-                       incoming().userId == request.auth.uid &&
-                       !exists(/databases/$(database)/documents/milestone_claims/$(claimId)) &&
-                       exists(/databases/$(database)/documents/referral_wallets/$(request.auth.uid)) &&
-                       get(/databases/$(database)/documents/referral_wallets/$(request.auth.uid)).data.totalSuccessfulReferrals >= incoming().milestoneCount &&
-                       ((claimId == (request.auth.uid + '_5') && incoming().milestoneCount == 5 && incoming().rewardDays == 7) ||
-                        (claimId == (request.auth.uid + '_10') && incoming().milestoneCount == 10 && incoming().rewardDays == 15) ||
-                        (claimId == (request.auth.uid + '_20') && incoming().milestoneCount == 20 && incoming().rewardDays == 30)) &&
-                       isValidMilestoneClaim(incoming(), claimId);
-      allow update, delete: if false;
-    }
-
-    match /rewarded_ad_settings/{configId} {
-      allow get, list: if isSignedIn();
-      allow create: if isAdmin() && isValidRewardedAdSettings(incoming(), configId);
-      allow update: if isAdmin() &&
-                       isValidRewardedAdSettings(incoming(), configId) &&
-                       incoming().createdAt == existing().createdAt;
-      allow delete: if false;
-    }
-
-    match /rewarded_ad_credits/{creditId} {
-      allow get, list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
-      // Strictly trusted backend Admin SDK verification only
-      allow create, update, delete: if false;
-    }
-
-    // 10. Phase 20 Bhoot.com Horror Audio Stories & Narrators
-    match /bhoot_audio_stories/{storyId} {
-      allow get: if isValidId(storyId) && (existing().isPublished == true || isAdmin());
-      allow list: if existing().isPublished == true || isAdmin();
-      allow create: if isAdmin() && isValidId(storyId) && isValidBhootStory(incoming(), storyId);
-      allow update: if isAdmin() && isValidId(storyId) && isValidBhootStory(incoming(), storyId) &&
-                       incoming().storyId == existing().storyId &&
-                       incoming().createdAt == existing().createdAt;
-      allow delete: if isAdmin() && isValidId(storyId);
-    }
-
-    match /bhoot_artists/{artistId} {
-      allow get: if isValidId(artistId);
-      allow list: if true;
-      allow create: if isAdmin() && isValidId(artistId) && isValidBhootArtist(incoming(), artistId);
-      allow update: if isAdmin() && isValidId(artistId) && isValidBhootArtist(incoming(), artistId) &&
-                       incoming().artistId == existing().artistId &&
-                       incoming().createdAt == existing().createdAt;
-      allow delete: if isAdmin() && isValidId(artistId);
-    }
-
     // 11. Phase 22 Staff Management System (Authenticated Staff Portal + Owner/Admin Enforcement)
     match /staff_members/{staffId} {
       allow get: if isValidId(staffId) && isSignedIn();
       allow list: if isSignedIn();
-      allow create: if isAdmin() && isValidId(staffId) && isValidStaffMember(incoming(), staffId);
-      allow update: if isAdmin() && isValidId(staffId) && isValidStaffMember(incoming(), staffId) &&
+      allow create: if isValidId(staffId) &&
+                       isValidStaffMember(incoming(), staffId) &&
+                       (isRootOwner() || (isAdmin() && !hasProtectedOwnerEmail(incoming())));
+      allow update: if isValidId(staffId) &&
+                       isValidStaffMember(incoming(), staffId) &&
                        incoming().staffId == existing().staffId &&
-                       incoming().createdAt == existing().createdAt;
-      allow delete: if isAdmin() && isValidId(staffId);
+                       incoming().createdAt == existing().createdAt &&
+                       (isRootOwner() || (isAdmin() && !hasProtectedOwnerEmail(existing()) && !hasProtectedOwnerEmail(incoming())));
+      allow delete: if isAdmin() &&
+                       isValidId(staffId) &&
+                       (resource == null || !hasProtectedOwnerEmail(existing()));
     }
 
     match /staff_tasks/{taskId} {
@@ -1966,6 +1912,55 @@ service cloud.firestore {
                        ]) &&
                        isValidTimestamp(incoming().updatedAt);
       allow delete: if isAdmin() && isValidId(appId);
+    }
+
+    // 13. Telegram Automation & Channel Synchronization (Strictly Owner/Admin Only, Zero Secret Storage)
+    match /telegram_settings/{configId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(configId) && isValidTelegramSettings(incoming(), configId);
+      allow update: if isAdmin() && isValidId(configId) &&
+                       isValidTelegramSettings(incoming(), configId) &&
+                       incoming().configId == existing().configId &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    match /telegram_posts/{postRecordId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(postRecordId) && isValidTelegramPost(incoming(), postRecordId);
+      allow update: if isAdmin() && isValidId(postRecordId) &&
+                       isValidTelegramPost(incoming(), postRecordId) &&
+                       incoming().postRecordId == existing().postRecordId &&
+                       incoming().contentId == existing().contentId &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    match /telegram_queue/{eventId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(eventId) && isValidTelegramQueueItem(incoming(), eventId);
+      allow update: if isAdmin() && isValidId(eventId) &&
+                       isValidTelegramQueueItem(incoming(), eventId) &&
+                       incoming().eventId == existing().eventId &&
+                       incoming().idempotencyKey == existing().idempotencyKey &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    match /telegram_publish_logs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(logId) && isValidTelegramPublishLog(incoming(), logId);
+      allow update, delete: if false;
+    }
+
+    match /telegram_analytics/{summaryId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(summaryId) && isValidTelegramAnalytics(incoming(), summaryId);
+      allow update: if isAdmin() && isValidId(summaryId) &&
+                       isValidTelegramAnalytics(incoming(), summaryId) &&
+                       incoming().summaryId == existing().summaryId &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if false;
     }
   }
 }

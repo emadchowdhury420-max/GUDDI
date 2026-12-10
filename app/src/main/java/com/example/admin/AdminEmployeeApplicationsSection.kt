@@ -306,8 +306,7 @@ fun AdminEmployeeApplicationsSection(
     }
 
     // Image Zoom Modal
-    if (viewingImageBitmap != null) {
-        val (label, bmp) = viewingImageBitmap!!
+    viewingImageBitmap?.let { (label, bmp) ->
         Dialog(onDismissRequest = { viewingImageBitmap = null }) {
             Surface(
                 shape = RoundedCornerShape(16.dp),

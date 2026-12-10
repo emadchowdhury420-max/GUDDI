@@ -53,8 +53,8 @@ enum class AdPlacement(
     ),
     DOWNLOADS_AUDIO_SLOT(
         key = "downloads_audio_slot",
-        label = "4. Downloads & Bhoot Audio Slot",
-        locationDescription = "Downloads tab & Bhoot.com horror audio hub",
+        label = "4. Downloads Screen Slot",
+        locationDescription = "Downloads tab banner & sponsored slot",
         isNewPhase10Placement = true
     ),
     PRE_WATCH_INTERSTITIAL(
@@ -72,27 +72,8 @@ enum class AdPlacement(
 }
 
 enum class SubscriptionAdStatus(val label: String) {
-    FREE("Free User (Ads Enabled)"),
-    ACTIVE("Active Subscriber (Ad-Free)"),
-    EXPIRED("Expired Subscriber (Ads Restored)"),
-    PENDING_PAYMENT("Pending Payment (Ads Enabled)"),
-    REJECTED_PAYMENT("Rejected Payment (Ads Enabled)")
+    FREE("Free All-Access (Ad-Supported)")
 }
-
-data class SubscriptionRecord(
-    val subId: String = "",
-    val userId: String = "",
-    val planName: String = "",
-    val status: String = "",
-    val adFreeActive: Boolean = false,
-    val expiresAtMillis: Long? = null
-)
-
-data class PaymentRequestStatusRecord(
-    val paymentId: String = "",
-    val userId: String = "",
-    val status: String = ""
-)
 
 data class AdEligibilityState(
     val shouldShowAds: Boolean = true,
@@ -100,6 +81,61 @@ data class AdEligibilityState(
     val planName: String = "Free Ad-Supported",
     val expiresAtMillis: Long? = null
 )
+
+enum class AdTrafficEventType(val label: String) {
+    REQUESTED("Requested"),
+    LOADED("Loaded"),
+    IMPRESSION("Impression"),
+    CLICK("Click"),
+    REDIRECT("Redirect"),
+    FAILED("Failed"),
+    FALLBACK("Fallback")
+}
+
+data class AdTrafficEventRecord(
+    val eventId: String = "",
+    val userId: String = "guest_viewer",
+    val sessionId: String = "",
+    val provider: String = "",
+    val placement: String = "",
+    val format: String = "",
+    val eventType: AdTrafficEventType = AdTrafficEventType.REQUESTED,
+    val isTestMode: Boolean = false,
+    val message: String = "",
+    val targetUrl: String = "",
+    val timestampLabel: String = "",
+    val createdAtMillis: Long = 0L
+)
+
+data class AdNetworkTrafficStats(
+    val provider: AdProvider,
+    val requests: Int = 0,
+    val loads: Int = 0,
+    val impressions: Int = 0,
+    val clicks: Int = 0,
+    val redirects: Int = 0,
+    val failures: Int = 0,
+    val fallbacks: Int = 0
+)
+
+object AdTrafficSummaryCalculator {
+    fun summarize(events: List<AdTrafficEventRecord>): Map<AdProvider, AdNetworkTrafficStats> {
+        val trackedProviders = listOf(AdProvider.START_IO, AdProvider.ADVERTICA, AdProvider.ADSTERRA)
+        return trackedProviders.associateWith { provider ->
+            val matching = events.filter { it.provider.equals(provider.name, ignoreCase = true) }
+            AdNetworkTrafficStats(
+                provider = provider,
+                requests = matching.count { it.eventType == AdTrafficEventType.REQUESTED },
+                loads = matching.count { it.eventType == AdTrafficEventType.LOADED },
+                impressions = matching.count { it.eventType == AdTrafficEventType.IMPRESSION },
+                clicks = matching.count { it.eventType == AdTrafficEventType.CLICK },
+                redirects = matching.count { it.eventType == AdTrafficEventType.REDIRECT },
+                failures = matching.count { it.eventType == AdTrafficEventType.FAILED },
+                fallbacks = matching.count { it.eventType == AdTrafficEventType.FALLBACK }
+            )
+        }
+    }
+}
 
 data class PlacementRule(
     val placement: AdPlacement,
@@ -265,71 +301,7 @@ data class AdDiagnosticEntry(
     val timestampLabel: String = ""
 )
 
-/**
- * Pure centralized ad eligibility check enforcing GUDDI Phase 9/10 rules:
- * - Free user: Ads ENABLED
- * - Verified Active/Trial non-expired subscription: Ads COMPLETELY DISABLED
- * - Expired subscription: Ads AUTOMATICALLY RESTORED
- * - Pending or Rejected payment: NEVER disables ads (Ads ENABLED)
- */
-object AdEligibilityResolver {
-    fun resolve(
-        subscriptions: List<SubscriptionRecord>,
-        paymentRequests: List<PaymentRequestStatusRecord>,
-        nowMillis: Long = System.currentTimeMillis()
-    ): AdEligibilityState {
-        val validActive = subscriptions.firstOrNull { sub ->
-            val statusActive = sub.status.equals("ACTIVE", ignoreCase = true) ||
-                sub.status.equals("TRIAL", ignoreCase = true)
-            val notExpired = sub.expiresAtMillis == null || sub.expiresAtMillis > nowMillis
-            sub.adFreeActive && statusActive && notExpired
-        }
-
-        if (validActive != null) {
-            return AdEligibilityState(
-                shouldShowAds = false,
-                subscriptionStatus = SubscriptionAdStatus.ACTIVE,
-                planName = validActive.planName.ifBlank { "GUDDI Ad-Free Pass" },
-                expiresAtMillis = validActive.expiresAtMillis
-            )
-        }
-
-        val expiredSub = subscriptions.firstOrNull { sub ->
-            sub.status.equals("EXPIRED", ignoreCase = true) ||
-                (sub.expiresAtMillis != null && sub.expiresAtMillis <= nowMillis)
-        }
-        if (expiredSub != null) {
-            return AdEligibilityState(
-                shouldShowAds = true,
-                subscriptionStatus = SubscriptionAdStatus.EXPIRED,
-                planName = expiredSub.planName.ifBlank { "Expired Pass" },
-                expiresAtMillis = expiredSub.expiresAtMillis
-            )
-        }
-
-        if (paymentRequests.any { it.status.equals("PENDING", ignoreCase = true) }) {
-            return AdEligibilityState(
-                shouldShowAds = true,
-                subscriptionStatus = SubscriptionAdStatus.PENDING_PAYMENT,
-                planName = "Payment Pending Verification"
-            )
-        }
-
-        if (paymentRequests.any { it.status.equals("REJECTED", ignoreCase = true) }) {
-            return AdEligibilityState(
-                shouldShowAds = true,
-                subscriptionStatus = SubscriptionAdStatus.REJECTED_PAYMENT,
-                planName = "Payment Rejected"
-            )
-        }
-
-        return AdEligibilityState(
-            shouldShowAds = true,
-            subscriptionStatus = SubscriptionAdStatus.FREE,
-            planName = "Free Ad-Supported"
-        )
-    }
-}
+// Free login-less OTT model: all content is unlocked and ad-supported via Start.io, Advertica & Adsterra.
 
 /**
  * Resolves primary + optional single-step fallback provider without ever allowing

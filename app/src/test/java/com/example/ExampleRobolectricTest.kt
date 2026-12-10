@@ -1,22 +1,21 @@
 package com.example
 
 import com.example.ads.AdController
-import com.example.ads.AdEligibilityResolver
 import com.example.ads.AdEligibilityState
 import com.example.ads.AdPlacement
 import com.example.ads.AdProvider
 import com.example.ads.AdProviderSelector
 import com.example.ads.AdSettingsConfig
-import com.example.ads.PaymentRequestStatusRecord
+import com.example.ads.AdTrafficEventRecord
+import com.example.ads.AdTrafficEventType
+import com.example.ads.AdTrafficSummaryCalculator
 import com.example.ads.SubscriptionAdStatus
-import com.example.ads.SubscriptionRecord
 import com.example.data.GuddiCatalogRepository
 import com.example.downloads.DownloadEntity
 import com.example.downloads.DownloadStatus
 import com.example.downloads.GuddiDownloadManager
 import com.example.model.NavigationTab
 import com.example.model.UserProfile
-import com.example.auth.findActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -60,12 +59,13 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `verify Phase 15 Gmail-only AuthMode removes phone and OTP methods`() {
-        val modes = com.example.auth.AuthMode.entries
-        assertEquals(2, modes.size)
-        assertTrue(modes.contains(com.example.auth.AuthMode.GMAIL_SIGN_IN))
-        assertTrue(modes.contains(com.example.auth.AuthMode.GMAIL_SIGN_UP))
-        assertFalse(modes.any { it.name.contains("PHONE") || it.name.contains("OTP") })
+    fun `verify login-free defaults and HTTPS backend endpoints for Admin PIN and Ad Traffic`() {
+        assertEquals("211277591", AdController.START_IO_APP_ID)
+        assertEquals("32678615", AdController.ADSTERRA_SMARTLINK_2_ID)
+        assertTrue(com.example.admin.AdminPinAuthClient.VERIFY_ADMIN_PIN_URL.startsWith("https://"))
+        assertTrue(com.example.admin.AdminPinAuthClient.VERIFY_ADMIN_PIN_URL.contains("verifyAdminPin"))
+        assertTrue(AdController.TRACK_AD_TRAFFIC_ENDPOINT_URL.startsWith("https://"))
+        assertTrue(AdController.TRACK_AD_TRAFFIC_ENDPOINT_URL.contains("trackAdTrafficEvent"))
     }
 
     @Test
@@ -90,81 +90,25 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `verify UserProfile adFree status logic`() {
-        val freeUser = UserProfile(userId = "u1", subscriptionTier = "FREE")
-        val adFreeUser = UserProfile(userId = "u2", subscriptionTier = "VIP_AD_FREE")
-        assertFalse(freeUser.isAdFree)
-        assertTrue(adFreeUser.isAdFree)
+    fun `verify UserProfile is always ad-supported FREE tier in login-free mode`() {
+        val viewer = UserProfile(userId = "guest_viewer", subscriptionTier = "FREE")
+        val normalizedProfile = UserProfile(userId = "u2", subscriptionTier = "LEGACY_ANY")
+        assertFalse(viewer.isAdFree)
+        assertFalse(normalizedProfile.isAdFree)
+        assertEquals("FREE", normalizedProfile.toCreateMap()["subscriptionTier"])
     }
 
     @Test
-    fun `verify Phase 10 ad eligibility for free, active, expired, pending and rejected users`() {
-        val now = 1_700_000_000_000L
-
-        // 1. Free user -> Ads enabled
-        val freeState = AdEligibilityResolver.resolve(emptyList(), emptyList(), now)
-        assertTrue(freeState.shouldShowAds)
-        assertEquals(SubscriptionAdStatus.FREE, freeState.subscriptionStatus)
-
-        // 2. Active non-expired subscriber -> Ads completely disabled
-        val activeState = AdEligibilityResolver.resolve(
-            subscriptions = listOf(
-                SubscriptionRecord(
-                    subId = "sub1",
-                    userId = "u1",
-                    planName = "Monthly Ad-Free",
-                    status = "ACTIVE",
-                    adFreeActive = true,
-                    expiresAtMillis = now + 86_400_000L
-                )
-            ),
-            paymentRequests = emptyList(),
-            nowMillis = now
-        )
-        assertFalse(activeState.shouldShowAds)
-        assertEquals(SubscriptionAdStatus.ACTIVE, activeState.subscriptionStatus)
-
-        // 3. Expired subscription timestamp -> Ads automatically restored even if stale flag is true
-        val expiredTimestampState = AdEligibilityResolver.resolve(
-            subscriptions = listOf(
-                SubscriptionRecord(
-                    subId = "sub2",
-                    userId = "u1",
-                    planName = "Monthly Ad-Free",
-                    status = "ACTIVE",
-                    adFreeActive = true,
-                    expiresAtMillis = now - 1000L
-                )
-            ),
-            paymentRequests = emptyList(),
-            nowMillis = now
-        )
-        assertTrue(expiredTimestampState.shouldShowAds)
-        assertEquals(SubscriptionAdStatus.EXPIRED, expiredTimestampState.subscriptionStatus)
-
-        // 4. Pending payment -> Ads remain enabled
-        val pendingState = AdEligibilityResolver.resolve(
-            subscriptions = emptyList(),
-            paymentRequests = listOf(PaymentRequestStatusRecord("p1", "u1", "PENDING")),
-            nowMillis = now
-        )
-        assertTrue(pendingState.shouldShowAds)
-        assertEquals(SubscriptionAdStatus.PENDING_PAYMENT, pendingState.subscriptionStatus)
-
-        // 5. Rejected payment -> Ads remain enabled
-        val rejectedState = AdEligibilityResolver.resolve(
-            subscriptions = emptyList(),
-            paymentRequests = listOf(PaymentRequestStatusRecord("p2", "u1", "REJECTED")),
-            nowMillis = now
-        )
-        assertTrue(rejectedState.shouldShowAds)
-        assertEquals(SubscriptionAdStatus.REJECTED_PAYMENT, rejectedState.subscriptionStatus)
+    fun `verify AdEligibilityState always enables ads for all viewers and supports emergency suppress`() {
+        val defaultEligibility = AdEligibilityState()
+        assertTrue(defaultEligibility.shouldShowAds)
+        assertEquals(SubscriptionAdStatus.FREE, defaultEligibility.subscriptionStatus)
+        assertEquals(1, SubscriptionAdStatus.entries.size)
     }
 
     @Test
-    fun `verify Phase 10 ad provider switching, single-step fallback, and subscriber suppression`() {
+    fun `verify ad provider switching, single-step fallback, and emergency suppression`() {
         val freeEligibility = AdEligibilityState(shouldShowAds = true, subscriptionStatus = SubscriptionAdStatus.FREE)
-        val subEligibility = AdEligibilityState(shouldShowAds = false, subscriptionStatus = SubscriptionAdStatus.ACTIVE)
 
         val defaultConfig = AdSettingsConfig(
             startIoEnabled = true,
@@ -173,8 +117,13 @@ class ExampleRobolectricTest {
             fallbackEnabled = true
         )
 
-        // Active subscribers NEVER get providers even when fallback is enabled
-        assertTrue(AdProviderSelector.resolveProviderSequence(defaultConfig, subEligibility).isEmpty())
+        // Emergency suppress disables all providers immediately
+        assertTrue(
+            AdProviderSelector.resolveProviderSequence(
+                defaultConfig.copy(forceSuppressAllAds = true),
+                freeEligibility
+            ).isEmpty()
+        )
 
         // Start.io primary + Advertica fallback
         assertEquals(
@@ -276,9 +225,8 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `verify Phase 10 multi-network placement routing, Adsterra URL guard, and Popup Redirect frequency caps`() {
+    fun `verify multi-network placement routing, Adsterra URL guard, and Popup Redirect frequency caps`() {
         val freeEligibility = AdEligibilityState(shouldShowAds = true, subscriptionStatus = SubscriptionAdStatus.FREE)
-        val subEligibility = AdEligibilityState(shouldShowAds = false, subscriptionStatus = SubscriptionAdStatus.ACTIVE)
 
         val config = AdSettingsConfig(
             startIoEnabled = true,
@@ -295,6 +243,7 @@ class ExampleRobolectricTest {
             redirectMaxPerSession = 1,
             redirectCooldownSeconds = 300
         )
+        val suppressedConfig = config.copy(forceSuppressAllAds = true)
 
         // Safe HTTPS URL checks
         assertTrue(AdController.isSafeHttpsAdUrl("https://bonepa.com/026057eb111e9503375e/6a3c32485a/?placementName=GUDDI"))
@@ -317,15 +266,15 @@ class ExampleRobolectricTest {
             listOf(AdProvider.ADSTERRA, AdProvider.ADVERTICA),
             AdProviderSelector.resolvePlacementSequence(AdPlacement.DOWNLOADS_AUDIO_SLOT, config, freeEligibility)
         )
-        // Active subscriber NEVER gets any placement sequence
+        // Emergency suppress disables all placement sequences
         AdPlacement.entries.forEach { placement ->
-            assertTrue(AdProviderSelector.resolvePlacementSequence(placement, config, subEligibility).isEmpty())
+            assertTrue(AdProviderSelector.resolvePlacementSequence(placement, suppressedConfig, freeEligibility).isEmpty())
         }
 
-        // Frequency capping: enforces session limits, cooldowns, and subscriber suppression
+        // Frequency capping: enforces session limits, cooldowns, and emergency suppress
         com.example.ads.AdFrequencyCapManager.resetSession()
         val t0 = 1_700_000_000_000L
-        assertFalse(com.example.ads.AdFrequencyCapManager.canTrigger(com.example.ads.AdFormat.POPUP, config, subEligibility, t0))
+        assertFalse(com.example.ads.AdFrequencyCapManager.canTrigger(com.example.ads.AdFormat.POPUP, suppressedConfig, freeEligibility, t0))
         assertTrue(com.example.ads.AdFrequencyCapManager.canTrigger(com.example.ads.AdFormat.POPUP, config, freeEligibility, t0))
         com.example.ads.AdFrequencyCapManager.recordShown(com.example.ads.AdFormat.POPUP, t0)
 
@@ -444,15 +393,12 @@ class ExampleRobolectricTest {
         assertTrue(com.example.profile.GuddiCompanyInfo.COPYRIGHT_NOTICE.contains("ChowdhuryShaheb Technologies"))
 
         val categories = com.example.profile.SupportCategory.entries.map { it.title }
-        assertEquals(11, categories.size)
-        assertTrue(categories.contains("Account & Login"))
-        assertTrue(categories.contains("Registration & OTP"))
-        assertTrue(categories.contains("Premium Subscription"))
-        assertTrue(categories.contains("bKash Payment"))
-        assertTrue(categories.contains("Nagad Payment"))
+        assertEquals(8, categories.size)
+        assertTrue(categories.contains("App Access & Streaming"))
         assertTrue(categories.contains("Video Playback"))
         assertTrue(categories.contains("Download Problems"))
         assertTrue(categories.contains("Referral & Rewards"))
+        assertTrue(categories.contains("Referral Withdrawal (bKash/Nagad)"))
         assertTrue(categories.contains("Technical Support"))
         assertTrue(categories.contains("Report a Problem"))
         assertTrue(categories.contains("General Inquiries"))
@@ -467,12 +413,12 @@ class ExampleRobolectricTest {
         assertEquals("https://t.me/guddi_official", com.example.profile.SupportUrlHelper.sanitizeConfiguredChannelUrl("https://t.me/guddi_official"))
 
         val mailto = com.example.profile.SupportUrlHelper.buildGmailSupportUri(
-            category = com.example.profile.SupportCategory.BKASH_PAYMENT,
-            userId = "user123"
+            category = com.example.profile.SupportCategory.WITHDRAWAL_PAYOUT,
+            userId = "guest_viewer"
         )
         assertTrue(mailto.startsWith("mailto:emadchowdhury420@gmail.com?"))
-        assertTrue(mailto.contains("bKash%20Payment"))
-        assertTrue(mailto.contains("user123"))
+        assertTrue(mailto.contains("Referral%20Withdrawal"))
+        assertTrue(mailto.contains("guest_viewer"))
 
         assertEquals(
             com.example.profile.GuddiAppearancePreference.AMOLED_BLACK,
@@ -494,20 +440,17 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `verify Phase 13 initial 11 official FAQ topics and verified facts`() {
+    fun `verify Phase 13 initial 8 official login-free and payout FAQ topics`() {
         val faqs = com.example.support.SupportDefaultFaqs.INITIAL_FAQS
-        assertEquals(11, faqs.size)
+        assertEquals(8, faqs.size)
         val questions = faqs.map { it.question }
-        assertTrue(questions.contains("How to create a GUDDI account"))
-        assertTrue(questions.contains("How to log in"))
-        assertTrue(questions.contains("How to verify OTP"))
-        assertTrue(questions.contains("How to submit bKash Payment"))
-        assertTrue(questions.contains("How to submit Nagad Send Money"))
-        assertTrue(questions.contains("How manual payment approval works"))
-        assertTrue(questions.contains("How subscriptions remove advertisements"))
+        assertTrue(questions.contains("Do I need an account or password to watch on GUDDI?"))
+        assertTrue(questions.contains("Are all movies and series free?"))
+        assertTrue(questions.contains("How do I change streaming quality or audio/subtitles?"))
         assertTrue(questions.contains("How to download content"))
         assertTrue(questions.contains("How to watch downloaded content offline"))
         assertTrue(questions.contains("How referral rewards work"))
+        assertTrue(questions.contains("How to withdraw Referral Wallet earnings via bKash or Nagad"))
         assertTrue(questions.contains("How to report technical problems"))
         assertTrue(faqs.all { it.answer.isNotBlank() && it.isPublished })
     }
@@ -578,15 +521,11 @@ class ExampleRobolectricTest {
     @Test
     fun `verify Phase 14 notification categories and fallback resolution`() {
         val categories = com.example.notifications.NotificationCategory.entries
-        assertEquals(6, categories.size)
+        assertEquals(5, categories.size)
 
         assertEquals(
             com.example.notifications.NotificationCategory.ACCOUNT_SECURITY,
             com.example.notifications.NotificationCategory.fromKey("ACCOUNT_SECURITY")
-        )
-        assertEquals(
-            com.example.notifications.NotificationCategory.SUBSCRIPTION_PAYMENT,
-            com.example.notifications.NotificationCategory.fromKey("SUBSCRIPTION_PAYMENT")
         )
         assertEquals(
             com.example.notifications.NotificationCategory.REFERRAL_WALLET,
@@ -626,8 +565,8 @@ class ExampleRobolectricTest {
         assertTrue(contentTarget is com.example.notifications.DeepLinkTarget.Content)
         assertEquals("movie_99", (contentTarget as com.example.notifications.DeepLinkTarget.Content).contentId)
 
-        val subTarget = com.example.notifications.NotificationFilterHelper.parseDeepLink("guddi://wallet/subscription")
-        assertEquals(com.example.notifications.DeepLinkTarget.SubscriptionWallet, subTarget)
+        val walletTarget = com.example.notifications.NotificationFilterHelper.parseDeepLink("guddi://wallet")
+        assertEquals(com.example.notifications.DeepLinkTarget.Wallet, walletTarget)
 
         val refTarget = com.example.notifications.NotificationFilterHelper.parseDeepLink("guddi://referral")
         assertEquals(com.example.notifications.DeepLinkTarget.ReferralDashboard, refTarget)
@@ -655,9 +594,9 @@ class ExampleRobolectricTest {
             com.example.notifications.GuddiNotificationItem(
                 id = "n2",
                 userId = "u1",
-                title = "bKash Payment Verified",
-                message = "Your 30-day Ad-Free Pass is active",
-                category = com.example.notifications.NotificationCategory.SUBSCRIPTION_PAYMENT,
+                title = "Support Ticket Replied",
+                message = "Your bKash referral withdrawal ticket has been updated",
+                category = com.example.notifications.NotificationCategory.SUPPORT_UPDATES,
                 isRead = true,
                 createdAt = 2000L
             ),
@@ -702,10 +641,6 @@ class ExampleRobolectricTest {
             com.example.notifications.GuddiNotificationChannels.getChannelForCategory(com.example.notifications.NotificationCategory.ACCOUNT_SECURITY)
         )
         assertEquals(
-            com.example.notifications.GuddiNotificationChannels.CHANNEL_SUBSCRIPTION,
-            com.example.notifications.GuddiNotificationChannels.getChannelForCategory(com.example.notifications.NotificationCategory.SUBSCRIPTION_PAYMENT)
-        )
-        assertEquals(
             com.example.notifications.GuddiNotificationChannels.CHANNEL_REFERRAL,
             com.example.notifications.GuddiNotificationChannels.getChannelForCategory(com.example.notifications.NotificationCategory.REFERRAL_WALLET)
         )
@@ -745,27 +680,32 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `verify Phase 15 PendingAuthAction preserves exact selected media, episode, and My GUDDI targets`() {
-        val movie = GuddiCatalogRepository.heroCarouselItems.first()
-        val ep1 = com.example.model.EpisodeItem(episodeId = "ep_1", episodeNumber = 1, title = "Pilot", videoUrl = "https://example.com/1.mp4")
-        val ep2 = com.example.model.EpisodeItem(episodeId = "ep_2", episodeNumber = 2, title = "Sequel", videoUrl = "https://example.com/2.mp4")
+    fun `verify AdTrafficSummaryCalculator aggregates real delivery events per network`() {
+        val events = listOf(
+            AdTrafficEventRecord(eventId = "e1", provider = "START_IO", eventType = AdTrafficEventType.REQUESTED),
+            AdTrafficEventRecord(eventId = "e2", provider = "START_IO", eventType = AdTrafficEventType.LOADED),
+            AdTrafficEventRecord(eventId = "e3", provider = "START_IO", eventType = AdTrafficEventType.IMPRESSION),
+            AdTrafficEventRecord(eventId = "e4", provider = "START_IO", eventType = AdTrafficEventType.CLICK),
+            AdTrafficEventRecord(eventId = "e5", provider = "START_IO", eventType = AdTrafficEventType.FAILED),
+            AdTrafficEventRecord(eventId = "e6", provider = "ADVERTICA", eventType = AdTrafficEventType.FALLBACK),
+            AdTrafficEventRecord(eventId = "e7", provider = "ADVERTICA", eventType = AdTrafficEventType.REDIRECT),
+            AdTrafficEventRecord(eventId = "e8", provider = "ADSTERRA", eventType = AdTrafficEventType.CLICK)
+        )
+        val summary = AdTrafficSummaryCalculator.summarize(events)
 
-        val playAction = com.example.auth.PendingAuthAction.PlayMedia(movie, ep1, ep2)
-        assertEquals(movie.id, playAction.item.id)
-        assertEquals("ep_1", playAction.episode?.episodeId)
-        assertEquals("ep_2", playAction.nextEpisode?.episodeId)
+        val startIo = summary[AdProvider.START_IO]!!
+        assertEquals(1, startIo.requests)
+        assertEquals(1, startIo.loads)
+        assertEquals(1, startIo.impressions)
+        assertEquals(1, startIo.clicks)
+        assertEquals(1, startIo.failures)
 
-        val trailerAction = com.example.auth.PendingAuthAction.PlayTrailer(movie)
-        assertEquals(movie.id, trailerAction.item.id)
+        val advertica = summary[AdProvider.ADVERTICA]!!
+        assertEquals(1, advertica.fallbacks)
+        assertEquals(1, advertica.redirects)
 
-        val myGuddiAction: com.example.auth.PendingAuthAction = com.example.auth.PendingAuthAction.OpenMyGuddi
-        assertEquals(com.example.auth.PendingAuthAction.OpenMyGuddi, myGuddiAction)
-
-        val initialGuestState = com.example.auth.AuthUiState()
-        assertFalse(initialGuestState.isAuthenticated)
-        assertFalse(initialGuestState.showAuthPopup)
-        assertFalse(initialGuestState.hasShownStartupPopup)
-        assertEquals(com.example.auth.AuthMode.GMAIL_SIGN_IN, initialGuestState.authMode)
+        val adsterra = summary[AdProvider.ADSTERRA]!!
+        assertEquals(1, adsterra.clicks)
     }
 
     @Test
@@ -815,17 +755,13 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `verify Phase 17 RevenuePeriod filters, confirmed vs estimated separation, and approved-only premium sales`() {
+    fun `verify Phase 17 RevenuePeriod filters and confirmed vs estimated ad revenue separation`() {
         // Fixed reference: 2026-12-06T12:00:00 Asia/Dhaka (+06:00) -> UTC 06:00 -> 1796536800000L
         val cal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Dhaka")).apply {
             set(2026, java.util.Calendar.DECEMBER, 6, 12, 0, 0)
             set(java.util.Calendar.MILLISECOND, 0)
         }
         val now = cal.timeInMillis
-        val yesterday = now - 86_400_000L
-        val fiveDaysAgo = now - 5L * 86_400_000L
-        val twentyDaysAgo = now - 20L * 86_400_000L
-        val fortyDaysAgo = now - 40L * 86_400_000L
 
         assertTrue(com.example.admin.RevenuePeriod.TODAY.includesReportDate("2026-12-06", now))
         assertFalse(com.example.admin.RevenuePeriod.TODAY.includesReportDate("2026-12-05", now))
@@ -876,45 +812,10 @@ class ExampleRobolectricTest {
             )
         )
 
-        val sales = listOf(
-            com.example.admin.PremiumSaleRecord(
-                saleId = "p1",
-                paymentId = "p1",
-                userId = "u1",
-                subscriptionPackage = "Monthly Ad-Free Pass (৳99)",
-                paymentMethod = "bKash",
-                approvedAmountBdt = 99.0,
-                transactionReference = "TRX100",
-                durationDays = 30,
-                approvedBy = "emadchowdhury420@gmail.com",
-                approvedAtMillis = yesterday
-            ),
-            com.example.admin.PremiumSaleRecord(
-                saleId = "p_old",
-                paymentId = "p_old",
-                userId = "u2",
-                subscriptionPackage = "Annual Ad-Free Pass",
-                paymentMethod = "Nagad",
-                approvedAmountBdt = 999.0,
-                transactionReference = "TRX999",
-                durationDays = 365,
-                approvedBy = "emadchowdhury420@gmail.com",
-                approvedAtMillis = fortyDaysAgo
-            )
-        )
-
-        val requests = listOf(
-            com.example.admin.PendingPaymentReviewItem("p1", "u1", "Monthly", 99.0, "bKash", "TRX100", "APPROVED", "", yesterday),
-            com.example.admin.PendingPaymentReviewItem("p2", "u3", "Monthly", 99.0, "Nagad", "TRX200", "PENDING", "", fiveDaysAgo),
-            com.example.admin.PendingPaymentReviewItem("p3", "u4", "Monthly", 99.0, "bKash", "TRX300", "REJECTED", "Bad TrxID", twentyDaysAgo)
-        )
-
-        // Without FX rate: consolidatedConfirmedBdt remains null; pending/rejected never inflate sales
+        // Without FX rate: consolidatedConfirmedBdt remains null
         val summary30d = com.example.admin.RevenueAggregator.summarize(
             period = com.example.admin.RevenuePeriod.LAST_30_DAYS,
             adRecords = adRecords,
-            premiumSales = sales,
-            paymentRequests = requests,
             syncStatuses = emptyList(),
             settings = com.example.admin.RevenueSettingsConfig(usdToBdtRate = null),
             nowMillis = now
@@ -923,36 +824,26 @@ class ExampleRobolectricTest {
         assertEquals(4.25, summary30d.totalManualVerifiedAdUsd, 0.001)
         assertEquals(16.75, summary30d.totalConfirmedAdUsd, 0.001)
         assertEquals(9.00, summary30d.totalEstimatedAdUsd, 0.001)
-        assertEquals(99.0, summary30d.approvedPremiumSalesBdt, 0.001)
-        assertEquals(1, summary30d.approvedSalesCount)
-        assertEquals(1, summary30d.pendingPaymentsExcludedCount)
-        assertEquals(1, summary30d.rejectedPaymentsExcludedCount)
         assertEquals(null, summary30d.consolidatedConfirmedBdt)
 
-        // With explicit Admin FX rate (1 USD = 120 BDT): (16.75 * 120) + 99 = 2109.0 BDT
+        // With explicit Admin FX rate (1 USD = 120 BDT): (16.75 * 120) = 2010.0 BDT
         val summaryWithFx = com.example.admin.RevenueAggregator.summarize(
             period = com.example.admin.RevenuePeriod.LAST_30_DAYS,
             adRecords = adRecords,
-            premiumSales = sales,
-            paymentRequests = requests,
             syncStatuses = emptyList(),
             settings = com.example.admin.RevenueSettingsConfig(usdToBdtRate = 120.0),
             nowMillis = now
         )
-        assertEquals(2109.0, summaryWithFx.consolidatedConfirmedBdt ?: 0.0, 0.001)
+        assertEquals(2010.0, summaryWithFx.consolidatedConfirmedBdt ?: 0.0, 0.001)
 
-        // Duration inference & CSV export
-        assertEquals(30, com.example.admin.RevenueAggregator.inferDurationDays("Monthly Ad-Free Pass (৳99)"))
-        assertEquals(365, com.example.admin.RevenueAggregator.inferDurationDays("Yearly VIP"))
         val csv = com.example.admin.RevenueCsvExporter.buildReportCsv(
             period = com.example.admin.RevenuePeriod.LAST_30_DAYS,
             adRecords = adRecords,
-            premiumSales = sales,
             nowMillis = now
         )
         assertTrue(csv.contains("Start.io"))
-        assertTrue(csv.contains("TRX100"))
-        assertFalse(csv.contains("TRX999"))
+        assertTrue(csv.contains("Smartlink_2 (32678615)"))
+        assertFalse(csv.contains("50.0000"))
     }
 
     @Test
@@ -966,7 +857,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `verify Phase 18 FinanceCalculator computes Net Profit, guards negative profit, and tracks wallet liabilities`() {
+    fun `verify Phase 18 FinanceCalculator computes Net Profit from Ad Revenue, guards negative profit, and tracks wallet liabilities`() {
         val cal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Dhaka")).apply {
             set(2026, java.util.Calendar.DECEMBER, 6, 12, 0, 0)
             set(java.util.Calendar.MILLISECOND, 0)
@@ -989,33 +880,6 @@ class ExampleRobolectricTest {
                 reportDate = "2026-12-06",
                 revenueUsd = 25.0,
                 verificationStatus = com.example.admin.RevenueVerificationStatus.ESTIMATED
-            )
-        )
-        val sales = listOf(
-            com.example.admin.PremiumSaleRecord(
-                saleId = "sale_1",
-                paymentId = "sale_1",
-                userId = "u1",
-                subscriptionPackage = "Monthly Ad-Free Pass (৳99)",
-                paymentMethod = "bKash",
-                approvedAmountBdt = 99.0,
-                transactionReference = "TRX1",
-                durationDays = 30,
-                approvedBy = "emadchowdhury420@gmail.com",
-                approvedAtMillis = now
-            ),
-            // Defensive guard: rewarded ad never counts as collected sales revenue
-            com.example.admin.PremiumSaleRecord(
-                saleId = "sale_rewarded",
-                paymentId = "sale_rewarded",
-                userId = "u2",
-                subscriptionPackage = "Rewarded Ad",
-                paymentMethod = "REWARDED_AD",
-                approvedAmountBdt = 99.0,
-                transactionReference = "RAD",
-                durationDays = 1,
-                approvedBy = "system",
-                approvedAtMillis = now
             )
         )
         val expenses = listOf(
@@ -1076,11 +940,10 @@ class ExampleRobolectricTest {
             )
         )
 
-        // With FX = 120: Confirmed Revenue = (10*120) + 99 = 1299. Expenses = 400 + 100 = 500. Net Profit = 799. 20% Pool = 159.80
+        // With FX = 120: Confirmed Revenue = 10*120 = 1200. Expenses = 400 + 100 = 500. Net Profit = 700. 20% Pool = 140.0
         val report = com.example.admin.FinanceCalculator.summarize(
             period = com.example.admin.FinancePeriod.MONTHLY,
             adRecords = adRecords,
-            premiumSales = sales,
             expenses = expenses,
             profitRewards = emptyList(),
             withdrawals = withdrawals,
@@ -1090,19 +953,18 @@ class ExampleRobolectricTest {
             financeSettings = com.example.admin.FinanceSettingsConfig(referralRewardRatePercent = 20.0),
             nowMillis = now
         )
-        assertEquals(1299.0, report.totalCollectedRevenueBdt, 0.001)
+        assertEquals(1200.0, report.totalCollectedRevenueBdt, 0.001)
         assertEquals(500.0, report.totalExpensesBdt, 0.001)
         assertEquals(50.0, report.pendingAdjustmentExpensesBdt, 0.001)
-        assertEquals(799.0, report.actualNetProfitBdt, 0.001)
-        assertEquals(159.80, report.calculatedProfitPoolPreviewBdt, 0.001)
+        assertEquals(700.0, report.actualNetProfitBdt, 0.001)
+        assertEquals(140.0, report.calculatedProfitPoolPreviewBdt, 0.001)
         assertEquals(1150.0, report.totalWalletLiabilitiesBdt, 0.001)
         assertEquals(500.0, report.pendingWithdrawalAmountBdt, 0.001)
 
-        // When expenses exceed revenue (no FX rate -> only 99 BDT revenue vs 500 expenses -> -401 BDT), reward pool MUST be 0
+        // When expenses exceed revenue (no FX rate -> 0 BDT revenue vs 500 expenses -> -500 BDT), reward pool MUST be 0
         val lossReport = com.example.admin.FinanceCalculator.summarize(
             period = com.example.admin.FinancePeriod.MONTHLY,
             adRecords = adRecords,
-            premiumSales = sales,
             expenses = expenses,
             profitRewards = emptyList(),
             withdrawals = withdrawals,
@@ -1112,24 +974,19 @@ class ExampleRobolectricTest {
             financeSettings = com.example.admin.FinanceSettingsConfig(referralRewardRatePercent = 20.0),
             nowMillis = now
         )
-        assertEquals(-401.0, lossReport.actualNetProfitBdt, 0.001)
+        assertEquals(-500.0, lossReport.actualNetProfitBdt, 0.001)
         assertEquals(0.0, lossReport.calculatedProfitPoolPreviewBdt, 0.001)
     }
 
     @Test
-    fun `verify Phase 18 MilestoneTiers, Wallet thresholds, and FinanceBackendClient HTTPS validation`() {
-        assertEquals(5, com.example.referral.MilestoneTier.TIER_5.requiredReferrals)
-        assertEquals(7, com.example.referral.MilestoneTier.TIER_5.rewardDays)
-        assertEquals("u1_5", com.example.referral.MilestoneTier.TIER_5.claimDocId("u1"))
-        assertEquals(10, com.example.referral.MilestoneTier.TIER_10.requiredReferrals)
-        assertEquals(15, com.example.referral.MilestoneTier.TIER_10.rewardDays)
-        assertEquals(20, com.example.referral.MilestoneTier.TIER_20.requiredReferrals)
-        assertEquals(30, com.example.referral.MilestoneTier.TIER_20.rewardDays)
-
-        assertEquals(99.0, com.example.referral.WALLET_MONTHLY_PREMIUM_PRICE_BDT, 0.001)
+    fun `verify Referral withdrawal threshold, payout branding assets, and FinanceBackendClient HTTPS validation`() {
         assertEquals(500.0, com.example.referral.MIN_WITHDRAWAL_AMOUNT_BDT, 0.001)
-        assertEquals("৳99", com.example.admin.FinanceCalculator.formatBdtExact(99.0))
+        assertEquals("৳500", com.example.admin.FinanceCalculator.formatBdtExact(500.0))
         assertEquals("৳159.80", com.example.admin.FinanceCalculator.formatBdtExact(159.8))
+
+        // Official bKash and Nagad logos remain bundled for Referral Wallet cash withdrawals
+        org.junit.Assert.assertNotEquals(0, R.drawable.ic_bkash_official)
+        org.junit.Assert.assertNotEquals(0, R.drawable.ic_nagad_official)
 
         assertTrue(com.example.admin.RevenueSyncClient.isValidTrustedBackendUrl("https://us-central1-guddi-prod.cloudfunctions.net"))
         assertFalse(com.example.admin.RevenueSyncClient.isValidTrustedBackendUrl("http://us-central1-guddi-prod.cloudfunctions.net"))
@@ -1138,94 +995,17 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `verify Phase 21 bKash Payment only and Nagad Send Money only rules and official branding assets`() {
-        // 1. Official drawable resource IDs exist
-        org.junit.Assert.assertNotEquals(0, R.drawable.ic_bkash_official)
-        org.junit.Assert.assertNotEquals(0, R.drawable.ic_nagad_official)
-
-        // 2. Strict bKash Payment (Merchant Payment Only) rules
-        val bkashType = com.example.payment.PaymentMethodType.BKASH_PAYMENT
-        assertEquals("bKash", bkashType.key)
-        assertEquals("bKash Payment", bkashType.title)
-        assertTrue(bkashType.isMerchantPayment)
-        assertTrue(bkashType.transactionTypeLabel.contains("Payment", ignoreCase = true))
-        assertFalse(bkashType.transactionTypeLabel.contains("Send Money", ignoreCase = true))
-
-        // 3. Strict Nagad Send Money (Personal Recipient Only) rules
-        val nagadType = com.example.payment.PaymentMethodType.NAGAD_SEND_MONEY
-        assertEquals("Nagad", nagadType.key)
-        assertEquals("Nagad Send Money", nagadType.title)
-        assertFalse(nagadType.isMerchantPayment)
-        assertTrue(nagadType.transactionTypeLabel.contains("Send Money", ignoreCase = true))
-        assertFalse(nagadType.transactionTypeLabel.contains("Merchant", ignoreCase = true))
-
-        // 4. Key resolution
-        assertEquals(com.example.payment.PaymentMethodType.BKASH_PAYMENT, com.example.payment.PaymentMethodType.fromKey("bKash"))
-        assertEquals(com.example.payment.PaymentMethodType.BKASH_PAYMENT, com.example.payment.PaymentMethodType.fromKey("bkash payment"))
-        assertEquals(com.example.payment.PaymentMethodType.NAGAD_SEND_MONEY, com.example.payment.PaymentMethodType.fromKey("Nagad"))
-        assertEquals(com.example.payment.PaymentMethodType.NAGAD_SEND_MONEY, com.example.payment.PaymentMethodType.fromKey("nagad send money"))
-
-        // 5. Preserved Nagad recipient configuration
-        val defaultSettings = com.example.payment.PaymentSettingsConfig()
-        assertEquals("+8801817921821", defaultSettings.nagadRecipientNumber)
-        assertEquals("GUDDI", defaultSettings.nagadRecipientAccountName)
-        assertEquals("GUDDI", defaultSettings.bkashMerchantName)
-        assertEquals("", defaultSettings.bkashMerchantNumber) // Configured dynamically by Admin
-    }
-
-    @Test
-    fun `verify Phase 20 Bhoot AudioHelper URL validation, time formatting, sorting, and narrator filter`() {
-        // 1. Audio stream URL validation
-        assertTrue(com.example.bhoot.BhootAudioHelper.isValidAudioStreamUrl("https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3"))
-        assertTrue(com.example.bhoot.BhootAudioHelper.isValidAudioStreamUrl("http://cdn.bhoot.com/story.mp3"))
-        assertTrue(com.example.bhoot.BhootAudioHelper.isValidAudioStreamUrl("content://com.android.providers.media.documents/document/audio:12"))
-        assertFalse(com.example.bhoot.BhootAudioHelper.isValidAudioStreamUrl(""))
-        assertFalse(com.example.bhoot.BhootAudioHelper.isValidAudioStreamUrl("   "))
-        assertFalse(com.example.bhoot.BhootAudioHelper.isValidAudioStreamUrl("javascript:alert(1)"))
-        assertFalse(com.example.bhoot.BhootAudioHelper.isValidAudioStreamUrl("file:///sdcard/music.mp3"))
-        assertFalse(com.example.bhoot.BhootAudioHelper.isValidAudioStreamUrl("https:///missing-host.mp3"))
-
-        // 2. Time formatting safety (including negative/zero edge cases)
-        assertEquals("0:00", com.example.bhoot.BhootAudioHelper.formatTimeMmSs(-5000L))
-        assertEquals("0:00", com.example.bhoot.BhootAudioHelper.formatTimeMmSs(0L))
-        assertEquals("1:05", com.example.bhoot.BhootAudioHelper.formatTimeMmSs(65_000L))
-        assertEquals("14:00", com.example.bhoot.BhootAudioHelper.formatTimeMmSs(840_000L))
-
-        // 3. Featured, published, latest sorting & narrator filtering
-        val stories = com.example.bhoot.BhootRepository.sampleStories + listOf(
-            com.example.bhoot.BhootAudioStory(
-                storyId = "bhoot_draft",
-                title = "Unpublished Draft",
-                artistName = "আর্য সেন (Arya Sen)",
-                audioUrl = "https://example.com/draft.mp3",
-                durationSeconds = 120,
-                releaseDate = "2026-12-07",
-                isFeatured = true,
-                isPublished = false
-            )
+    fun `verify Audio and Bhoot features removed while Admin, Movies, Series, and Ads remain intact`() {
+        assertFalse(com.example.admin.AdminSection.entries.any { it.name.contains("BHOOT") || it.label.contains("Bhoot", ignoreCase = true) })
+        assertEquals(
+            setOf(
+                com.example.staff.ContentSubmissionType.MOVIE,
+                com.example.staff.ContentSubmissionType.SERIES,
+                com.example.staff.ContentSubmissionType.DRAMA
+            ),
+            com.example.staff.ContentSubmissionType.entries.toSet()
         )
-
-        val featured = com.example.bhoot.BhootAudioHelper.featuredStories(stories)
-        assertEquals(2, featured.size)
-        assertFalse(featured.any { it.storyId == "bhoot_draft" })
-
-        val latestAll = com.example.bhoot.BhootAudioHelper.latestStories(stories)
-        assertEquals(3, latestAll.size)
-        assertEquals("bhoot_1", latestAll.first().storyId) // 2026-12-05 newest published
-
-        val filteredBySoumili = com.example.bhoot.BhootAudioHelper.latestStories(stories, "সৌমিলি ঘোষ (Soumili Ghosh)")
-        assertEquals(1, filteredBySoumili.size)
-        assertEquals("bhoot_3", filteredBySoumili.first().storyId)
-
-        // 4. Sample artists & stories integrity
-        assertEquals(3, com.example.bhoot.BhootRepository.sampleArtists.size)
-        assertTrue(com.example.bhoot.BhootRepository.sampleStories.all {
-            it.isPublished &&
-                it.title.isNotBlank() &&
-                it.artistName.isNotBlank() &&
-                it.durationSeconds > 0 &&
-                com.example.bhoot.BhootAudioHelper.isValidAudioStreamUrl(it.audioUrl)
-        })
+        assertTrue(com.example.ads.AdPlacement.entries.contains(com.example.ads.AdPlacement.DOWNLOADS_AUDIO_SLOT))
     }
 
     @Test
@@ -1500,43 +1280,164 @@ class ExampleRobolectricTest {
             agreedToTerms = true
         )
         val normalProfile = UserProfile(
-            id = "user_uid",
-            userId = "user_uid",
-            email = "normaluser@gmail.com",
-            displayName = "Normal User",
+            id = "guest_viewer",
+            userId = "guest_viewer",
+            email = null,
+            displayName = "GUDDI Viewer",
             agreedToTerms = true
         )
         assertEquals("FREE", ownerProfile.toCreateMap()["subscriptionTier"])
         assertEquals("FREE", normalProfile.toCreateMap()["subscriptionTier"])
+        assertFalse(ownerProfile.isAdFree)
+        assertFalse(normalProfile.isAdFree)
         assertFalse(ownerProfile.toCreateMap().containsKey("isAdmin"))
         assertFalse(normalProfile.toCreateMap().containsKey("role"))
     }
 
     @Test
-    fun `verify Subscription Free Trial activation, ad suppression, and expiry logic`() {
-        val now = 1_700_000_000_000L
-        val activeTrialSub = SubscriptionRecord(
-            subId = "u1_trial",
-            userId = "u1",
-            planName = "GUDDI Ad-Free Pass (Free Trial)",
-            status = "TRIAL",
-            adFreeActive = true,
-            expiresAtMillis = now + 7L * 24L * 3600_000L
-        )
-        val eligibility = AdEligibilityResolver.resolve(listOf(activeTrialSub), emptyList(), now)
-        assertFalse(eligibility.shouldShowAds)
-        assertEquals(SubscriptionAdStatus.ACTIVE, eligibility.subscriptionStatus)
-        assertEquals("GUDDI Ad-Free Pass (Free Trial)", eligibility.planName)
+    fun `verify AdSettingsConfig defaults keep Startio, Advertica, and Adsterra active for login-free users`() {
+        val defaultConfig = AdSettingsConfig()
+        assertTrue(defaultConfig.startIoEnabled)
+        assertTrue(defaultConfig.adverticaEnabled)
+        assertTrue(defaultConfig.adsterraEnabled)
+        assertTrue(defaultConfig.fallbackEnabled)
+        assertFalse(defaultConfig.forceSuppressAllAds)
+        AdPlacement.entries.forEach { placement ->
+            assertTrue(defaultConfig.isPlacementEnabled(placement))
+        }
+        assertTrue(AdController.CHROME_MOBILE_USER_AGENT.contains("Android"))
+    }
 
-        val expiredTrialSub = activeTrialSub.copy(expiresAtMillis = now - 1000L)
-        val expiredEligibility = AdEligibilityResolver.resolve(listOf(expiredTrialSub), emptyList(), now)
-        assertTrue(expiredEligibility.shouldShowAds)
-        assertEquals(SubscriptionAdStatus.EXPIRED, expiredEligibility.subscriptionStatus)
+    @Test
+    fun `verify BrowseCatalogHelper merges published titles ahead of local catalog and excludes upcoming or adult items`() {
+        val customPublished = com.example.model.MediaItem(
+            id = "pub_custom_1",
+            title = "GUDDI Exclusive Published Film",
+            synopsis = "Published via CMS",
+            isUpcoming = false,
+            isAdult18Plus = false
+        )
+        val hiddenUpcoming = com.example.model.MediaItem(
+            id = "pub_upcoming_1",
+            title = "Upcoming Hidden Title",
+            synopsis = "Not released yet",
+            isUpcoming = true,
+            isAdult18Plus = false
+        )
+        val hiddenAdult = com.example.model.MediaItem(
+            id = "pub_adult_1",
+            title = "Restricted 18+ Title",
+            synopsis = "Restricted",
+            isUpcoming = false,
+            isAdult18Plus = true
+        )
+        val localFirst = GuddiCatalogRepository.getAllMediaItems().first()
+        val duplicateLocalOverride = localFirst.copy(title = "Overridden Local Title")
+
+        val merged = com.example.ui.screens.BrowseCatalogHelper.mergeCatalog(
+            listOf(customPublished, hiddenUpcoming, hiddenAdult, duplicateLocalOverride)
+        )
+        assertEquals("pub_custom_1", merged.first().id)
+        assertFalse(merged.any { it.id == "pub_upcoming_1" || it.id == "pub_adult_1" })
+        assertEquals(1, merged.count { it.id == localFirst.id })
+        assertEquals("Overridden Local Title", merged.first { it.id == localFirst.id }.title)
+    }
+
+    @Test
+    fun `verify VideoPlayerUrlValidator and AdController HTTPS safety block malformed URLs and path traversal`() {
+        assertTrue(com.example.player.VideoPlayerUrlValidator.isValidRemoteStreamUrl("https://cdn.guddi.ott/stream/movie.mp4"))
+        assertTrue(com.example.player.VideoPlayerUrlValidator.isValidRemoteStreamUrl("http://cdn.guddi.ott/live.m3u8"))
+        assertFalse(com.example.player.VideoPlayerUrlValidator.isValidRemoteStreamUrl("file:///etc/passwd"))
+        assertFalse(com.example.player.VideoPlayerUrlValidator.isValidRemoteStreamUrl("javascript:alert(1)"))
+        assertFalse(com.example.player.VideoPlayerUrlValidator.isValidRemoteStreamUrl(""))
+
+        assertTrue(AdController.isSafeHttpsAdUrl("https://bonepa.com/offer"))
+        assertFalse(AdController.isSafeHttpsAdUrl("http://bonepa.com/offer"))
+        assertFalse(AdController.isSafeHttpsAdUrl("intent://evil/#Intent;end"))
+
+        val root = java.io.File("/tmp/guddi_downloads")
+        val invalidTraversal = java.io.File("/tmp/guddi_downloads/../secret.mp4")
+        assertFalse(com.example.player.VideoPlayerUrlValidator.isSafeOfflineFile(invalidTraversal, root))
+    }
+
+    @Test
+    fun `verify PreWatch single-completion AtomicBoolean guard and DownloadStatus transition safety`() {
+        val finishedOrCancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+        val cancelToken = java.util.concurrent.atomic.AtomicBoolean(false)
+        var launchCount = 0
+
+        val continueOnce: () -> Unit = {
+            if (finishedOrCancelled.compareAndSet(false, true)) {
+                cancelToken.set(true)
+                launchCount++
+            }
+        }
+
+        // Simulate rapid taps / back press / delayed SDK callback race
+        continueOnce()
+        continueOnce()
+        if (!cancelToken.get()) {
+            continueOnce()
+        }
+        assertEquals(1, launchCount)
+        assertTrue(cancelToken.get())
+
+        // Verify download entity clamps invalid progress edge cases cleanly
+        val stalled = DownloadEntity(
+            downloadId = "guest_viewer_m1_movie_720p",
+            userId = "guest_viewer",
+            contentId = "m1",
+            title = "Interrupted Movie",
+            videoUrl = "https://example.com/v.mp4",
+            quality = "720p",
+            status = DownloadStatus.PAUSED.name,
+            downloadedBytes = 0L,
+            totalBytes = 0L
+        )
+        assertEquals(DownloadStatus.PAUSED, stalled.downloadStatus)
+        assertEquals(0, stalled.progressPercent)
+        assertEquals(0f, stalled.progressFraction, 0.001f)
+    }
+
+    @Test
+    fun `verify Subscribe button and VIP pass text removed while Movies and Web Series remain freely accessible`() {
+        val freeFaq = com.example.data.GuddiCatalogRepository.faqList.firstOrNull {
+            it.question.equals("Is GUDDI free to use?", ignoreCase = true)
+        }
+        assertTrue(freeFaq != null)
+        assertFalse(freeFaq!!.answer.contains("Ultra VIP", ignoreCase = true))
+        assertTrue(freeFaq.answer.contains("without any subscription required", ignoreCase = true))
+
+        val allMedia = com.example.data.GuddiCatalogRepository.getAllMediaItems()
+        assertTrue(allMedia.any { it.contentTypeTag.equals("MOVIE", ignoreCase = true) })
+        assertTrue(allMedia.any { it.contentTypeTag.equals("SERIES", ignoreCase = true) || it.seasonsCount != null })
+        assertEquals(SubscriptionAdStatus.FREE, AdEligibilityState().subscriptionStatus)
+    }
+
+    @Test
+    fun `verify primary and second Owner Gmail accounts are independently authorized only when email is verified`() {
+        assertEquals("emadchowdhury420@gmail.com", com.example.admin.OwnerAccounts.PRIMARY_OWNER_EMAIL)
+        assertEquals("emadchowdhury2824@gmail.com", com.example.admin.OwnerAccounts.SECONDARY_OWNER_EMAIL)
+        assertEquals(2, com.example.admin.OwnerAccounts.OWNER_EMAILS.size)
+
+        // First Owner unchanged & authorized when verified
+        assertTrue(com.example.admin.OwnerAccounts.isOwnerEmail("emadchowdhury420@gmail.com"))
+        assertTrue(com.example.admin.OwnerAccounts.isVerifiedOwner("emadchowdhury420@gmail.com", isEmailVerified = true))
+        assertFalse(com.example.admin.OwnerAccounts.isVerifiedOwner("emadchowdhury420@gmail.com", isEmailVerified = false))
+
+        // Second Owner independently authorized when verified
+        assertTrue(com.example.admin.OwnerAccounts.isOwnerEmail("emadchowdhury2824@gmail.com"))
+        assertTrue(com.example.admin.OwnerAccounts.isOwnerEmail("  EmadChowdhury2824@GMAIL.COM "))
+        assertTrue(com.example.admin.OwnerAccounts.isVerifiedOwner("emadchowdhury2824@gmail.com", isEmailVerified = true))
+        assertFalse(com.example.admin.OwnerAccounts.isVerifiedOwner("emadchowdhury2824@gmail.com", isEmailVerified = false))
+
+        // Normal users, staff, and lookalike domains are rejected
+        assertFalse(com.example.admin.OwnerAccounts.isOwnerEmail("emadchowdhury2824@yahoo.com"))
+        assertFalse(com.example.admin.OwnerAccounts.isVerifiedOwner("staff.movie@chowdhuryshaheb.com", isEmailVerified = true))
+        assertFalse(com.example.admin.OwnerAccounts.isVerifiedOwner("", isEmailVerified = true))
+        assertFalse(com.example.admin.OwnerAccounts.isVerifiedOwner(null, isEmailVerified = true))
+
+        // Default fallback actor remains primary owner when currentUser is null
+        assertEquals("emadchowdhury420@gmail.com", com.example.admin.OwnerAccounts.resolveActorEmail(null))
     }
 }
-
-
-
-
-
-

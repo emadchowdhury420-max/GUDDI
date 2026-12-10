@@ -59,6 +59,22 @@ class GuddiDownloadManager private constructor(context: Context) {
         .followRedirects(true)
         .build()
 
+    init {
+        scope.launch {
+            reconcileInterruptedDownloads()
+        }
+    }
+
+    suspend fun reconcileInterruptedDownloads() {
+        runCatching {
+            if (activeJobs.isEmpty()) {
+                dao.pauseOrphanedDownloads()
+            }
+        }.onFailure { err ->
+            Log.w(TAG, "Unable to reconcile interrupted downloads: ${err.message}")
+        }
+    }
+
     fun observeDownloads(userId: String): Flow<List<DownloadEntity>> {
         return dao.observeDownloadsForUser(userId)
     }
@@ -71,10 +87,13 @@ class GuddiDownloadManager private constructor(context: Context) {
 
     fun getStorageSummary(userId: String): StorageSummary {
         val dir = userDownloadsDir(userId)
-        val statFs = StatFs(appContext.filesDir.absolutePath)
-        val total = statFs.totalBytes
-        val avail = statFs.availableBytes
-        val appUsed = dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        val (total, avail) = runCatching {
+            val statFs = StatFs(appContext.filesDir.absolutePath)
+            statFs.totalBytes to statFs.availableBytes
+        }.getOrDefault(0L to 0L)
+        val appUsed = runCatching {
+            dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        }.getOrDefault(0L)
         return StorageSummary(
             totalDeviceBytes = total,
             availableBytes = avail,
@@ -105,8 +124,10 @@ class GuddiDownloadManager private constructor(context: Context) {
             return EnqueueDownloadResult.Rejected("No internet connection available.")
         }
 
-        val statFs = StatFs(appContext.filesDir.absolutePath)
-        if (statFs.availableBytes < 100L * 1024L * 1024L) {
+        val availableBytes = runCatching {
+            StatFs(appContext.filesDir.absolutePath).availableBytes
+        }.getOrDefault(Long.MAX_VALUE)
+        if (availableBytes < 100L * 1024L * 1024L) {
             return EnqueueDownloadResult.Rejected("Insufficient internal storage space (less than 100 MB free).")
         }
 

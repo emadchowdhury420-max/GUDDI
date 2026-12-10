@@ -58,7 +58,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.referral.RewardedAdSettingsConfig
 import com.example.referral.WithdrawalRequestRecord
 import com.example.referral.WithdrawalStatus
 import com.example.ui.theme.BebasNeueFontFamily
@@ -82,7 +81,6 @@ fun AdminFinanceSection(
     onRefresh: () -> Unit,
     onSaveExpense: (BusinessExpenseRecord) -> Unit,
     onSaveFinanceSettings: (FinanceSettingsConfig) -> Unit,
-    onSaveRewardedAdSettings: (RewardedAdSettingsConfig) -> Unit,
     onTriggerProfitRewardCalc: (FinancePeriod) -> Unit,
     onApproveProfitReward: (ReferralProfitRewardRecord) -> Unit,
     onRejectProfitReward: (ReferralProfitRewardRecord, String) -> Unit,
@@ -93,7 +91,6 @@ fun AdminFinanceSection(
     val report = remember(
         state.financePeriod,
         state.adRevenueRecords,
-        state.premiumSales,
         state.businessExpenses,
         state.profitRewards,
         state.withdrawalRequests,
@@ -105,7 +102,6 @@ fun AdminFinanceSection(
         FinanceCalculator.summarize(
             period = state.financePeriod,
             adRecords = state.adRevenueRecords,
-            premiumSales = state.premiumSales,
             expenses = state.businessExpenses,
             profitRewards = state.profitRewards,
             withdrawals = state.withdrawalRequests,
@@ -122,24 +118,8 @@ fun AdminFinanceSection(
     var minWdrInput by remember(state.financeSettings) {
         mutableStateOf(state.financeSettings.minWithdrawalBdt.toInt().toString())
     }
-    var passPriceInput by remember(state.financeSettings) {
-        mutableStateOf(state.financeSettings.walletPremiumPriceBdt.toInt().toString())
-    }
     var financeEndpointInput by remember(state.financeSettings) {
         mutableStateOf(state.financeSettings.backendFinanceEndpointUrl)
-    }
-
-    var rewardedEnabled by remember(state.rewardedAdSettings) {
-        mutableStateOf(state.rewardedAdSettings.isEnabled)
-    }
-    var rewardedCountInput by remember(state.rewardedAdSettings) {
-        mutableStateOf(state.rewardedAdSettings.requiredAdsCount.toString())
-    }
-    var rewardedHoursInput by remember(state.rewardedAdSettings) {
-        mutableStateOf(state.rewardedAdSettings.rewardDurationHours.toString())
-    }
-    var rewardedEndpointInput by remember(state.rewardedAdSettings) {
-        mutableStateOf(state.rewardedAdSettings.verificationEndpointUrl)
     }
 
     var editingExpense by remember { mutableStateOf<BusinessExpenseRecord?>(null) }
@@ -260,7 +240,7 @@ fun AdminFinanceSection(
                     FinanceKpiTile(
                         title = "Total Collected Revenue",
                         value = FinanceCalculator.formatBdtExact(report.totalCollectedRevenueBdt),
-                        subtitle = "Ads ${FinanceCalculator.formatBdtExact(report.confirmedAdRevenueBdt)} + Sales ${FinanceCalculator.formatBdtExact(report.approvedPremiumSalesBdt)} (${report.approvedSalesCount})",
+                        subtitle = "Confirmed Ad Revenue (${FinanceCalculator.formatBdtExact(report.confirmedAdRevenueBdt)})",
                         accent = Color.White,
                         modifier = Modifier.weight(1f)
                     )
@@ -369,15 +349,6 @@ fun AdminFinanceSection(
                         colors = financeTextFieldColors(),
                         modifier = Modifier.weight(1f)
                     )
-                    OutlinedTextField(
-                        value = passPriceInput,
-                        onValueChange = { passPriceInput = it },
-                        label = { Text("Pass Price (৳)", fontFamily = OutfitFontFamily) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        colors = financeTextFieldColors(),
-                        modifier = Modifier.weight(1f)
-                    )
                 }
 
                 OutlinedTextField(
@@ -397,7 +368,6 @@ fun AdminFinanceSection(
                                 state.financeSettings.copy(
                                     referralRewardRatePercent = rateInput.trim().toDoubleOrNull() ?: 20.0,
                                     minWithdrawalBdt = (minWdrInput.trim().toDoubleOrNull() ?: 500.0).coerceAtLeast(500.0),
-                                    walletPremiumPriceBdt = (passPriceInput.trim().toDoubleOrNull() ?: 99.0).coerceAtLeast(1.0),
                                     backendFinanceEndpointUrl = financeEndpointInput.trim()
                                 )
                             )
@@ -422,90 +392,7 @@ fun AdminFinanceSection(
             }
         }
 
-        // 5. Rewarded Ads Rules Configuration
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(GuddiSurface)
-                    .border(1.dp, GuddiBorder, RoundedCornerShape(12.dp))
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("REWARDED ADS (AD-FREE ACCESS ONLY)", fontFamily = BebasNeueFontFamily, fontSize = 17.sp, color = Color.White)
-                        Text(
-                            text = "Never unlocks paid content or creates sales revenue. Requires server nonce verification.",
-                            fontFamily = OutfitFontFamily,
-                            fontSize = 11.sp,
-                            color = GuddiTextMuted
-                        )
-                    }
-                    Switch(
-                        checked = rewardedEnabled,
-                        onCheckedChange = { rewardedEnabled = it },
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = GuddiRedPrimary)
-                    )
-                }
-
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = rewardedCountInput,
-                        onValueChange = { rewardedCountInput = it },
-                        label = { Text("Ads Required (X)", fontFamily = OutfitFontFamily) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        colors = financeTextFieldColors(),
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = rewardedHoursInput,
-                        onValueChange = { rewardedHoursInput = it },
-                        label = { Text("Ad-Free Hours (Y)", fontFamily = OutfitFontFamily) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        colors = financeTextFieldColors(),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                OutlinedTextField(
-                    value = rewardedEndpointInput,
-                    onValueChange = { rewardedEndpointInput = it },
-                    label = { Text("Trusted Rewarded-Ad Verification Endpoint (HTTPS)", fontFamily = OutfitFontFamily) },
-                    placeholder = { Text("https://.../verifyRewardedAdCredit", fontFamily = OutfitFontFamily) },
-                    singleLine = true,
-                    colors = financeTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Button(
-                    onClick = {
-                        onSaveRewardedAdSettings(
-                            state.rewardedAdSettings.copy(
-                                isEnabled = rewardedEnabled,
-                                requiredAdsCount = (rewardedCountInput.trim().toIntOrNull() ?: 3).coerceIn(1, 50),
-                                rewardDurationHours = (rewardedHoursInput.trim().toIntOrNull() ?: 6).coerceIn(1, 168),
-                                verificationEndpointUrl = rewardedEndpointInput.trim()
-                            )
-                        )
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = GuddiSurfaceVariant),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth().height(44.dp).testTag("save_rewarded_ad_settings_btn")
-                ) {
-                    Text("SAVE REWARDED AD RULE", fontFamily = BebasNeueFontFamily, fontSize = 14.sp, color = Color.White)
-                }
-            }
-        }
-
-        // 6. Business Expenses Header & Add Button
+        // 5. Business Expenses Header & Add Button
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),

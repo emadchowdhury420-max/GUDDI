@@ -84,7 +84,6 @@ data class ReferralWalletRecord(
     val approvedRewardsBdt: Double = 0.0,
     val pendingWithdrawalBdt: Double = 0.0,
     val withdrawnBdt: Double = 0.0,
-    val spentOnPremiumBdt: Double = 0.0,
     val totalSuccessfulReferrals: Int = 0
 )
 
@@ -132,30 +131,7 @@ sealed class ReferralAttributionResult {
     data class Rejected(val reason: String) : ReferralAttributionResult()
 }
 
-const val WALLET_MONTHLY_PREMIUM_PRICE_BDT: Double = 99.0
 const val MIN_WITHDRAWAL_AMOUNT_BDT: Double = 500.0
-
-enum class MilestoneTier(
-    val requiredReferrals: Int,
-    val rewardDays: Int,
-    val title: String
-) {
-    TIER_5(5, 7, "5 Successful Referrals"),
-    TIER_10(10, 15, "10 Successful Referrals"),
-    TIER_20(20, 30, "20 Successful Referrals");
-
-    fun claimDocId(userId: String): String = "${userId}_$requiredReferrals"
-}
-
-data class MilestoneClaimRecord(
-    val claimId: String = "",
-    val userId: String = "",
-    val milestoneCount: Int = 0,
-    val rewardDays: Int = 0,
-    val successfulReferralsSnapshot: Int = 0,
-    val expiresAtMillis: Long = 0L,
-    val createdAtMillis: Long = 0L
-)
 
 enum class WithdrawalStatus(val label: String) {
     PENDING("Pending Admin Approval"),
@@ -184,18 +160,4 @@ data class WithdrawalRequestRecord(
     val createdAtMillis: Long = 0L
 )
 
-data class RewardedAdSettingsConfig(
-    val configId: String = "global_config",
-    val isEnabled: Boolean = true,
-    val requiredAdsCount: Int = 3,
-    val rewardDurationHours: Int = 6,
-    val verificationEndpointUrl: String = "",
-    val updatedBy: String = ""
-)
-
-data class RewardedAdProgressSummary(
-    val creditsInCurrentCycle: Int = 0,
-    val totalVerifiedAdsWatched: Int = 0,
-    val settings: RewardedAdSettingsConfig = RewardedAdSettingsConfig()
-)
 

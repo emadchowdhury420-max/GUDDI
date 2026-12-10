@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.example.data.FirestoreProvider
 import com.google.firebase.Timestamp
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
@@ -21,11 +22,16 @@ class NotificationRepository(
         private const val TAG = "NotificationRepo"
     }
 
+    private fun hasSignedInSessionFor(userId: String): Boolean {
+        if (userId.isBlank() || userId == "guest_viewer") return false
+        return FirebaseAuth.getInstance().currentUser?.uid == userId
+    }
+
     /**
      * Observes real-time notifications for the given authenticated user.
      */
     fun observeUserNotifications(userId: String): Flow<List<GuddiNotificationItem>> = callbackFlow {
-        if (userId.isBlank()) {
+        if (!hasSignedInSessionFor(userId)) {
             trySend(emptyList())
             close()
             return@callbackFlow
@@ -91,8 +97,8 @@ class NotificationRepository(
      * Observes notification preferences for the user.
      */
     fun observeNotificationPreferences(userId: String): Flow<NotificationPreferenceRecord> = callbackFlow {
-        if (userId.isBlank()) {
-            trySend(NotificationPreferenceRecord())
+        if (!hasSignedInSessionFor(userId)) {
+            trySend(NotificationPreferenceRecord(userId = userId))
             close()
             return@callbackFlow
         }
@@ -130,7 +136,9 @@ class NotificationRepository(
         userId: String,
         prefs: NotificationPreferenceRecord
     ): Result<Unit> {
-        if (userId.isBlank()) return Result.failure(IllegalArgumentException("User ID cannot be blank"))
+        if (!hasSignedInSessionFor(userId)) {
+            return Result.failure(IllegalStateException("Authenticated session required to save preferences"))
+        }
         return try {
             val docRef = firestore.collection("notification_preferences").document(userId)
             val snap = docRef.get().await()
@@ -162,7 +170,9 @@ class NotificationRepository(
      * Marks an in-app notification as read.
      */
     suspend fun markAsRead(notificationId: String): Result<Unit> {
-        if (notificationId.isBlank()) return Result.failure(IllegalArgumentException("Invalid notification ID"))
+        if (notificationId.isBlank() || FirebaseAuth.getInstance().currentUser == null) {
+            return Result.failure(IllegalStateException("Authenticated session required"))
+        }
         return try {
             firestore.collection("notifications").document(notificationId)
                 .update(
@@ -184,7 +194,7 @@ class NotificationRepository(
      * Marks all specified notifications as read.
      */
     suspend fun markAllAsRead(userId: String, notificationIds: List<String>): Result<Unit> {
-        if (userId.isBlank() || notificationIds.isEmpty()) return Result.success(Unit)
+        if (!hasSignedInSessionFor(userId) || notificationIds.isEmpty()) return Result.success(Unit)
         return try {
             val batch = firestore.batch()
             val now = Timestamp.now()
@@ -206,7 +216,9 @@ class NotificationRepository(
      * Deletes / dismisses an in-app notification.
      */
     suspend fun deleteNotification(notificationId: String): Result<Unit> {
-        if (notificationId.isBlank()) return Result.failure(IllegalArgumentException("Invalid notification ID"))
+        if (notificationId.isBlank() || FirebaseAuth.getInstance().currentUser == null) {
+            return Result.failure(IllegalStateException("Authenticated session required"))
+        }
         return try {
             firestore.collection("notifications").document(notificationId).delete().await()
             Result.success(Unit)
@@ -223,8 +235,8 @@ class NotificationRepository(
      */
     suspend fun registerDeviceToken(userId: String, token: String, deviceModel: String): Result<Unit> {
         val cleanToken = token.trim()
-        if (userId.isBlank() || cleanToken.length !in 10..500) {
-            return Result.failure(IllegalArgumentException("Valid user ID and token required"))
+        if (!hasSignedInSessionFor(userId) || cleanToken.length !in 10..500) {
+            return Result.failure(IllegalArgumentException("Authenticated user ID and valid token required"))
         }
         return try {
             val tokenHash = MessageDigest.getInstance("SHA-256")
@@ -272,7 +284,9 @@ class NotificationRepository(
      * Creates an authorized in-app notification (for local alerts, downloads, security).
      */
     suspend fun createLocalInAppNotification(notification: GuddiNotificationItem): Result<Unit> {
-        if (notification.userId.isBlank()) return Result.failure(IllegalArgumentException("User ID required"))
+        if (!hasSignedInSessionFor(notification.userId)) {
+            return Result.failure(IllegalStateException("Authenticated session required"))
+        }
         return try {
             val docId = if (notification.id.isNotBlank()) notification.id else "notif_${System.currentTimeMillis()}_${notification.userId.take(8)}"
             val now = Timestamp.now()

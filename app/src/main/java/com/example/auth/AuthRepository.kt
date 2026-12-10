@@ -364,6 +364,14 @@ class AuthRepository(
 
     fun getDeviceSessionInfo(): com.example.profile.DeviceSessionInfo {
         val user = auth.currentUser
+        val hasGoogleProvider = user?.providerData?.any {
+            it.providerId == GoogleAuthProvider.PROVIDER_ID
+        } == true
+        val providerLabel = when {
+            user == null -> "Instant Login-Free Viewer"
+            hasGoogleProvider -> "Owner Gmail Auth"
+            else -> "Owner Admin PIN Auth"
+        }
         return com.example.profile.DeviceSessionInfo(
             deviceManufacturer = Build.MANUFACTURER.replaceFirstChar { it.uppercase() },
             deviceModel = Build.MODEL,
@@ -371,11 +379,31 @@ class AuthRepository(
             sdkInt = Build.VERSION.SDK_INT,
             appVersionName = BuildConfig.VERSION_NAME,
             appVersionCode = BuildConfig.VERSION_CODE,
-            authProviderLabel = "Google Sign-In (Gmail OAuth2)",
-            userIdShort = user?.uid?.take(12) ?: "N/A",
+            authProviderLabel = providerLabel,
+            userIdShort = user?.uid?.take(12) ?: "guest_viewer",
             accountCreatedAtMillis = user?.metadata?.creationTimestamp,
             lastSignInAtMillis = user?.metadata?.lastSignInTimestamp
         )
+    }
+
+    /**
+     * Reloads the Firebase user and triggers Firebase's built-in email verification link
+     * if the signed-in account does not yet have a verified email.
+     * Returns true when verified, false when verification email was sent / still pending.
+     */
+    suspend fun ensureEmailVerifiedOrSendLink(user: FirebaseUser): Result<Boolean> {
+        return try {
+            runCatching { user.reload().await() }
+            if (user.isEmailVerified) {
+                return Result.success(true)
+            }
+            user.sendEmailVerification().await()
+            Result.success(false)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
 
     suspend fun refreshAuthSession(): Result<Unit> {

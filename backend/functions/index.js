@@ -1,4 +1,7 @@
+const crypto = require("node:crypto");
 const { onRequest } = require("firebase-functions/v2/https");
+const { onSchedule } = require("firebase-functions/v2/scheduler");
+const { onDocumentWritten } = require("firebase-functions/v2/firestore");
 const { defineSecret } = require("firebase-functions/params");
 const admin = require("firebase-admin");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
@@ -12,13 +15,38 @@ const {
 const {
   computeNetProfitSummary,
   computeDynamicReferralRewards,
-  evaluateRewardedAdCompletion,
 } = require("./financeEngine");
+const {
+  buildPostRecordId,
+  renderTelegramPost,
+  normalizeEntityType,
+} = require("./telegramTemplates");
+const {
+  createTelegramBotClient,
+  TelegramService,
+  redactBotToken,
+} = require("./telegramPublisher");
 
 admin.initializeApp();
 
 const DATABASE_ID = "ai-studio-android-guddi-0bdd6c31-2e55-4606-a3ed-6d083b49b403";
 const OWNER_ADMIN_EMAIL = "emadchowdhury420@gmail.com";
+const SECONDARY_OWNER_EMAIL = "emadchowdhury2824@gmail.com";
+const OWNER_ADMIN_EMAILS = new Set([
+  OWNER_ADMIN_EMAIL,
+  SECONDARY_OWNER_EMAIL,
+]);
+const OWNER_ADMIN_UID = "guddi_owner_admin";
+
+function isVerifiedOwnerToken(decoded) {
+  if (!decoded || decoded.email_verified !== true || typeof decoded.email !== "string") {
+    return false;
+  }
+  return OWNER_ADMIN_EMAILS.has(decoded.email.trim().toLowerCase());
+}
+
+const PIN_RATE_LIMIT_MAX_ATTEMPTS = 5;
+const PIN_LOCKOUT_MS = 15 * 60 * 1000;
 
 // Server-side secrets managed via `firebase functions:secrets:set ...` (never exposed to Android APK)
 const STARTIO_PARTNER_ID = defineSecret("STARTIO_PARTNER_ID");
@@ -26,6 +54,54 @@ const STARTIO_API_TOKEN = defineSecret("STARTIO_API_TOKEN");
 const ADVERTICA_API_TOKEN = defineSecret("ADVERTICA_API_TOKEN");
 const ADVERTICA_REPORT_ID = defineSecret("ADVERTICA_REPORT_ID");
 const ADSTERRA_API_TOKEN = defineSecret("ADSTERRA_API_TOKEN");
+const ADMIN_PIN_HASH = defineSecret("ADMIN_PIN_HASH");
+const ADMIN_PIN_SALT = defineSecret("ADMIN_PIN_SALT");
+const TELEGRAM_BOT_TOKEN = defineSecret("TELEGRAM_BOT_TOKEN");
+
+const ALLOWED_PROVIDERS = new Set(["START_IO", "ADVERTICA", "ADSTERRA"]);
+const ALLOWED_PLACEMENTS = new Set([
+  "HOME_BANNER",
+  "BROWSE_BANNER",
+  "DETAIL_BANNER",
+  "DOWNLOADS_AUDIO_SLOT",
+  "PRE_WATCH_INTERSTITIAL",
+]);
+const ALLOWED_FORMATS = new Set([
+  "BANNER_320X50",
+  "SMARTLINK",
+  "DIRECT_SMARTLINK",
+  "POPUP",
+  "REDIRECT",
+]);
+const ALLOWED_TRAFFIC_EVENTS = new Set([
+  "REQUESTED",
+  "LOADED",
+  "IMPRESSION",
+  "CLICK",
+  "REDIRECT",
+  "FAILED",
+  "FALLBACK",
+]);
+
+function hashCallerBucket(req, prefix = "ip") {
+  const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+  const rawIp = forwarded || req.ip || req.socket?.remoteAddress || "unknown";
+  const digest = crypto.createHash("sha256").update(rawIp).digest("hex").slice(0, 32);
+  return `${prefix}_${digest}`;
+}
+
+function timingSafeHexScryptVerify(pin, saltStr, expectedHashHex) {
+  const cleanHex = String(expectedHashHex || "").trim().toLowerCase();
+  if (!/^[a-f0-9]{128}$/.test(cleanHex)) {
+    return false;
+  }
+  const expectedBuf = Buffer.from(cleanHex, "hex");
+  const derivedBuf = crypto.scryptSync(pin, saltStr, 64);
+  if (derivedBuf.length !== expectedBuf.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(derivedBuf, expectedBuf);
+}
 
 async function verifyAuthorizedAdmin(req, db) {
   const authHeader = req.headers.authorization || "";
@@ -36,9 +112,10 @@ async function verifyAuthorizedAdmin(req, db) {
   }
   const idToken = authHeader.slice(7).trim();
   const decoded = await admin.auth().verifyIdToken(idToken);
-  const isOwnerEmail =
-    decoded.email === OWNER_ADMIN_EMAIL && decoded.email_verified === true;
-  if (isOwnerEmail) {
+  if (decoded.admin === true) {
+    return decoded;
+  }
+  if (isVerifiedOwnerToken(decoded)) {
     return decoded;
   }
   const adminDoc = await db.collection("admin_users").doc(decoded.uid).get();
@@ -132,6 +209,172 @@ async function recordNetworkStatus(db, networkId, displayName, identifierLabel, 
   }
   await ref.set(payload, { merge: true });
 }
+
+/**
+ * Validates the Owner Admin PIN strictly server-side using scrypt + timingSafeEqual,
+ * enforces brute-force rate limiting, and mints a short-lived Firebase Auth custom token
+ * with `{ admin: true }` for Firestore Admin access without ever embedding any PIN in the APK.
+ */
+exports.verifyAdminPin = onRequest(
+  {
+    region: "asia-southeast1",
+    secrets: [ADMIN_PIN_HASH, ADMIN_PIN_SALT],
+  },
+  async (req, res) => {
+    const db = getFirestore(admin.app(), DATABASE_ID);
+    try {
+      if (req.method !== "POST") {
+        res.status(405).json({ ok: false, error: "Method not allowed. Use POST." });
+        return;
+      }
+
+      const rawPin = typeof req.body?.pin === "string" ? req.body.pin.trim() : "";
+      if (rawPin.length < 4 || rawPin.length > 20) {
+        res.status(400).json({ ok: false, error: "PIN must be between 4 and 20 characters." });
+        return;
+      }
+
+      const expectedHash = (process.env.ADMIN_PIN_HASH || ADMIN_PIN_HASH.value() || "").trim();
+      const pinSalt = (process.env.ADMIN_PIN_SALT || ADMIN_PIN_SALT.value() || "").trim();
+      if (!expectedHash || !pinSalt) {
+        res.status(503).json({
+          ok: false,
+          error: "Server Admin PIN secrets (ADMIN_PIN_HASH, ADMIN_PIN_SALT) are not configured.",
+        });
+        return;
+      }
+
+      const bucketId = hashCallerBucket(req, "pin");
+      const rateRef = db.collection("admin_pin_rate_limits").doc(bucketId);
+      const nowMs = Date.now();
+      const rateSnap = await rateRef.get();
+      if (rateSnap.exists) {
+        const rateData = rateSnap.data() || {};
+        if (typeof rateData.lockedUntilMs === "number" && rateData.lockedUntilMs > nowMs) {
+          res.status(429).json({
+            ok: false,
+            error: "Too many failed Admin PIN attempts. Please wait 15 minutes before retrying.",
+          });
+          return;
+        }
+      }
+
+      const isMatch = timingSafeHexScryptVerify(rawPin, pinSalt, expectedHash);
+      if (!isMatch) {
+        const prevAttempts =
+          rateSnap.exists && typeof rateSnap.data()?.attempts === "number"
+            ? rateSnap.data().attempts
+            : 0;
+        const nextAttempts = prevAttempts + 1;
+        const lockedUntilMs = nextAttempts >= PIN_RATE_LIMIT_MAX_ATTEMPTS ? nowMs + PIN_LOCKOUT_MS : 0;
+        await rateRef.set(
+          {
+            bucketId,
+            attempts: nextAttempts,
+            lockedUntilMs,
+            updatedAt: FieldValue.serverTimestamp(),
+          },
+          { merge: true }
+        );
+        res.status(401).json({ ok: false, error: "Incorrect Admin PIN. Access denied." });
+        return;
+      }
+
+      await rateRef.delete().catch(() => {});
+
+      const customToken = await admin.auth().createCustomToken(OWNER_ADMIN_UID, {
+        admin: true,
+        email: OWNER_ADMIN_EMAIL,
+        email_verified: true,
+        role: "OWNER",
+      });
+
+      const logRef = db.collection("audit_logs").doc();
+      await logRef.set({
+        logId: logRef.id,
+        adminId: OWNER_ADMIN_UID,
+        adminEmail: OWNER_ADMIN_EMAIL,
+        action: "ADMIN_PIN_LOGIN",
+        details: "Verified Owner Admin login via server-side scrypt PIN validation.",
+        createdAt: FieldValue.serverTimestamp(),
+      });
+
+      res.status(200).json({
+        ok: true,
+        adminUid: OWNER_ADMIN_UID,
+        customToken,
+      });
+    } catch (err) {
+      const status = err.statusCode || 500;
+      res.status(status).json({ ok: false, error: String(err.message || err) });
+    }
+  }
+);
+
+/**
+ * Records genuine client ad traffic events (Requests, Loads, Impressions, Clicks, Redirects, Failures)
+ * for login-free GUDDI users while strictly validating enums and field bounds.
+ */
+exports.trackAdTrafficEvent = onRequest(
+  { region: "asia-southeast1" },
+  async (req, res) => {
+    const db = getFirestore(admin.app(), DATABASE_ID);
+    try {
+      if (req.method !== "POST") {
+        res.status(405).json({ ok: false, error: "Method not allowed. Use POST." });
+        return;
+      }
+
+      const body = req.body || {};
+      const provider = String(body.provider || "").trim().toUpperCase();
+      const placement = String(body.placement || "").trim().toUpperCase();
+      const format = String(body.format || "").trim().toUpperCase();
+      const eventType = String(body.eventType || "").trim().toUpperCase();
+      const message = String(body.message || "").trim().slice(0, 300);
+      const rawSessionId = String(body.sessionId || "").trim();
+      const sessionId = /^[a-zA-Z0-9_-]{4,80}$/.test(rawSessionId)
+        ? rawSessionId
+        : hashCallerBucket(req, "sess");
+      const isTestMode = Boolean(body.isTestMode);
+
+      if (!ALLOWED_PROVIDERS.has(provider)) {
+        res.status(400).json({ ok: false, error: "Unsupported ad provider." });
+        return;
+      }
+      if (!ALLOWED_PLACEMENTS.has(placement)) {
+        res.status(400).json({ ok: false, error: "Unsupported ad placement." });
+        return;
+      }
+      if (!ALLOWED_FORMATS.has(format)) {
+        res.status(400).json({ ok: false, error: "Unsupported ad format." });
+        return;
+      }
+      if (!ALLOWED_TRAFFIC_EVENTS.has(eventType)) {
+        res.status(400).json({ ok: false, error: "Unsupported ad traffic event type." });
+        return;
+      }
+
+      const ref = db.collection("ad_traffic_events").doc();
+      await ref.set({
+        eventId: ref.id,
+        userId: "guest_viewer",
+        sessionId,
+        provider,
+        placement,
+        format,
+        eventType,
+        message,
+        isTestMode,
+        createdAt: FieldValue.serverTimestamp(),
+      });
+
+      res.status(201).json({ ok: true, eventId: ref.id });
+    } catch (err) {
+      const status = err.statusCode || 500;
+      res.status(status).json({ ok: false, error: String(err.message || err) });
+    }
+  }
+);
 
 exports.syncAdRevenue = onRequest(
   {
@@ -322,9 +565,8 @@ exports.calculateReferralProfitRewards = onRequest(
         ? req.body.periodType
         : "MONTHLY";
 
-      const [revSnap, salesSnap, expSnap, refSnap, finCfgSnap, revCfgSnap] = await Promise.all([
+      const [revSnap, expSnap, refSnap, finCfgSnap, revCfgSnap] = await Promise.all([
         db.collection("ad_revenue_records").get(),
-        db.collection("premium_sales").get(),
         db.collection("business_expenses").get(),
         db.collection("referrals").where("status", "==", "APPROVED").get(),
         db.collection("finance_settings").doc("global_finance_config").get(),
@@ -332,15 +574,6 @@ exports.calculateReferralProfitRewards = onRequest(
       ]);
 
       const adRevenueRecords = revSnap.docs.map((d) => ({ recordId: d.id, ...d.data() }));
-      const premiumSales = salesSnap.docs.map((d) => {
-        const data = d.data();
-        const ts = data.approvedAt || data.createdAt;
-        return {
-          saleId: d.id,
-          ...data,
-          approvedAtMillis: ts && typeof ts.toMillis === "function" ? ts.toMillis() : 0,
-        };
-      });
       const expenses = expSnap.docs.map((d) => ({ expenseId: d.id, ...d.data() }));
       const approvedReferrals = refSnap.docs.map((d) => ({ referralId: d.id, ...d.data() }));
 
@@ -356,7 +589,6 @@ exports.calculateReferralProfitRewards = onRequest(
       const summary = computeNetProfitSummary({
         periodType,
         adRevenueRecords,
-        premiumSales,
         expenses,
         usdToBdtRate,
       });
@@ -409,104 +641,393 @@ exports.calculateReferralProfitRewards = onRequest(
   }
 );
 
-exports.verifyRewardedAdCredit = onRequest(
-  { region: "asia-southeast1" },
+function resolveTelegramBotToken() {
+  try {
+    return (process.env.TELEGRAM_BOT_TOKEN || TELEGRAM_BOT_TOKEN.value() || "").trim();
+  } catch {
+    return (process.env.TELEGRAM_BOT_TOKEN || "").trim();
+  }
+}
+
+function buildTelegramService(db) {
+  const token = resolveTelegramBotToken();
+  const botClient = createTelegramBotClient({ botToken: token });
+  return {
+    botTokenConfigured: Boolean(token),
+    service: new TelegramService({
+      db,
+      botClient,
+      serverTimestampFn: () => FieldValue.serverTimestamp(),
+    }),
+  };
+}
+
+exports.telegramManage = onRequest(
+  {
+    region: "asia-southeast1",
+    secrets: [TELEGRAM_BOT_TOKEN],
+  },
   async (req, res) => {
     const db = getFirestore(admin.app(), DATABASE_ID);
     try {
       if (req.method !== "POST") {
-        res.status(405).json({ error: "Method not allowed. Use POST." });
+        res.status(405).json({ ok: false, error: "Method not allowed. Use POST." });
         return;
       }
 
-      const authHeader = req.headers.authorization || "";
-      if (!authHeader.startsWith("Bearer ")) {
-        res.status(401).json({ error: "Missing Firebase ID token." });
-        return;
-      }
-      const decoded = await admin.auth().verifyIdToken(authHeader.slice(7).trim());
-      const uid = decoded.uid;
-      const nonce = String(req.body?.nonce || "").trim();
-      const adNetwork = String(req.body?.adNetwork || "START_IO").trim().slice(0, 60);
+      const decodedAdmin = await verifyAuthorizedAdmin(req, db);
+      const actorEmail = decodedAdmin.email || decodedAdmin.uid;
+      const body = req.body || {};
+      const action = String(body.action || "").trim().toUpperCase();
+      const { botTokenConfigured, service } = buildTelegramService(db);
 
-      if (!/^[a-zA-Z0-9_-]{8,100}$/.test(nonce)) {
-        res.status(400).json({ error: "Valid rewarded-ad verification nonce is required." });
-        return;
-      }
-
-      const cfgSnap = await db.collection("rewarded_ad_settings").doc("global_config").get();
-      const cfg = cfgSnap.exists
-        ? cfgSnap.data()
-        : { isEnabled: true, requiredAdsCount: 3, rewardDurationHours: 6 };
-      if (!cfg.isEnabled) {
-        res.status(403).json({ error: "Rewarded-ad Ad-Free redemption is currently disabled by Admin." });
+      if (action === "TEST_CONNECTION") {
+        const result = await service.testConnection({
+          adminId: decodedAdmin.uid,
+          actorEmail,
+          botTokenConfigured,
+        });
+        res.status(result.ok ? 200 : 200).json(result);
         return;
       }
 
-      const creditId = `${uid}_${nonce}`.slice(0, 128);
-      const creditRef = db.collection("rewarded_ad_credits").doc(creditId);
-      const existingCreditsSnap = await db
-        .collection("rewarded_ad_credits")
-        .where("userId", "==", uid)
-        .get();
-
-      const outcome = await db.runTransaction(async (tx) => {
-        const creditSnap = await tx.get(creditRef);
-        if (creditSnap.exists) {
-          throw Object.assign(new Error("Duplicate rewarded-ad credit nonce blocked."), { statusCode: 409 });
+      if (action === "PREVIEW_POST") {
+        const settings = await service.loadSettings();
+        const bundle = await service.loadCatalogBundle({
+          entityType: body.entityType,
+          contentId: String(body.contentId || "").trim(),
+          seasonId: String(body.seasonId || "").trim(),
+          episodeId: String(body.episodeId || "").trim(),
+        });
+        if (!bundle.content) {
+          res.status(404).json({ ok: false, error: "Content not found." });
+          return;
         }
+        const preview = renderTelegramPost({
+          entityType: bundle.entityType,
+          content: bundle.content,
+          season: bundle.season,
+          episode: bundle.episode,
+          settings,
+        });
+        res.status(200).json({ ok: true, preview });
+        return;
+      }
 
-        const newTotalCredits = existingCreditsSnap.size + 1;
-        const evalRes = evaluateRewardedAdCompletion({
-          verifiedCreditsCount: newTotalCredits,
-          requiredAdsCount: cfg.requiredAdsCount,
-          rewardDurationHours: cfg.rewardDurationHours,
+      if (action === "MANUAL_PUBLISH" || action === "SYNC_UPDATE") {
+        const contentId = String(body.contentId || "").trim();
+        if (!contentId) {
+          res.status(400).json({ ok: false, error: "contentId is required." });
+          return;
+        }
+        const seasonId = String(body.seasonId || "").trim();
+        const episodeId = String(body.episodeId || "").trim();
+        const entityType = normalizeEntityType(body.entityType);
+        const scheduledAtMs =
+          typeof body.scheduledAtMs === "number" && Number.isFinite(body.scheduledAtMs)
+            ? body.scheduledAtMs
+            : null;
+        const bundle = await service.loadCatalogBundle({
+          entityType,
+          contentId,
+          seasonId,
+          episodeId,
+        });
+        const title = String(
+          body.title || bundle.episode?.title || bundle.season?.title || bundle.content?.title || contentId
+        );
+        const queued = await service.enqueuePublishEvent({
+          entityType,
+          contentId,
+          seasonId,
+          episodeId,
+          title,
+          actionType: action === "SYNC_UPDATE" ? "SYNC_UPDATE" : scheduledAtMs ? "SCHEDULED_PUBLISH" : "MANUAL_PUBLISH",
+          scheduledAtMs,
+          actorEmail,
+          idempotencyKey: `${action}_${buildPostRecordId({ entityType, contentId, seasonId, episodeId })}_${Date.now()}`,
         });
 
-        const now = FieldValue.serverTimestamp();
-        tx.set(creditRef, {
-          creditId,
-          userId: uid,
-          adNetwork,
-          nonce,
-          verifiedByBackend: true,
-          grantedAdFreeHours: evalRes.grantedHours,
-          createdAt: now,
-        });
-
-        let expiresAtMs = null;
-        if (evalRes.shouldGrantAdFreeAccess) {
-          const subRef = db.collection("subscriptions").doc(`${uid}_rewarded`);
-          const subSnap = await tx.get(subRef);
-          const nowMs = Date.now();
-          const currentExpiryMs =
-            subSnap.exists && subSnap.data().expiresAt && typeof subSnap.data().expiresAt.toMillis === "function"
-              ? Math.max(nowMs, subSnap.data().expiresAt.toMillis())
-              : nowMs;
-          expiresAtMs = currentExpiryMs + evalRes.grantedHours * 3600 * 1000;
-          const expiresTs = admin.firestore.Timestamp.fromMillis(expiresAtMs);
-
-          const subPayload = {
-            userId: uid,
-            planName: `Rewarded Ad-Free Pass (${evalRes.grantedHours}h)`,
-            status: "ACTIVE",
-            adFreeActive: true,
-            expiresAt: expiresTs,
-            updatedAt: now,
-          };
-          if (subSnap.exists) {
-            tx.update(subRef, subPayload);
-          } else {
-            tx.set(subRef, { ...subPayload, createdAt: now });
-          }
+        let processResult = null;
+        if (queued.status === "PENDING") {
+          processResult = await service.processEvent(queued.eventId, { actorEmail });
         }
-        return { ...evalRes, expiresAtMs };
-      });
+        await service.writeAuditLog(
+          decodedAdmin.uid,
+          actorEmail,
+          `TELEGRAM_${action}`,
+          `${entityType} ${contentId} status=${processResult?.status || queued.status}`
+        );
+        res.status(200).json({ ok: true, queued, processResult });
+        return;
+      }
 
-      res.status(200).json(outcome);
+      if (action === "RETRY_EVENT") {
+        const eventId = String(body.eventId || "").trim();
+        if (!eventId) {
+          res.status(400).json({ ok: false, error: "eventId is required." });
+          return;
+        }
+        const result = await service.retryEvent({ eventId, actorEmail });
+        res.status(200).json({ ok: true, result });
+        return;
+      }
+
+      if (action === "CANCEL_SCHEDULE") {
+        const eventId = String(body.eventId || "").trim();
+        const result = await service.cancelScheduledEvent({
+          eventId,
+          adminId: decodedAdmin.uid,
+          actorEmail,
+        });
+        res.status(200).json(result);
+        return;
+      }
+
+      if (action === "RESCHEDULE_EVENT") {
+        const eventId = String(body.eventId || "").trim();
+        const scheduledAtMs = Number(body.scheduledAtMs);
+        const result = await service.rescheduleEvent({
+          eventId,
+          scheduledAtMs,
+          adminId: decodedAdmin.uid,
+          actorEmail,
+        });
+        res.status(200).json(result);
+        return;
+      }
+
+      if (action === "MANUAL_DELETE_POST") {
+        const contentId = String(body.contentId || "").trim();
+        const seasonId = String(body.seasonId || "").trim();
+        const episodeId = String(body.episodeId || "").trim();
+        const entityType = normalizeEntityType(body.entityType);
+        const postRecordId = buildPostRecordId({ entityType, contentId, seasonId, episodeId });
+        const queued = await service.enqueuePublishEvent({
+          entityType,
+          contentId,
+          seasonId,
+          episodeId,
+          title: String(body.title || contentId),
+          actionType: "MANUAL_DELETE",
+          actorEmail,
+          idempotencyKey: `MANUAL_DELETE_${postRecordId}_${Date.now()}`,
+        });
+        const processResult = await service.processEvent(queued.eventId, { actorEmail });
+        await service.writeAuditLog(
+          decodedAdmin.uid,
+          actorEmail,
+          "TELEGRAM_MANUAL_DELETE_POST",
+          `Removed Telegram channel post for ${postRecordId}`
+        );
+        res.status(200).json({ ok: true, queued, processResult });
+        return;
+      }
+
+      if (action === "PROCESS_QUEUE") {
+        const summary = await service.processDueQueue({ actorEmail });
+        res.status(200).json({ ok: true, ...summary });
+        return;
+      }
+
+      res.status(400).json({ ok: false, error: `Unsupported Telegram action '${action}'.` });
     } catch (err) {
       const status = err.statusCode || 500;
-      res.status(status).json({ error: String(err.message || err) });
+      res.status(status).json({ ok: false, error: redactBotToken(err?.message || err) });
     }
   }
 );
+
+exports.telegramProcessQueueCron = onSchedule(
+  {
+    schedule: "every 1 minutes",
+    region: "asia-southeast1",
+    timeZone: "Asia/Dhaka",
+    secrets: [TELEGRAM_BOT_TOKEN],
+  },
+  async () => {
+    const db = getFirestore(admin.app(), DATABASE_ID);
+    const { botTokenConfigured, service } = buildTelegramService(db);
+    if (!botTokenConfigured) {
+      return;
+    }
+    await service.processDueQueue({ limit: 20, actorEmail: "cron_asia_dhaka" });
+  }
+);
+
+exports.onTelegramContentWritten = onDocumentWritten(
+  {
+    document: "content/{contentId}",
+    database: DATABASE_ID,
+    region: "asia-southeast1",
+    secrets: [TELEGRAM_BOT_TOKEN],
+  },
+  async (event) => {
+    const db = getFirestore(admin.app(), DATABASE_ID);
+    const { botTokenConfigured, service } = buildTelegramService(db);
+    const settings = await service.loadSettings();
+    const contentId = event.params.contentId;
+    const before = event.data?.before?.exists ? event.data.before.data() : null;
+    const after = event.data?.after?.exists ? event.data.after.data() : null;
+
+    const entityType = normalizeEntityType(null, after || before);
+    const postRecordId = buildPostRecordId({ entityType, contentId });
+    const wasPublished = before?.isPublished === true;
+    const isNowPublished = after?.isPublished === true;
+
+    // 1. Newly published or deleted/unpublished
+    if (!wasPublished && isNowPublished) {
+      if (!settings.autoPublishEnabled) return;
+      const q = await service.enqueuePublishEvent({
+        entityType,
+        contentId,
+        title: after.title,
+        actionType: "AUTO_PUBLISH",
+        actorEmail: "firestore_trigger",
+        idempotencyKey: `AUTO_PUBLISH_${postRecordId}_${after.updatedAt?.toMillis?.() || Date.now()}`,
+      });
+      if (botTokenConfigured && q.status === "PENDING") {
+        await service.processEvent(q.eventId, { actorEmail: "firestore_trigger" });
+      }
+      return;
+    }
+
+    if (wasPublished && !isNowPublished) {
+      // Never auto-delete Telegram posts! Apply configured Owner unpublish policy.
+      const existingPost = await db.collection("telegram_posts").doc(postRecordId).get();
+      if (!existingPost.exists || !existingPost.data()?.telegramMessageId) return;
+      const q = await service.enqueuePublishEvent({
+        entityType,
+        contentId,
+        title: (after || before)?.title || contentId,
+        actionType: "UNPUBLISH_POLICY",
+        actorEmail: "firestore_trigger",
+        idempotencyKey: `UNPUBLISH_${postRecordId}_${Date.now()}`,
+      });
+      if (botTokenConfigured && q.status === "PENDING") {
+        await service.processEvent(q.eventId, { actorEmail: "firestore_trigger" });
+      }
+      return;
+    }
+
+    // 2. Existing published content updated -> sync existing Telegram message
+    if (isNowPublished && settings.autoUpdateEnabled) {
+      const existingPost = await db.collection("telegram_posts").doc(postRecordId).get();
+      if (!existingPost.exists || !existingPost.data()?.telegramMessageId) return;
+      const rendered = renderTelegramPost({
+        entityType,
+        content: { contentId, ...after },
+        settings,
+      });
+      if (existingPost.data().captionHash === rendered.captionHash) return;
+      const q = await service.enqueuePublishEvent({
+        entityType,
+        contentId,
+        title: after.title,
+        actionType: "SYNC_UPDATE",
+        actorEmail: "firestore_trigger",
+        idempotencyKey: `SYNC_${postRecordId}_${rendered.captionHash.slice(0, 16)}`,
+      });
+      if (botTokenConfigured && q.status === "PENDING") {
+        await service.processEvent(q.eventId, { actorEmail: "firestore_trigger" });
+      }
+    }
+  }
+);
+
+exports.onTelegramSeasonWritten = onDocumentWritten(
+  {
+    document: "seasons/{seasonId}",
+    database: DATABASE_ID,
+    region: "asia-southeast1",
+    secrets: [TELEGRAM_BOT_TOKEN],
+  },
+  async (event) => {
+    const db = getFirestore(admin.app(), DATABASE_ID);
+    const { botTokenConfigured, service } = buildTelegramService(db);
+    const settings = await service.loadSettings();
+    const seasonId = event.params.seasonId;
+    const before = event.data?.before?.exists ? event.data.before.data() : null;
+    const after = event.data?.after?.exists ? event.data.after.data() : null;
+    if (!after || !after.contentId) return;
+
+    const parentSnap = await db.collection("content").doc(after.contentId).get();
+    if (!parentSnap.exists || parentSnap.data()?.isPublished !== true) return;
+
+    const postRecordId = buildPostRecordId({
+      entityType: "SEASON",
+      contentId: after.contentId,
+      seasonId,
+    });
+    const existingPost = await db.collection("telegram_posts").doc(postRecordId).get();
+
+    if (!before && !settings.autoPublishEnabled) return;
+    if (before && (!settings.autoUpdateEnabled || !existingPost.exists || !existingPost.data()?.telegramMessageId)) {
+      return;
+    }
+
+    const actionType = !before || !existingPost.exists ? "AUTO_PUBLISH" : "SYNC_UPDATE";
+    const q = await service.enqueuePublishEvent({
+      entityType: "SEASON",
+      contentId: after.contentId,
+      seasonId,
+      title: `${parentSnap.data().title} — ${after.title}`,
+      actionType,
+      actorEmail: "firestore_trigger",
+      idempotencyKey: `${actionType}_${postRecordId}_${after.updatedAt?.toMillis?.() || Date.now()}`,
+    });
+    if (botTokenConfigured && q.status === "PENDING") {
+      await service.processEvent(q.eventId, { actorEmail: "firestore_trigger" });
+    }
+  }
+);
+
+exports.onTelegramEpisodeWritten = onDocumentWritten(
+  {
+    document: "episodes/{episodeId}",
+    database: DATABASE_ID,
+    region: "asia-southeast1",
+    secrets: [TELEGRAM_BOT_TOKEN],
+  },
+  async (event) => {
+    const db = getFirestore(admin.app(), DATABASE_ID);
+    const { botTokenConfigured, service } = buildTelegramService(db);
+    const settings = await service.loadSettings();
+    const episodeId = event.params.episodeId;
+    const before = event.data?.before?.exists ? event.data.before.data() : null;
+    const after = event.data?.after?.exists ? event.data.after.data() : null;
+    if (!after || !after.contentId) return;
+
+    const parentSnap = await db.collection("content").doc(after.contentId).get();
+    if (!parentSnap.exists || parentSnap.data()?.isPublished !== true) return;
+
+    const postRecordId = buildPostRecordId({
+      entityType: "EPISODE",
+      contentId: after.contentId,
+      seasonId: after.seasonId || "",
+      episodeId,
+    });
+    const existingPost = await db.collection("telegram_posts").doc(postRecordId).get();
+
+    if (!before && !settings.autoPublishEnabled) return;
+    if (before && (!settings.autoUpdateEnabled || !existingPost.exists || !existingPost.data()?.telegramMessageId)) {
+      return;
+    }
+
+    const actionType = !before || !existingPost.exists ? "AUTO_PUBLISH" : "SYNC_UPDATE";
+    const q = await service.enqueuePublishEvent({
+      entityType: "EPISODE",
+      contentId: after.contentId,
+      seasonId: after.seasonId || "",
+      episodeId,
+      title: `${parentSnap.data().title} • Ep ${after.episodeNumber || ""}`,
+      actionType,
+      actorEmail: "firestore_trigger",
+      idempotencyKey: `${actionType}_${postRecordId}_${after.updatedAt?.toMillis?.() || Date.now()}`,
+    });
+    if (botTokenConfigured && q.status === "PENDING") {
+      await service.processEvent(q.eventId, { actorEmail: "firestore_trigger" });
+    }
+  }
+);
+

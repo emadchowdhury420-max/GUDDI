@@ -89,25 +89,18 @@ fun AdminRevenueSection(
     onSaveSettings: (RevenueSettingsConfig) -> Unit,
     onSaveManualRecord: (AdRevenueRecord) -> Unit,
     onCorrectManualRecord: (AdRevenueRecord, AdRevenueRecord, String) -> Unit,
-    onApprovePayment: (PendingPaymentReviewItem) -> Unit,
-    onRejectPayment: (PendingPaymentReviewItem, String) -> Unit,
-    onUpdatePaymentSettings: (bkashNumber: String, bkashName: String, nagadNumber: String, nagadName: String) -> Unit = { _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val report = remember(
         state.revenuePeriod,
         state.adRevenueRecords,
-        state.premiumSales,
-        state.paymentRequests,
         state.networkSyncStatuses,
         state.revenueSettings
     ) {
         RevenueAggregator.summarize(
             period = state.revenuePeriod,
             adRecords = state.adRevenueRecords,
-            premiumSales = state.premiumSales,
-            paymentRequests = state.paymentRequests,
             syncStatuses = state.networkSyncStatuses,
             settings = state.revenueSettings
         )
@@ -116,18 +109,10 @@ fun AdminRevenueSection(
     val filteredAdRecords = remember(state.revenuePeriod, state.adRevenueRecords) {
         state.adRevenueRecords.filter { state.revenuePeriod.includesReportDate(it.reportDate) }
     }
-    val filteredSales = remember(state.revenuePeriod, state.premiumSales) {
-        state.premiumSales.filter { state.revenuePeriod.includesTimestamp(it.approvedAtMillis) }
-    }
-    val pendingPayments = remember(state.paymentRequests) {
-        state.paymentRequests.filter { it.status.equals("PENDING", ignoreCase = true) }
-    }
 
     var showManualDialog by remember { mutableStateOf(false) }
     var editingRecord by remember { mutableStateOf<AdRevenueRecord?>(null) }
     var showSettingsDialog by remember { mutableStateOf(false) }
-    var showPaymentSettingsDialog by remember { mutableStateOf(false) }
-    var rejectingPayment by remember { mutableStateOf<PendingPaymentReviewItem?>(null) }
 
     LazyColumn(
         modifier = modifier
@@ -160,7 +145,7 @@ fun AdminRevenueSection(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "REVENUE & PREMIUM SALES",
+                            text = "AD REVENUE & SYNC",
                             fontFamily = BebasNeueFontFamily,
                             fontSize = 20.sp,
                             color = GuddiTextPrimary
@@ -248,15 +233,22 @@ fun AdminRevenueSection(
                         onClick = {
                             val csv = RevenueCsvExporter.buildReportCsv(
                                 period = state.revenuePeriod,
-                                adRecords = state.adRevenueRecords,
-                                premiumSales = state.premiumSales
+                                adRecords = state.adRevenueRecords
                             )
                             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/csv"
                                 putExtra(Intent.EXTRA_SUBJECT, "GUDDI Revenue Report - ${state.revenuePeriod.label}")
                                 putExtra(Intent.EXTRA_TEXT, csv)
                             }
-                            context.startActivity(Intent.createChooser(sendIntent, "Export Revenue CSV"))
+                            runCatching {
+                                context.startActivity(Intent.createChooser(sendIntent, "Export Revenue CSV"))
+                            }.onFailure {
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "No app available to export CSV.",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            }
                         },
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.testTag("revenue_export_csv_btn")
@@ -285,9 +277,9 @@ fun AdminRevenueSection(
                         modifier = Modifier.weight(1f)
                     )
                     RevenueKpiCard(
-                        title = "PREMIUM SALES (BDT)",
-                        primaryValue = RevenueAggregator.formatBdt(report.approvedPremiumSalesBdt),
-                        subtitle = "${report.approvedSalesCount} Approved • ${report.pendingPaymentsExcludedCount} Pending / ${report.rejectedPaymentsExcludedCount} Rejected excluded",
+                        title = "ESTIMATED AD REVENUE",
+                        primaryValue = RevenueAggregator.formatUsd(report.totalEstimatedAdUsd),
+                        subtitle = "Unconfirmed estimates (excluded from confirmed totals)",
                         accent = GuddiGold,
                         modifier = Modifier.weight(1f)
                     )
@@ -319,10 +311,10 @@ fun AdminRevenueSection(
                         modifier = Modifier.weight(1f)
                     )
                     RevenueKpiCard(
-                        title = "ESTIMATED AD REVENUE",
-                        primaryValue = RevenueAggregator.formatUsd(report.totalEstimatedAdUsd),
-                        subtitle = "Unconfirmed estimates (excluded from confirmed totals)",
-                        accent = GuddiTextMuted,
+                        title = "ACTIVE NETWORKS",
+                        primaryValue = "3 LIVE",
+                        subtitle = "Start.io • Advertica • Adsterra",
+                        accent = GuddiGreen,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -353,7 +345,7 @@ fun AdminRevenueSection(
                         )
                     } else {
                         Text(
-                            text = "Confirmed Totals Kept by Currency: ${RevenueAggregator.formatUsd(report.totalConfirmedAdUsd)} USD (Ads) + ${RevenueAggregator.formatBdt(report.approvedPremiumSalesBdt)} BDT (Premium). Configure a verified FX rate in API & FX Settings to consolidate.",
+                            text = "Confirmed Ad Revenue: ${RevenueAggregator.formatUsd(report.totalConfirmedAdUsd)} USD. Configure a verified FX rate in API & FX Settings to consolidate in BDT.",
                             fontFamily = OutfitFontFamily,
                             fontSize = 12.sp,
                             color = GuddiTextSecondary
@@ -391,204 +383,7 @@ fun AdminRevenueSection(
             )
         }
 
-        // 3.5 Payment Gateway Configuration (bKash & Nagad Official Settings)
-        item {
-            Spacer(Modifier.height(4.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "PAYMENT GATEWAYS & RECIPIENT ACCOUNTS",
-                        fontFamily = BebasNeueFontFamily,
-                        fontSize = 18.sp,
-                        color = GuddiTextPrimary
-                    )
-                    Text(
-                        text = "Official bKash Merchant Payment & Nagad Send Money routing.",
-                        fontFamily = OutfitFontFamily,
-                        fontSize = 11.sp,
-                        color = GuddiTextMuted
-                    )
-                }
-                OutlinedButton(
-                    onClick = { showPaymentSettingsDialog = true },
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, GuddiRedPrimary),
-                    modifier = Modifier.testTag("open_payment_settings_dialog_btn")
-                ) {
-                    Text("CONFIGURE", fontFamily = BebasNeueFontFamily, fontSize = 13.sp, color = GuddiRedPrimary)
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(GuddiSurface)
-                    .border(1.dp, GuddiBorder, RoundedCornerShape(12.dp))
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // bKash Merchant Info
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    com.example.payment.OfficialBkashLogo(width = 54, height = 34)
-                    Spacer(Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "bKash Payment",
-                                fontFamily = OutfitFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
-                                color = Color.White
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = "MERCHANT ONLY",
-                                fontFamily = OutfitFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 9.sp,
-                                color = GuddiRedPrimary
-                            )
-                        }
-                        Text(
-                            text = if (state.paymentSettings.bkashMerchantNumber.isNotBlank()) {
-                                "Merchant Number: ${state.paymentSettings.bkashMerchantNumber} (${state.paymentSettings.bkashMerchantName})"
-                            } else {
-                                "Merchant Number: NOT CONFIGURED (Tap Configure to set)"
-                            },
-                            fontFamily = OutfitFontFamily,
-                            fontSize = 11.sp,
-                            color = if (state.paymentSettings.bkashMerchantNumber.isNotBlank()) GuddiGreen else GuddiGold
-                        )
-                    }
-                }
-
-                // Nagad Recipient Info
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    com.example.payment.OfficialNagadLogo(width = 54, height = 34)
-                    Spacer(Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "Nagad Send Money",
-                                fontFamily = OutfitFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
-                                color = Color.White
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = "SEND MONEY ONLY",
-                                fontFamily = OutfitFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 9.sp,
-                                color = GuddiGold
-                            )
-                        }
-                        Text(
-                            text = "Recipient: ${state.paymentSettings.nagadRecipientNumber.ifBlank { "+8801817921821" }} (Account: ${state.paymentSettings.nagadRecipientAccountName})",
-                            fontFamily = OutfitFontFamily,
-                            fontSize = 11.sp,
-                            color = GuddiTextSecondary
-                        )
-                    }
-                }
-            }
-        }
-
-        // 4. Manual bKash / Nagad Payment Verification Queue
-        item {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "PENDING PREMIUM PAYMENT APPROVALS (${pendingPayments.size})",
-                fontFamily = BebasNeueFontFamily,
-                fontSize = 18.sp,
-                color = GuddiTextPrimary
-            )
-            Text(
-                text = "Only approved bKash / Nagad transactions are recorded as verified Premium Subscription sales.",
-                fontFamily = OutfitFontFamily,
-                fontSize = 11.sp,
-                color = GuddiTextMuted
-            )
-        }
-
-        if (pendingPayments.isEmpty()) {
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(GuddiSurface)
-                        .border(1.dp, GuddiBorder, RoundedCornerShape(10.dp))
-                        .padding(14.dp)
-                ) {
-                    Text(
-                        text = "No pending bKash/Nagad payment requests waiting for approval.",
-                        fontFamily = OutfitFontFamily,
-                        fontSize = 12.sp,
-                        color = GuddiTextMuted
-                    )
-                }
-            }
-        } else {
-            items(pendingPayments, key = { "pending_${it.paymentId}" }) { payment ->
-                PendingPaymentApprovalCard(
-                    payment = payment,
-                    onApprove = { onApprovePayment(payment) },
-                    onRejectRequest = { rejectingPayment = payment }
-                )
-            }
-        }
-
-        // 5. Verified Premium Sales Ledger
-        item {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "VERIFIED PREMIUM SALES LEDGER (${filteredSales.size})",
-                fontFamily = BebasNeueFontFamily,
-                fontSize = 18.sp,
-                color = GuddiTextPrimary
-            )
-        }
-
-        if (filteredSales.isEmpty()) {
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(GuddiSurface)
-                        .border(1.dp, GuddiBorder, RoundedCornerShape(10.dp))
-                        .padding(14.dp)
-                ) {
-                    Text(
-                        text = "No approved premium sales recorded in ${state.revenuePeriod.label}.",
-                        fontFamily = OutfitFontFamily,
-                        fontSize = 12.sp,
-                        color = GuddiTextMuted
-                    )
-                }
-            }
-        } else {
-            items(filteredSales, key = { "sale_${it.saleId}" }) { sale ->
-                PremiumSaleRowCard(sale = sale)
-            }
-        }
-
-        // 6. Ad Revenue Ledger & Audited Corrections
+        // 4. Ad Revenue Ledger & Audited Corrections
         item {
             Spacer(Modifier.height(4.dp))
             Text(
@@ -656,28 +451,6 @@ fun AdminRevenueSection(
             onSave = { updated ->
                 showSettingsDialog = false
                 onSaveSettings(updated)
-            }
-        )
-    }
-
-    rejectingPayment?.let { target ->
-        RejectPaymentDialog(
-            payment = target,
-            onDismiss = { rejectingPayment = null },
-            onConfirmReject = { reason ->
-                rejectingPayment = null
-                onRejectPayment(target, reason)
-            }
-        )
-    }
-
-    if (showPaymentSettingsDialog) {
-        PaymentSettingsDialog(
-            current = state.paymentSettings,
-            onDismiss = { showPaymentSettingsDialog = false },
-            onSave = { bkashNum, bkashName, nagadNum, nagadName ->
-                showPaymentSettingsDialog = false
-                onUpdatePaymentSettings(bkashNum, bkashName, nagadNum, nagadName)
             }
         )
     }
@@ -834,175 +607,6 @@ private fun MetricMiniColumn(label: String, value: String) {
     Column(horizontalAlignment = Alignment.Start) {
         Text(label, fontFamily = OutfitFontFamily, fontSize = 10.sp, color = GuddiTextMuted)
         Text(value, fontFamily = OutfitFontFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = GuddiTextPrimary)
-    }
-}
-
-@Composable
-private fun PendingPaymentApprovalCard(
-    payment: PendingPaymentReviewItem,
-    onApprove: () -> Unit,
-    onRejectRequest: () -> Unit
-) {
-    val isNagad = payment.method.contains("Nagad", ignoreCase = true)
-    val methodTitle = if (isNagad) "Nagad Send Money" else "bKash Payment"
-    val ruleBadge = if (isNagad) "SEND MONEY ONLY" else "MERCHANT PAYMENT ONLY"
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(GuddiSurface)
-            .border(1.dp, GuddiBorder, RoundedCornerShape(12.dp))
-            .padding(14.dp)
-            .testTag("pending_payment_${payment.paymentId}")
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (isNagad) {
-                    com.example.payment.OfficialNagadLogo(width = 46, height = 30)
-                } else {
-                    com.example.payment.OfficialBkashLogo(width = 46, height = 30)
-                }
-                Spacer(Modifier.width(10.dp))
-                Column {
-                    Text(
-                        text = methodTitle,
-                        fontFamily = OutfitFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        color = Color.White
-                    )
-                    Text(
-                        text = ruleBadge,
-                        fontFamily = OutfitFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 9.sp,
-                        color = if (isNagad) GuddiGold else GuddiRedPrimary
-                    )
-                }
-            }
-
-            Text(
-                text = RevenueAggregator.formatBdt(payment.amount),
-                fontFamily = BebasNeueFontFamily,
-                fontSize = 20.sp,
-                color = GuddiGold
-            )
-        }
-
-        Spacer(Modifier.height(8.dp))
-
-        Text(
-            text = "${payment.planName} • TrxID: ${payment.transactionId}",
-            fontFamily = OutfitFontFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 13.sp,
-            color = GuddiTextPrimary
-        )
-        Text(
-            text = "User ID: ${payment.userId} • Submitted: ${formatMillis(payment.createdAtMillis)}",
-            fontFamily = OutfitFontFamily,
-            fontSize = 11.sp,
-            color = GuddiTextMuted
-        )
-
-        if (payment.screenshotUrl.isNotBlank()) {
-            Spacer(Modifier.height(6.dp))
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(GuddiSurfaceVariant)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Default.CheckCircle,
-                    contentDescription = null,
-                    tint = GuddiGreen,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = "Receipt Attached: ${payment.screenshotUrl.take(30)}",
-                    fontFamily = OutfitFontFamily,
-                    fontSize = 11.sp,
-                    color = GuddiGreen
-                )
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = onApprove,
-                colors = ButtonDefaults.buttonColors(containerColor = GuddiGreen, contentColor = Color.Black),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .testTag("approve_payment_${payment.paymentId}")
-            ) {
-                Icon(Icons.Default.Verified, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("APPROVE SALE", fontFamily = BebasNeueFontFamily, fontSize = 14.sp)
-            }
-            OutlinedButton(
-                onClick = onRejectRequest,
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .testTag("reject_payment_${payment.paymentId}")
-            ) {
-                Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
-                Spacer(Modifier.width(6.dp))
-                Text("REJECT", fontFamily = BebasNeueFontFamily, fontSize = 14.sp, color = MaterialTheme.colorScheme.error)
-            }
-        }
-    }
-}
-
-@Composable
-private fun PremiumSaleRowCard(sale: PremiumSaleRecord) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(GuddiSurface)
-            .border(1.dp, GuddiBorder, RoundedCornerShape(10.dp))
-            .padding(12.dp)
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(
-                text = "${sale.subscriptionPackage} (${sale.paymentMethod})",
-                fontFamily = OutfitFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
-                color = GuddiTextPrimary
-            )
-            Text(
-                text = RevenueAggregator.formatBdt(sale.approvedAmountBdt),
-                fontFamily = BebasNeueFontFamily,
-                fontSize = 18.sp,
-                color = GuddiGreen
-            )
-        }
-        Text(
-            text = "User: ${sale.userId} • TrxRef: ${sale.transactionReference}",
-            fontFamily = OutfitFontFamily,
-            fontSize = 11.sp,
-            color = GuddiTextSecondary
-        )
-        Text(
-            text = "Duration: ${sale.durationDays} days • Approved: ${formatMillis(sale.approvedAtMillis)} • By: ${sale.approvedBy}",
-            fontFamily = OutfitFontFamily,
-            fontSize = 10.sp,
-            color = GuddiTextMuted
-        )
     }
 }
 
@@ -1332,52 +936,6 @@ private fun RevenueSettingsDialog(
 }
 
 @Composable
-private fun RejectPaymentDialog(
-    payment: PendingPaymentReviewItem,
-    onDismiss: () -> Unit,
-    onConfirmReject: (String) -> Unit
-) {
-    var reason by remember { mutableStateOf("Transaction ID could not be verified.") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = GuddiSurface,
-        title = {
-            Text("REJECT PAYMENT?", fontFamily = BebasNeueFontFamily, color = GuddiTextPrimary)
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Reject ${payment.method} TrxID ${payment.transactionId} (৳${payment.amount.toInt()})? Rejected payments are excluded from Premium Sales revenue.",
-                    fontFamily = OutfitFontFamily,
-                    fontSize = 12.sp,
-                    color = GuddiTextSecondary
-                )
-                RevenueInputField(
-                    value = reason,
-                    onValueChange = { reason = it },
-                    label = "Rejection Reason"
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onConfirmReject(reason) },
-                enabled = reason.trim().isNotEmpty(),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-            ) {
-                Text("CONFIRM REJECT", fontFamily = BebasNeueFontFamily)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("CANCEL", color = GuddiTextMuted)
-            }
-        }
-    )
-}
-
-@Composable
 private fun RevenueInputField(
     value: String,
     onValueChange: (String) -> Unit,
@@ -1409,109 +967,4 @@ private fun formatMillis(millis: Long?): String {
     if (millis == null || millis <= 0L) return "Never synced"
     val fmt = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US)
     return fmt.format(Date(millis))
-}
-
-@Composable
-private fun PaymentSettingsDialog(
-    current: com.example.payment.PaymentSettingsConfig,
-    onDismiss: () -> Unit,
-    onSave: (bkashNumber: String, bkashName: String, nagadNumber: String, nagadName: String) -> Unit
-) {
-    var bkashNum by remember { mutableStateOf(current.bkashMerchantNumber) }
-    var bkashName by remember { mutableStateOf(current.bkashMerchantName) }
-    var nagadNum by remember { mutableStateOf(current.nagadRecipientNumber.ifBlank { "+8801817921821" }) }
-    var nagadName by remember { mutableStateOf(current.nagadRecipientAccountName.ifBlank { "GUDDI" }) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = "PAYMENT GATEWAY CONFIGURATION",
-                fontFamily = BebasNeueFontFamily,
-                fontSize = 20.sp,
-                color = GuddiTextPrimary
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // bKash Merchant
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    com.example.payment.OfficialBkashLogo(width = 46, height = 28)
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "bKash (Merchant Payment Only)",
-                        fontFamily = OutfitFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        color = Color.White
-                    )
-                }
-                RevenueInputField(
-                    value = bkashNum,
-                    onValueChange = { bkashNum = it },
-                    label = "bKash Merchant Account Number (Changeable)",
-                    keyboardType = KeyboardType.Phone
-                )
-                RevenueInputField(
-                    value = bkashName,
-                    onValueChange = { bkashName = it },
-                    label = "bKash Merchant Display Name (e.g. GUDDI)"
-                )
-
-                Spacer(Modifier.height(4.dp))
-
-                // Nagad Send Money
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    com.example.payment.OfficialNagadLogo(width = 46, height = 28)
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "Nagad (Send Money Only)",
-                        fontFamily = OutfitFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        color = Color.White
-                    )
-                }
-                RevenueInputField(
-                    value = nagadNum,
-                    onValueChange = { nagadNum = it },
-                    label = "Nagad Recipient Number (+8801817921821)",
-                    keyboardType = KeyboardType.Phone
-                )
-                RevenueInputField(
-                    value = nagadName,
-                    onValueChange = { nagadName = it },
-                    label = "Nagad Account Name (GUDDI)"
-                )
-
-                Text(
-                    text = "Rule Enforcement: bKash is strictly Payment (Merchant) only. Nagad is strictly Send Money only. Number changes take effect immediately across all user screens.",
-                    fontFamily = OutfitFontFamily,
-                    fontSize = 11.sp,
-                    color = GuddiTextMuted
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onSave(bkashNum.trim(), bkashName.trim(), nagadNum.trim(), nagadName.trim()) },
-                colors = ButtonDefaults.buttonColors(containerColor = GuddiRedPrimary),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.testTag("save_payment_settings_btn")
-            ) {
-                Text("SAVE GATEWAY SETTINGS", fontFamily = BebasNeueFontFamily, fontSize = 14.sp)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("CANCEL", fontFamily = BebasNeueFontFamily, fontSize = 14.sp, color = GuddiTextMuted)
-            }
-        },
-        containerColor = GuddiSurface
-    )
 }

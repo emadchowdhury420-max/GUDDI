@@ -46,6 +46,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ads.AdEligibilityState
+import com.example.ads.AdPlacement
+import com.example.ads.AdSettingsConfig
+import com.example.ads.GuddiBannerAdSlot
 import com.example.data.GuddiCatalogRepository
 import com.example.model.MediaItem
 import com.example.ui.components.PortraitMediaCard
@@ -61,9 +65,19 @@ import com.example.ui.theme.GuddiTextPrimary
 import com.example.ui.theme.GuddiTextSecondary
 import com.example.ui.theme.OutfitFontFamily
 
+object BrowseCatalogHelper {
+    fun mergeCatalog(publishedContent: List<MediaItem>): List<MediaItem> {
+        return (publishedContent.filter { !it.isAdult18Plus && !it.isUpcoming } + GuddiCatalogRepository.getAllMediaItems())
+            .distinctBy { it.id }
+    }
+}
+
 @Composable
 fun BrowseScreen(
     onMediaClick: (MediaItem) -> Unit,
+    adSettings: AdSettingsConfig = AdSettingsConfig(),
+    adEligibility: AdEligibilityState = AdEligibilityState(),
+    publishedContent: List<MediaItem> = emptyList(),
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
@@ -71,20 +85,22 @@ fun BrowseScreen(
     var onlyOriginals by remember { mutableStateOf(false) }
 
     val focusManager = LocalFocusManager.current
-    val allItems = remember { GuddiCatalogRepository.getAllMediaItems() }
+    val allItems = remember(publishedContent) { BrowseCatalogHelper.mergeCatalog(publishedContent) }
     val genres = listOf("All", "Action", "Thriller", "Sci-Fi", "Drama", "Fantasy", "Mystery", "Cyberpunk")
 
-    val filteredItems = allItems.filter { item ->
-        val matchesQuery = searchQuery.isBlank() ||
-                item.title.contains(searchQuery, ignoreCase = true) ||
-                item.synopsis.contains(searchQuery, ignoreCase = true) ||
-                item.genres.any { it.contains(searchQuery, ignoreCase = true) } ||
-                item.cast.any { it.contains(searchQuery, ignoreCase = true) }
+    val filteredItems = remember(allItems, searchQuery, selectedGenre, onlyOriginals) {
+        allItems.filter { item ->
+            val matchesQuery = searchQuery.isBlank() ||
+                    item.title.contains(searchQuery, ignoreCase = true) ||
+                    item.synopsis.contains(searchQuery, ignoreCase = true) ||
+                    item.genres.any { it.contains(searchQuery, ignoreCase = true) } ||
+                    item.cast.any { it.contains(searchQuery, ignoreCase = true) }
 
-        val matchesGenre = selectedGenre == "All" || item.genres.contains(selectedGenre)
-        val matchesOriginal = !onlyOriginals || item.isGuddiOriginal
+            val matchesGenre = selectedGenre == "All" || item.genres.contains(selectedGenre)
+            val matchesOriginal = !onlyOriginals || item.isGuddiOriginal
 
-        matchesQuery && matchesGenre && matchesOriginal
+            matchesQuery && matchesGenre && matchesOriginal
+        }
     }
 
     Column(
@@ -230,7 +246,16 @@ fun BrowseScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
+
+        GuddiBannerAdSlot(
+            placement = AdPlacement.BROWSE_BANNER,
+            adSettings = adSettings,
+            eligibility = adEligibility,
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
 
         // Grid of results (Adaptive 3 columns or responsive spacing)
         if (filteredItems.isEmpty()) {

@@ -1,5 +1,5 @@
 /**
- * Pure deterministic Phase 18 Financial Engine shared by Cloud Functions & tests.
+ * Pure deterministic Financial Engine shared by Cloud Functions & tests.
  * Enforces strict separation of collected vs estimated/pending, gross vs net profit,
  * currency explicitness, and dynamic net-profit-based referral reward computation.
  */
@@ -62,20 +62,18 @@ function dedupeBy(list, getKey) {
 }
 
 /**
- * Computes Gross Collected Revenue, Confirmed Business Expenses, Applicable Deductions
+ * Computes Gross Collected Ad Revenue, Confirmed Business Expenses, Applicable Deductions
  * (Fees, Refunds, Taxes, Adjustments), and Actual Net Profit for a period.
- * Strictly ignores ESTIMATED ad revenue, clicks/impressions, and PENDING/REJECTED payments.
+ * Strictly ignores ESTIMATED ad revenue and clicks/impressions.
  */
 function computeNetProfitSummary({
   periodType = "MONTHLY",
   adRevenueRecords = [],
-  premiumSales = [],
   expenses = [],
   usdToBdtRate = null,
   nowMs = Date.now(),
 }) {
   const { startMs, endMs, periodKey } = getPeriodDateBounds(periodType, nowMs);
-  const inBoundsMs = (ms) => periodType === "ALL_TIME" || (typeof ms === "number" && ms >= startMs && ms <= endMs);
   const inBoundsDate = (dateStr) => {
     if (periodType === "ALL_TIME") return true;
     const ms = parseYyyyMmDdMiddayMs(dateStr);
@@ -83,7 +81,6 @@ function computeNetProfitSummary({
   };
 
   const uniqueAds = dedupeBy(adRevenueRecords, (r) => r.recordId);
-  const uniqueSales = dedupeBy(premiumSales, (s) => s.saleId || s.paymentId);
   const uniqueExpenses = dedupeBy(expenses, (e) => e.expenseId);
 
   let confirmedAdUsd = 0;
@@ -96,17 +93,6 @@ function computeNetProfitSummary({
     } else {
       estimatedAdUsd += amt;
     }
-  }
-
-  let approvedPremiumSalesBdt = 0;
-  let approvedSalesCount = 0;
-  for (const sale of uniqueSales) {
-    // Never count rewarded ads as sales revenue
-    if (String(sale.paymentMethod || "").toUpperCase() === "REWARDED_AD") continue;
-    if (!inBoundsMs(sale.approvedAtMillis)) continue;
-    const amt = Math.max(0, Number(sale.approvedAmountBdt) || 0);
-    approvedPremiumSalesBdt += amt;
-    approvedSalesCount += 1;
   }
 
   const validFx = typeof usdToBdtRate === "number" && usdToBdtRate > 0 ? usdToBdtRate : null;
@@ -140,7 +126,7 @@ function computeNetProfitSummary({
     }
   }
 
-  const totalCollectedRevenueBdt = round2(approvedPremiumSalesBdt + confirmedAdRevenueBdt);
+  const totalCollectedRevenueBdt = round2(confirmedAdRevenueBdt);
   const totalConfirmedExpensesBdt = round2(confirmedBusinessExpensesBdt + confirmedFeesRefundsTaxesAdjBdt);
   const actualNetProfitBdt = round2(totalCollectedRevenueBdt - totalConfirmedExpensesBdt);
 
@@ -150,8 +136,6 @@ function computeNetProfitSummary({
     confirmedAdUsd: round2(confirmedAdUsd),
     estimatedAdUsd: round2(estimatedAdUsd),
     confirmedAdRevenueBdt: round2(confirmedAdRevenueBdt),
-    approvedPremiumSalesBdt: round2(approvedPremiumSalesBdt),
-    approvedSalesCount,
     totalCollectedRevenueBdt,
     confirmedBusinessExpensesBdt: round2(confirmedBusinessExpensesBdt),
     confirmedDeductionsBdt: round2(confirmedFeesRefundsTaxesAdjBdt),
@@ -231,29 +215,8 @@ function computeDynamicReferralRewards({
   };
 }
 
-function evaluateRewardedAdCompletion({
-  verifiedCreditsCount,
-  requiredAdsCount = 3,
-  rewardDurationHours = 6,
-}) {
-  const reqCount = Math.max(1, Math.min(50, Number(requiredAdsCount) || 3));
-  const hours = Math.max(1, Math.min(168, Number(rewardDurationHours) || 6));
-  const count = Math.max(0, Number(verifiedCreditsCount) || 0);
-  const progressInCycle = count % reqCount;
-  const grantAccess = count > 0 && progressInCycle === 0;
-  return {
-    requiredAdsCount: reqCount,
-    rewardDurationHours: hours,
-    currentProgress: grantAccess ? reqCount : progressInCycle,
-    adsRemaining: grantAccess ? 0 : reqCount - progressInCycle,
-    shouldGrantAdFreeAccess: grantAccess,
-    grantedHours: grantAccess ? hours : 0,
-  };
-}
-
 module.exports = {
   getPeriodDateBounds,
   computeNetProfitSummary,
   computeDynamicReferralRewards,
-  evaluateRewardedAdCompletion,
 };

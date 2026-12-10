@@ -29,18 +29,24 @@ class AdminRepository(
         employeeApplicationRepository.observeAllApplications()
 
     suspend fun approveEmployeeApplication(application: com.example.staff.EmployeeApplication): Result<Unit> {
-        val adminEmail = auth.currentUser?.email ?: "emadchowdhury420@gmail.com"
+        val adminEmail = OwnerAccounts.resolveActorEmail(auth.currentUser)
         return employeeApplicationRepository.approveApplication(application, adminEmail)
     }
 
     suspend fun rejectEmployeeApplication(applicationId: String, adminNotes: String): Result<Unit> {
-        val adminEmail = auth.currentUser?.email ?: "emadchowdhury420@gmail.com"
+        val adminEmail = OwnerAccounts.resolveActorEmail(auth.currentUser)
         return employeeApplicationRepository.rejectApplication(applicationId, adminNotes, adminEmail)
     }
 
     suspend fun verifyAdminAccess(): Boolean {
         val user = auth.currentUser ?: return false
-        if (user.email.equals("emadchowdhury420@gmail.com", ignoreCase = true) && user.isEmailVerified) {
+        val hasAdminClaim = runCatching {
+            user.getIdToken(false).await().claims["admin"] == true
+        }.getOrDefault(false)
+        if (hasAdminClaim) {
+            return true
+        }
+        if (OwnerAccounts.isVerifiedOwner(user)) {
             return true
         }
         return try {
@@ -51,66 +57,6 @@ class AdminRepository(
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.GET, "admin_users/${user.uid}")
             false
-        }
-    }
-
-    suspend fun getPaymentSettings(): com.example.payment.PaymentSettingsConfig {
-        return try {
-            val doc = firestore.collection("payment_settings").document("global_config").get().await()
-            if (!doc.exists()) {
-                com.example.payment.PaymentSettingsConfig()
-            } else {
-                com.example.payment.PaymentSettingsConfig(
-                    configId = doc.getString("configId") ?: "global_config",
-                    bkashMerchantNumber = doc.getString("bkashMerchantNumber") ?: "",
-                    bkashMerchantName = doc.getString("bkashMerchantName")?.ifBlank { "GUDDI" } ?: "GUDDI",
-                    nagadRecipientNumber = doc.getString("nagadRecipientNumber")?.ifBlank { "+8801817921821" } ?: "+8801817921821",
-                    nagadRecipientAccountName = doc.getString("nagadRecipientAccountName")?.ifBlank { "GUDDI" } ?: "GUDDI",
-                    updatedBy = doc.getString("updatedBy") ?: ""
-                )
-            }
-        } catch (e: Exception) {
-            com.example.payment.PaymentSettingsConfig()
-        }
-    }
-
-    suspend fun savePaymentSettings(
-        bkashMerchantNumber: String,
-        bkashMerchantName: String,
-        nagadRecipientNumber: String,
-        nagadRecipientAccountName: String
-    ): Result<Unit> {
-        val adminUser = auth.currentUser ?: return Result.failure(IllegalStateException("Admin session required."))
-        val adminEmail = (adminUser.email ?: adminUser.uid).take(160)
-        return try {
-            val ref = firestore.collection("payment_settings").document("global_config")
-            val now = FieldValue.serverTimestamp()
-            val existing = ref.get().await()
-            val map = mutableMapOf<String, Any>(
-                "configId" to "global_config",
-                "bkashMerchantNumber" to bkashMerchantNumber.trim().take(32),
-                "bkashMerchantName" to bkashMerchantName.trim().ifBlank { "GUDDI" }.take(80),
-                "nagadRecipientNumber" to nagadRecipientNumber.trim().ifBlank { "+8801817921821" }.take(32),
-                "nagadRecipientAccountName" to nagadRecipientAccountName.trim().ifBlank { "GUDDI" }.take(80),
-                "updatedBy" to adminEmail,
-                "updatedAt" to now
-            )
-            if (!existing.exists()) {
-                map["createdAt"] = now
-                ref.set(map).await()
-            } else {
-                ref.update(map).await()
-            }
-            logAdminAction(
-                "UPDATE_PAYMENT_SETTINGS",
-                "Updated payment settings: bKash Merchant=${bkashMerchantNumber.trim()}, Nagad Recipient=${nagadRecipientNumber.trim()} (Account: $nagadRecipientAccountName)"
-            )
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, "payment_settings/global_config")
-            Result.failure(e)
         }
     }
 
@@ -137,9 +83,25 @@ class AdminRepository(
             if (isCreate) {
                 docRef.set(item.toWriteMap(id, isCreate = true)).await()
                 logAdminAction("CREATE_CONTENT", "Created '${item.title}' (${item.contentType})")
+                if (item.isPublished) {
+                    enqueueContentLifecycleBestEffort(
+                        entityType = TelegramEntityType.fromRaw(null, item.contentType),
+                        contentId = id,
+                        title = item.title,
+                        actionType = "AUTO_PUBLISH"
+                    )
+                }
             } else {
                 docRef.update(item.toWriteMap(id, isCreate = false)).await()
                 logAdminAction("UPDATE_CONTENT", "Updated '${item.title}' (published=${item.isPublished})")
+                if (item.isPublished) {
+                    enqueueContentLifecycleBestEffort(
+                        entityType = TelegramEntityType.fromRaw(null, item.contentType),
+                        contentId = id,
+                        title = item.title,
+                        actionType = "SYNC_UPDATE"
+                    )
+                }
             }
             Result.success(id)
         } catch (e: CancellationException) {
@@ -164,6 +126,12 @@ class AdminRepository(
                 if (published) "PUBLISH_CONTENT" else "UNPUBLISH_CONTENT",
                 "${if (published) "Published" else "Saved as draft"} '${item.title}'"
             )
+            enqueueContentLifecycleBestEffort(
+                entityType = TelegramEntityType.fromRaw(null, item.contentType),
+                contentId = item.contentId,
+                title = item.title,
+                actionType = if (published) "AUTO_PUBLISH" else "UNPUBLISH_POLICY"
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -176,8 +144,17 @@ class AdminRepository(
     suspend fun deleteContent(contentId: String, title: String = contentId): Result<Unit> {
         val path = "content/$contentId"
         return try {
+            val existingSnap = runCatching { firestore.collection("content").document(contentId).get().await() }.getOrNull()
+            val cType = existingSnap?.getString("contentType")
             firestore.collection("content").document(contentId).delete().await()
             logAdminAction("DELETE_CONTENT", "Deleted content '$title' ($contentId)")
+            // Never auto-delete Telegram channel posts; apply unpublish policy instead.
+            enqueueContentLifecycleBestEffort(
+                entityType = TelegramEntityType.fromRaw(null, cType),
+                contentId = contentId,
+                title = title,
+                actionType = "UNPUBLISH_POLICY"
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -230,6 +207,13 @@ class AdminRepository(
                     )
                 ).await()
                 logAdminAction("CREATE_SEASON", "Added '${season.title}' to ${season.contentId}")
+                enqueueContentLifecycleBestEffort(
+                    entityType = TelegramEntityType.SEASON,
+                    contentId = season.contentId,
+                    seasonId = id,
+                    title = season.title.ifBlank { "Season ${season.seasonNumber}" },
+                    actionType = "AUTO_PUBLISH"
+                )
             } else {
                 docRef.update(
                     mapOf(
@@ -239,6 +223,13 @@ class AdminRepository(
                     )
                 ).await()
                 logAdminAction("UPDATE_SEASON", "Updated season '${season.title}'")
+                enqueueContentLifecycleBestEffort(
+                    entityType = TelegramEntityType.SEASON,
+                    contentId = season.contentId,
+                    seasonId = id,
+                    title = season.title.ifBlank { "Season ${season.seasonNumber}" },
+                    actionType = "SYNC_UPDATE"
+                )
             }
             Result.success(id)
         } catch (e: CancellationException) {
@@ -315,6 +306,14 @@ class AdminRepository(
                     )
                 ).await()
                 logAdminAction("CREATE_EPISODE", "Added Ep ${episode.episodeNumber}: '${episode.title}'")
+                enqueueContentLifecycleBestEffort(
+                    entityType = TelegramEntityType.EPISODE,
+                    contentId = episode.contentId,
+                    seasonId = episode.seasonId,
+                    episodeId = id,
+                    title = "Ep ${episode.episodeNumber} — ${episode.title}".trim(),
+                    actionType = "AUTO_PUBLISH"
+                )
             } else {
                 docRef.update(
                     mapOf(
@@ -330,6 +329,14 @@ class AdminRepository(
                     )
                 ).await()
                 logAdminAction("UPDATE_EPISODE", "Updated Ep ${episode.episodeNumber}: '${episode.title}'")
+                enqueueContentLifecycleBestEffort(
+                    entityType = TelegramEntityType.EPISODE,
+                    contentId = episode.contentId,
+                    seasonId = episode.seasonId,
+                    episodeId = id,
+                    title = "Ep ${episode.episodeNumber} — ${episode.title}".trim(),
+                    actionType = "SYNC_UPDATE"
+                )
             }
             Result.success(id)
         } catch (e: CancellationException) {
@@ -923,7 +930,6 @@ class AdminRepository(
                             "approvedRewardsBdt" to com.example.referral.REFERRAL_REWARD_BDT.toDouble(),
                             "pendingWithdrawalBdt" to 0.0,
                             "withdrawnBdt" to 0.0,
-                            "spentOnPremiumBdt" to 0.0,
                             "totalSuccessfulReferrals" to 1,
                             "createdAt" to FieldValue.serverTimestamp(),
                             "updatedAt" to FieldValue.serverTimestamp()
@@ -1096,7 +1102,7 @@ class AdminRepository(
     }
 
     suspend fun getAuthorizedSupportStaff(): List<Pair<String, String>> {
-        val owner = "emadchowdhury420@gmail.com" to "Owner Admin"
+        val owners = OwnerAccounts.OWNER_EMAILS.map { it to "Owner Admin" }
         return try {
             val snapshot = firestore.collection("admin_users").get().await()
             val list = snapshot.documents.mapNotNull { doc ->
@@ -1104,11 +1110,11 @@ class AdminRepository(
                 val role = doc.getString("role")?.trim()?.ifBlank { "Support Staff" } ?: "Support Staff"
                 email to role
             }
-            (listOf(owner) + list).distinctBy { it.first.lowercase() }
+            (owners + list).distinctBy { it.first.lowercase() }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            listOf(owner)
+            owners
         }
     }
 
@@ -1238,7 +1244,7 @@ class AdminRepository(
         val cleanBody = body.trim().take(3000)
         require(cleanBody.isNotEmpty()) { "Reply message cannot be empty." }
 
-        val senderRole = if (adminUser.email.equals("emadchowdhury420@gmail.com", ignoreCase = true)) {
+        val senderRole = if (OwnerAccounts.isOwnerEmail(adminUser.email)) {
             "ADMIN"
         } else {
             "STAFF"
@@ -1772,7 +1778,7 @@ class AdminRepository(
         }
     }
 
-    // --- Phase 17: Automatic Ad Revenue & Premium Sales Tracking ---
+    // --- Phase 17: Automatic Ad Revenue Tracking ---
 
     suspend fun getAdRevenueRecords(): List<AdRevenueRecord> {
         return try {
@@ -2098,209 +2104,7 @@ class AdminRepository(
         }
     }
 
-    suspend fun getPaymentRequestsAdmin(): List<PendingPaymentReviewItem> {
-        return try {
-            val snap = firestore.collection("payment_requests")
-                .orderBy("createdAt", Query.Direction.DESCENDING)
-                .limit(150)
-                .get()
-                .await()
-            snap.documents.map { doc ->
-                val ts = (doc.get("createdAt") as? Timestamp) ?: (doc.get("updatedAt") as? Timestamp)
-                PendingPaymentReviewItem(
-                    paymentId = doc.getString("paymentId")?.ifBlank { doc.id } ?: doc.id,
-                    userId = doc.getString("userId") ?: "",
-                    planName = doc.getString("planName") ?: "Monthly Ad-Free Pass (৳99)",
-                    amount = (doc.get("amount") as? Number)?.toDouble() ?: 0.0,
-                    method = doc.getString("method") ?: "bKash Payment",
-                    transactionId = doc.getString("transactionId") ?: "",
-                    screenshotUrl = doc.getString("screenshotUrl") ?: "",
-                    status = doc.getString("status") ?: "PENDING",
-                    rejectionReason = doc.getString("rejectionReason") ?: "",
-                    createdAtMillis = ts?.toDate()?.time ?: 0L
-                )
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.LIST, "payment_requests")
-            emptyList()
-        }
-    }
-
-    suspend fun getPremiumSales(): List<PremiumSaleRecord> {
-        return try {
-            val snap = firestore.collection("premium_sales")
-                .orderBy("approvedAt", Query.Direction.DESCENDING)
-                .limit(200)
-                .get()
-                .await()
-            snap.documents.map { doc ->
-                val ts = (doc.get("approvedAt") as? Timestamp) ?: (doc.get("createdAt") as? Timestamp)
-                PremiumSaleRecord(
-                    saleId = doc.getString("saleId")?.ifBlank { doc.id } ?: doc.id,
-                    paymentId = doc.getString("paymentId") ?: doc.id,
-                    userId = doc.getString("userId") ?: "",
-                    subscriptionPackage = doc.getString("subscriptionPackage") ?: "Monthly Ad-Free Pass (৳99)",
-                    paymentMethod = doc.getString("paymentMethod") ?: "bKash",
-                    approvedAmountBdt = (doc.get("approvedAmountBdt") as? Number)?.toDouble() ?: 0.0,
-                    transactionReference = doc.getString("transactionReference") ?: "",
-                    durationDays = (doc.get("durationDays") as? Number)?.toInt() ?: 30,
-                    approvedBy = doc.getString("approvedBy") ?: "",
-                    approvedAtMillis = ts?.toDate()?.time ?: 0L
-                )
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.LIST, "premium_sales")
-            emptyList()
-        }
-    }
-
-    suspend fun approvePaymentRequest(payment: PendingPaymentReviewItem): Result<Unit> {
-        val adminUser = auth.currentUser ?: return Result.failure(IllegalStateException("Admin session required."))
-        val adminEmail = (adminUser.email ?: adminUser.uid).take(160)
-        val payRef = firestore.collection("payment_requests").document(payment.paymentId)
-        val saleRef = firestore.collection("premium_sales").document(payment.paymentId)
-        val subRef = firestore.collection("subscriptions").document("${payment.userId}_paid")
-        val userRef = firestore.collection("users").document(payment.userId)
-        val durationDays = RevenueAggregator.inferDurationDays(payment.planName)
-        val expiresTs = Timestamp(java.util.Date(System.currentTimeMillis() + durationDays.toLong() * 86_400_000L))
-
-        return try {
-            val cleanTx = payment.transactionId.trim().uppercase()
-            if (cleanTx.isNotBlank()) {
-                val dupSales = firestore.collection("premium_sales")
-                    .whereEqualTo("transactionReference", cleanTx)
-                    .get().await()
-                val isDup = dupSales.documents.any { it.id != payment.paymentId }
-                if (isDup) {
-                    return Result.failure(IllegalStateException("Duplicate Transaction ID: TrxID '$cleanTx' was already approved for another user/sale."))
-                }
-            }
-
-            firestore.runTransaction { tx ->
-                val paySnap = tx.get(payRef)
-                val saleSnap = tx.get(saleRef)
-                val subSnap = tx.get(subRef)
-                val userSnap = tx.get(userRef)
-
-                if (!paySnap.exists()) throw IllegalStateException("Payment request not found.")
-                if (paySnap.getString("status") != "PENDING") {
-                    throw IllegalStateException("Only PENDING payments can be approved.")
-                }
-                if (saleSnap.exists()) {
-                    throw IllegalStateException("Premium sale already recorded for ${payment.paymentId}.")
-                }
-
-                val now = FieldValue.serverTimestamp()
-                val plan = paySnap.getString("planName")?.ifBlank { payment.planName } ?: payment.planName
-                val method = paySnap.getString("method")?.ifBlank { payment.method } ?: payment.method
-                val amount = (paySnap.get("amount") as? Number)?.toDouble() ?: payment.amount
-                val trxRef = paySnap.getString("transactionId")?.ifBlank { payment.transactionId } ?: payment.transactionId
-                val targetUid = paySnap.getString("userId") ?: payment.userId
-
-                tx.update(
-                    payRef,
-                    mapOf(
-                        "status" to "APPROVED",
-                        "updatedAt" to now
-                    )
-                )
-
-                tx.set(
-                    saleRef,
-                    mapOf(
-                        "saleId" to payment.paymentId,
-                        "paymentId" to payment.paymentId,
-                        "userId" to targetUid,
-                        "subscriptionPackage" to plan.take(100),
-                        "paymentMethod" to method.take(50),
-                        "approvedAmountBdt" to amount.coerceAtLeast(0.0),
-                        "transactionReference" to trxRef.take(128),
-                        "durationDays" to durationDays,
-                        "approvedBy" to adminEmail,
-                        "approvedAt" to now,
-                        "createdAt" to now
-                    )
-                )
-
-                if (subSnap.exists()) {
-                    tx.update(
-                        subRef,
-                        mapOf(
-                            "planName" to plan.take(80),
-                            "status" to "ACTIVE",
-                            "adFreeActive" to true,
-                            "expiresAt" to expiresTs,
-                            "updatedAt" to now
-                        )
-                    )
-                } else {
-                    tx.set(
-                        subRef,
-                        mapOf(
-                            "userId" to targetUid,
-                            "planName" to plan.take(80),
-                            "status" to "ACTIVE",
-                            "adFreeActive" to true,
-                            "expiresAt" to expiresTs,
-                            "createdAt" to now,
-                            "updatedAt" to now
-                        )
-                    )
-                }
-
-                if (userSnap.exists()) {
-                    tx.update(
-                        userRef,
-                        mapOf(
-                            "subscriptionTier" to "VIP_AD_FREE",
-                            "updatedAt" to now
-                        )
-                    )
-                }
-            }.await()
-
-            logAdminAction(
-                "APPROVE_PREMIUM_SALE",
-                "Approved ${payment.method} payment ${payment.paymentId} (TrxID=${payment.transactionId}, ৳${payment.amount.toInt()} BDT, ${durationDays}d) for user=${payment.userId}"
-            )
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, "premium_sales/${payment.paymentId}")
-            Result.failure(e)
-        }
-    }
-
-    suspend fun rejectPaymentRequest(payment: PendingPaymentReviewItem, reason: String): Result<Unit> {
-        val cleanReason = reason.trim().ifBlank { "Transaction could not be verified." }.take(300)
-        return try {
-            firestore.collection("payment_requests").document(payment.paymentId)
-                .update(
-                    mapOf(
-                        "status" to "REJECTED",
-                        "rejectionReason" to cleanReason,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            logAdminAction(
-                "REJECT_PAYMENT_REQUEST",
-                "Rejected payment ${payment.paymentId} (TrxID=${payment.transactionId}) | Reason: $cleanReason"
-            )
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, "payment_requests/${payment.paymentId}")
-            Result.failure(e)
-        }
-    }
-
-    // --- Phase 18: Expenses, Net Profit, Dynamic Referral Profit Share, Withdrawals & Rewarded Ads ---
+    // --- Expenses, Net Profit, Dynamic Referral Profit Share & Withdrawals ---
 
     suspend fun getBusinessExpenses(): List<BusinessExpenseRecord> {
         return try {
@@ -2408,7 +2212,6 @@ class AdminRepository(
                     configId = doc.getString("configId") ?: doc.id,
                     referralRewardRatePercent = (doc.get("referralRewardRatePercent") as? Number)?.toDouble() ?: 20.0,
                     minWithdrawalBdt = (doc.get("minWithdrawalBdt") as? Number)?.toDouble() ?: 500.0,
-                    walletPremiumPriceBdt = (doc.get("walletPremiumPriceBdt") as? Number)?.toDouble() ?: 99.0,
                     backendFinanceEndpointUrl = doc.getString("backendFinanceEndpointUrl") ?: "",
                     updatedBy = doc.getString("updatedBy") ?: ""
                 )
@@ -2429,7 +2232,6 @@ class AdminRepository(
             val rate = settings.referralRewardRatePercent
             require(rate in 0.0..100.0) { "Referral profit-share rate must be between 0% and 100%." }
             require(settings.minWithdrawalBdt >= 500.0) { "Minimum withdrawal threshold cannot be lower than ৳500 BDT." }
-            require(settings.walletPremiumPriceBdt >= 1.0) { "Wallet Ad-Free Pass price must be at least ৳1 BDT." }
             val url = settings.backendFinanceEndpointUrl.trim()
             if (url.isNotEmpty()) {
                 require(RevenueSyncClient.isValidTrustedBackendUrl(url)) {
@@ -2443,7 +2245,6 @@ class AdminRepository(
                 "configId" to "global_finance_config",
                 "referralRewardRatePercent" to rate,
                 "minWithdrawalBdt" to settings.minWithdrawalBdt,
-                "walletPremiumPriceBdt" to settings.walletPremiumPriceBdt,
                 "backendFinanceEndpointUrl" to url,
                 "updatedBy" to adminEmail,
                 "updatedAt" to FieldValue.serverTimestamp()
@@ -2457,72 +2258,6 @@ class AdminRepository(
             logAdminAction(
                 "UPDATE_FINANCE_SETTINGS",
                 "Updated finance config: referralRate=${rate}%, minWdr=৳${settings.minWithdrawalBdt}, endpoint=${url.ifBlank { "(none)" }}"
-            )
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, path)
-            Result.failure(e)
-        }
-    }
-
-    suspend fun getRewardedAdSettings(): com.example.referral.RewardedAdSettingsConfig {
-        return try {
-            val doc = firestore.collection("rewarded_ad_settings").document("global_config").get().await()
-            if (!doc.exists()) {
-                com.example.referral.RewardedAdSettingsConfig()
-            } else {
-                com.example.referral.RewardedAdSettingsConfig(
-                    configId = doc.getString("configId") ?: doc.id,
-                    isEnabled = doc.getBoolean("isEnabled") ?: true,
-                    requiredAdsCount = ((doc.get("requiredAdsCount") as? Number)?.toInt() ?: 3).coerceIn(1, 50),
-                    rewardDurationHours = ((doc.get("rewardDurationHours") as? Number)?.toInt() ?: 6).coerceIn(1, 168),
-                    verificationEndpointUrl = doc.getString("verificationEndpointUrl") ?: "",
-                    updatedBy = doc.getString("updatedBy") ?: ""
-                )
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.GET, "rewarded_ad_settings/global_config")
-            com.example.referral.RewardedAdSettingsConfig()
-        }
-    }
-
-    suspend fun saveRewardedAdSettings(settings: com.example.referral.RewardedAdSettingsConfig): Result<Unit> {
-        val path = "rewarded_ad_settings/global_config"
-        return try {
-            val user = auth.currentUser ?: return Result.failure(IllegalStateException("Admin session required."))
-            val adminEmail = (user.email ?: user.uid).take(160)
-            require(settings.requiredAdsCount in 1..50) { "Required ads count must be between 1 and 50." }
-            require(settings.rewardDurationHours in 1..168) { "Reward duration hours must be between 1 and 168." }
-            val url = settings.verificationEndpointUrl.trim()
-            if (url.isNotEmpty()) {
-                require(RevenueSyncClient.isValidTrustedBackendUrl(url)) {
-                    "Verification endpoint URL must be a valid external HTTPS URL."
-                }
-            }
-            val docRef = firestore.collection("rewarded_ad_settings").document("global_config")
-            val existing = docRef.get().await()
-            val payload = mutableMapOf<String, Any>(
-                "configId" to "global_config",
-                "isEnabled" to settings.isEnabled,
-                "requiredAdsCount" to settings.requiredAdsCount,
-                "rewardDurationHours" to settings.rewardDurationHours,
-                "verificationEndpointUrl" to url,
-                "updatedBy" to adminEmail,
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            if (existing.exists()) {
-                docRef.update(payload).await()
-            } else {
-                payload["createdAt"] = FieldValue.serverTimestamp()
-                docRef.set(payload).await()
-            }
-            logAdminAction(
-                "UPDATE_REWARDED_AD_SETTINGS",
-                "Updated rewarded ads: enabled=${settings.isEnabled}, ${settings.requiredAdsCount} ads -> ${settings.rewardDurationHours}h ad-free"
             )
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -2643,7 +2378,6 @@ class AdminRepository(
                             "approvedRewardsBdt" to exactAmount,
                             "pendingWithdrawalBdt" to 0.0,
                             "withdrawnBdt" to 0.0,
-                            "spentOnPremiumBdt" to 0.0,
                             "totalSuccessfulReferrals" to reward.eligibleReferralsCount.coerceAtLeast(0),
                             "createdAt" to nowServerTs,
                             "updatedAt" to nowServerTs
@@ -2794,7 +2528,6 @@ class AdminRepository(
                     approvedRewardsBdt = (doc.get("approvedRewardsBdt") as? Number)?.toDouble() ?: 0.0,
                     pendingWithdrawalBdt = (doc.get("pendingWithdrawalBdt") as? Number)?.toDouble() ?: 0.0,
                     withdrawnBdt = (doc.get("withdrawnBdt") as? Number)?.toDouble() ?: 0.0,
-                    spentOnPremiumBdt = (doc.get("spentOnPremiumBdt") as? Number)?.toDouble() ?: 0.0,
                     totalSuccessfulReferrals = (doc.get("totalSuccessfulReferrals") as? Number)?.toInt() ?: 0
                 )
             }
@@ -2997,6 +2730,438 @@ class AdminRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, "withdrawal_requests/${req.withdrawalId}")
+            Result.failure(e)
+        }
+    }
+
+    // --- Telegram Automation & Official Channel Management ---
+
+    suspend fun getTelegramSettings(): TelegramSettingsConfig {
+        return try {
+            val doc = firestore.collection("telegram_settings")
+                .document(TelegramConstants.SETTINGS_DOC_ID)
+                .get()
+                .await()
+            TelegramSettingsConfig.fromSnapshot(doc)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, "telegram_settings/${TelegramConstants.SETTINGS_DOC_ID}")
+            TelegramSettingsConfig()
+        }
+    }
+
+    suspend fun saveTelegramSettings(config: TelegramSettingsConfig): Result<Unit> {
+        val adminEmail = OwnerAccounts.resolveActorEmail(auth.currentUser)
+        val docRef = firestore.collection("telegram_settings").document(TelegramConstants.SETTINGS_DOC_ID)
+        return try {
+            val existing = docRef.get().await()
+            val payload = hashMapOf<String, Any?>(
+                "configId" to TelegramConstants.SETTINGS_DOC_ID,
+                "autoPublishEnabled" to config.autoPublishEnabled,
+                "autoUpdateEnabled" to config.autoUpdateEnabled,
+                "channelUsername" to config.channelUsername.trim().ifBlank { TelegramConstants.OFFICIAL_CHANNEL_USERNAME }.take(80),
+                "channelUrl" to config.channelUrl.trim().ifBlank { TelegramConstants.OFFICIAL_CHANNEL_URL }.take(300),
+                "communityUrl" to config.communityUrl.trim().ifBlank { TelegramConstants.OFFICIAL_COMMUNITY_URL }.take(300),
+                "backendEndpointUrl" to config.backendEndpointUrl.trim().take(500),
+                "unpublishPolicy" to config.unpublishPolicy.name,
+                "editFallbackPolicy" to config.editFallbackPolicy.name,
+                "includePoster" to config.includePoster,
+                "includeInlineButtons" to config.includeInlineButtons,
+                "brandHeader" to config.brandHeader.take(300),
+                "brandFooter" to config.brandFooter.take(400),
+                "movieTemplate" to config.movieTemplate.take(2000),
+                "seriesTemplate" to config.seriesTemplate.take(2000),
+                "seasonTemplate" to config.seasonTemplate.take(2000),
+                "episodeTemplate" to config.episodeTemplate.take(2000),
+                "watchButtonLabel" to config.watchButtonLabel.take(60),
+                "detailsButtonLabel" to config.detailsButtonLabel.take(60),
+                "appButtonLabel" to config.appButtonLabel.take(60),
+                "communityButtonLabel" to config.communityButtonLabel.take(60),
+                "watchUrlTemplate" to config.watchUrlTemplate.trim().take(400),
+                "detailsUrlTemplate" to config.detailsUrlTemplate.trim().take(400),
+                "openAppUrl" to config.openAppUrl.trim().take(400),
+                "updatedBy" to adminEmail.take(160),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (existing.exists()) {
+                docRef.update(payload).await()
+            } else {
+                payload["createdAt"] = FieldValue.serverTimestamp()
+                docRef.set(payload).await()
+            }
+            logAdminAction(
+                "TELEGRAM_UPDATE_SETTINGS",
+                "Saved Telegram config (autoPublish=${config.autoPublishEnabled}, autoUpdate=${config.autoUpdateEnabled}, unpublishPolicy=${config.unpublishPolicy.name})"
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "telegram_settings/${TelegramConstants.SETTINGS_DOC_ID}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getTelegramPosts(): List<TelegramPostRecord> {
+        return try {
+            val snap = firestore.collection("telegram_posts").get().await()
+            snap.documents.map { TelegramPostRecord.fromSnapshot(it) }
+                .sortedByDescending { maxOf(it.updatedAtMs, it.lastPublishedAtMs) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, "telegram_posts")
+            emptyList()
+        }
+    }
+
+    suspend fun getTelegramQueue(): List<TelegramQueueItem> {
+        return try {
+            val snap = firestore.collection("telegram_queue").get().await()
+            snap.documents.map { TelegramQueueItem.fromSnapshot(it) }
+                .sortedByDescending { it.updatedAtMs }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, "telegram_queue")
+            emptyList()
+        }
+    }
+
+    suspend fun getTelegramPublishLogs(): List<TelegramPublishLogRecord> {
+        return try {
+            val snap = firestore.collection("telegram_publish_logs").get().await()
+            snap.documents.map { TelegramPublishLogRecord.fromSnapshot(it) }
+                .sortedByDescending { it.createdAtMs }
+                .take(80)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, "telegram_publish_logs")
+            emptyList()
+        }
+    }
+
+    suspend fun getTelegramAnalytics(): TelegramAnalyticsSummary {
+        return try {
+            val doc = firestore.collection("telegram_analytics")
+                .document(TelegramConstants.ANALYTICS_DOC_ID)
+                .get()
+                .await()
+            TelegramAnalyticsSummary.fromSnapshot(doc)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, "telegram_analytics/${TelegramConstants.ANALYTICS_DOC_ID}")
+            TelegramAnalyticsSummary()
+        }
+    }
+
+    suspend fun testTelegramConnection(endpointUrl: String): Result<String> {
+        val token = runCatching { auth.currentUser?.getIdToken(false)?.await()?.token }.getOrNull().orEmpty()
+        return when (val res = TelegramBackendClient.invokeAction(endpointUrl, token, "TEST_CONNECTION")) {
+            is TelegramBackendResult.Success -> Result.success(res.message)
+            is TelegramBackendResult.NotConfigured -> Result.failure(IllegalStateException(res.reason))
+            is TelegramBackendResult.Failure -> Result.failure(IllegalStateException(res.errorMessage))
+        }
+    }
+
+    suspend fun triggerTelegramBackendAction(
+        action: String,
+        endpointUrl: String,
+        params: Map<String, Any?> = emptyMap()
+    ): Result<String> {
+        val token = runCatching { auth.currentUser?.getIdToken(false)?.await()?.token }.getOrNull().orEmpty()
+        return when (val res = TelegramBackendClient.invokeAction(endpointUrl, token, action, params)) {
+            is TelegramBackendResult.Success -> Result.success(res.message)
+            is TelegramBackendResult.NotConfigured -> Result.failure(IllegalStateException(res.reason))
+            is TelegramBackendResult.Failure -> Result.failure(IllegalStateException(res.errorMessage))
+        }
+    }
+
+    suspend fun enqueueOrTriggerTelegramPublish(
+        entityType: TelegramEntityType,
+        contentId: String,
+        seasonId: String = "",
+        episodeId: String = "",
+        title: String,
+        actionType: String,
+        scheduledAtMs: Long? = null
+    ): Result<String> {
+        val settings = getTelegramSettings()
+        val endpoint = settings.backendEndpointUrl.ifBlank { TelegramConstants.DEFAULT_BACKEND_ENDPOINT }
+        val token = runCatching { auth.currentUser?.getIdToken(false)?.await()?.token }.getOrNull().orEmpty()
+
+        if (token.isNotBlank() && RevenueSyncClient.isValidTrustedBackendUrl(endpoint)) {
+            val backendAction = when (actionType) {
+                "SYNC_UPDATE" -> "SYNC_UPDATE"
+                "MANUAL_DELETE" -> "MANUAL_DELETE_POST"
+                else -> "MANUAL_PUBLISH"
+            }
+            val backendResult = TelegramBackendClient.invokeAction(
+                endpointUrl = endpoint,
+                firebaseIdToken = token,
+                action = backendAction,
+                params = mapOf(
+                    "entityType" to entityType.name,
+                    "contentId" to contentId,
+                    "seasonId" to seasonId.ifBlank { null },
+                    "episodeId" to episodeId.ifBlank { null },
+                    "title" to title,
+                    "scheduledAtMs" to scheduledAtMs
+                )
+            )
+            if (backendResult is TelegramBackendResult.Success) {
+                return Result.success(backendResult.message)
+            }
+            if (backendAction == "MANUAL_DELETE_POST") {
+                return Result.failure(
+                    IllegalStateException(
+                        (backendResult as? TelegramBackendResult.Failure)?.errorMessage
+                            ?: "Backend endpoint unavailable to remove Telegram post."
+                    )
+                )
+            }
+        }
+
+        // Fallback: persist directly to idempotent Firestore telegram_queue so Cloud Function scheduler / cron processes it once available
+        return enqueueTelegramQueueFirestore(
+            entityType = entityType,
+            contentId = contentId,
+            seasonId = seasonId,
+            episodeId = episodeId,
+            title = title,
+            actionType = if (scheduledAtMs != null) "SCHEDULED_PUBLISH" else actionType,
+            scheduledAtMs = scheduledAtMs,
+            channelUsername = settings.channelUsername
+        )
+    }
+
+    suspend fun cancelTelegramScheduleFirestore(eventId: String, endpointUrl: String): Result<String> {
+        val token = runCatching { auth.currentUser?.getIdToken(false)?.await()?.token }.getOrNull().orEmpty()
+        if (token.isNotBlank() && RevenueSyncClient.isValidTrustedBackendUrl(endpointUrl)) {
+            val res = TelegramBackendClient.invokeAction(
+                endpointUrl = endpointUrl,
+                firebaseIdToken = token,
+                action = "CANCEL_SCHEDULE",
+                params = mapOf("eventId" to eventId)
+            )
+            if (res is TelegramBackendResult.Success) return Result.success(res.message)
+        }
+        return try {
+            val ref = firestore.collection("telegram_queue").document(eventId)
+            val snap = ref.get().await()
+            val postRecordId = snap.getString("postRecordId").orEmpty()
+            val nowTs = FieldValue.serverTimestamp()
+            ref.update(mapOf("status" to "CANCELLED", "completedAt" to nowTs, "updatedAt" to nowTs)).await()
+            if (postRecordId.isNotBlank()) {
+                val postRef = firestore.collection("telegram_posts").document(postRecordId)
+                val postSnap = postRef.get().await()
+                if (postSnap.exists() && postSnap.get("telegramMessageId") == null) {
+                    postRef.update(mapOf("publishingStatus" to "CANCELLED", "updatedAt" to nowTs)).await()
+                }
+            }
+            logAdminAction("TELEGRAM_CANCEL_SCHEDULE", "Cancelled Telegram schedule $eventId")
+            Result.success("Scheduled Telegram post cancelled.")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun rescheduleTelegramEventFirestore(
+        eventId: String,
+        scheduledAtMs: Long,
+        endpointUrl: String
+    ): Result<String> {
+        val token = runCatching { auth.currentUser?.getIdToken(false)?.await()?.token }.getOrNull().orEmpty()
+        if (token.isNotBlank() && RevenueSyncClient.isValidTrustedBackendUrl(endpointUrl)) {
+            val res = TelegramBackendClient.invokeAction(
+                endpointUrl = endpointUrl,
+                firebaseIdToken = token,
+                action = "RESCHEDULE_EVENT",
+                params = mapOf("eventId" to eventId, "scheduledAtMs" to scheduledAtMs)
+            )
+            if (res is TelegramBackendResult.Success) return Result.success(res.message)
+        }
+        return try {
+            val nowTs = FieldValue.serverTimestamp()
+            firestore.collection("telegram_queue").document(eventId).update(
+                mapOf(
+                    "actionType" to "SCHEDULED_PUBLISH",
+                    "status" to "SCHEDULED",
+                    "scheduledAtMs" to scheduledAtMs,
+                    "nextAttemptAtMs" to scheduledAtMs,
+                    "lastError" to null,
+                    "updatedAt" to nowTs
+                )
+            ).await()
+            logAdminAction("TELEGRAM_RESCHEDULE", "Rescheduled $eventId to ${TelegramBstTimeHelper.formatBst(scheduledAtMs)}")
+            Result.success("Rescheduled for ${TelegramBstTimeHelper.formatBst(scheduledAtMs)}.")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun retryTelegramEventFirestore(eventId: String, endpointUrl: String): Result<String> {
+        val token = runCatching { auth.currentUser?.getIdToken(false)?.await()?.token }.getOrNull().orEmpty()
+        if (token.isNotBlank() && RevenueSyncClient.isValidTrustedBackendUrl(endpointUrl)) {
+            val res = TelegramBackendClient.invokeAction(
+                endpointUrl = endpointUrl,
+                firebaseIdToken = token,
+                action = "RETRY_EVENT",
+                params = mapOf("eventId" to eventId)
+            )
+            if (res is TelegramBackendResult.Success) return Result.success(res.message)
+        }
+        return try {
+            val nowTs = FieldValue.serverTimestamp()
+            firestore.collection("telegram_queue").document(eventId).update(
+                mapOf(
+                    "status" to "PENDING",
+                    "nextAttemptAtMs" to System.currentTimeMillis(),
+                    "lastError" to null,
+                    "updatedAt" to nowTs
+                )
+            ).await()
+            logAdminAction("TELEGRAM_RETRY", "Queued manual retry for $eventId")
+            Result.success("Queued retry for $eventId.")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private suspend fun enqueueContentLifecycleBestEffort(
+        entityType: TelegramEntityType,
+        contentId: String,
+        seasonId: String = "",
+        episodeId: String = "",
+        title: String,
+        actionType: String
+    ) {
+        runCatching {
+            val settings = getTelegramSettings()
+            if (actionType == "AUTO_PUBLISH" && !settings.autoPublishEnabled) return
+            if (actionType == "SYNC_UPDATE" && !settings.autoUpdateEnabled) return
+            if (actionType == "UNPUBLISH_POLICY" && settings.unpublishPolicy == TelegramUnpublishPolicy.MANUAL_ONLY) return
+            enqueueTelegramQueueFirestore(
+                entityType = entityType,
+                contentId = contentId,
+                seasonId = seasonId,
+                episodeId = episodeId,
+                title = title,
+                actionType = actionType,
+                scheduledAtMs = null,
+                channelUsername = settings.channelUsername
+            )
+        }
+    }
+
+    private suspend fun enqueueTelegramQueueFirestore(
+        entityType: TelegramEntityType,
+        contentId: String,
+        seasonId: String,
+        episodeId: String,
+        title: String,
+        actionType: String,
+        scheduledAtMs: Long?,
+        channelUsername: String
+    ): Result<String> {
+        return try {
+            val actorEmail = OwnerAccounts.resolveActorEmail(auth.currentUser)
+            val postRecordId = TelegramPreviewFormatter.buildPostRecordId(entityType, contentId, seasonId, episodeId)
+            val isScheduled = scheduledAtMs != null && scheduledAtMs > System.currentTimeMillis() + 1000L
+            val status = if (isScheduled) "SCHEDULED" else "PENDING"
+            val idempotencyKey = "${actionType}_${postRecordId}_${scheduledAtMs ?: (System.currentTimeMillis() / 15_000L)}"
+            val eventRef = firestore.collection("telegram_queue").document()
+            val nowTs = FieldValue.serverTimestamp()
+            val cleanTitle = title.trim().ifBlank { contentId }.take(200)
+
+            eventRef.set(
+                hashMapOf<String, Any?>(
+                    "eventId" to eventRef.id,
+                    "idempotencyKey" to idempotencyKey,
+                    "postRecordId" to postRecordId,
+                    "contentId" to contentId,
+                    "seasonId" to seasonId.ifBlank { null },
+                    "episodeId" to episodeId.ifBlank { null },
+                    "entityType" to entityType.name,
+                    "title" to cleanTitle,
+                    "actionType" to actionType,
+                    "status" to status,
+                    "scheduledAtMs" to (if (isScheduled) scheduledAtMs else null),
+                    "nextAttemptAtMs" to (scheduledAtMs ?: System.currentTimeMillis()),
+                    "retryCount" to 0,
+                    "maxRetries" to 5,
+                    "lastError" to null,
+                    "createdBy" to actorEmail.take(160),
+                    "createdAt" to nowTs,
+                    "updatedAt" to nowTs
+                )
+            ).await()
+
+            val postRef = firestore.collection("telegram_posts").document(postRecordId)
+            val postSnap = postRef.get().await()
+            if (!postSnap.exists()) {
+                postRef.set(
+                    hashMapOf<String, Any?>(
+                        "postRecordId" to postRecordId,
+                        "contentId" to contentId,
+                        "seasonId" to seasonId.ifBlank { null },
+                        "episodeId" to episodeId.ifBlank { null },
+                        "entityType" to entityType.name,
+                        "title" to cleanTitle,
+                        "telegramChatId" to channelUsername,
+                        "telegramMessageId" to null,
+                        "publishingStatus" to status,
+                        "retryCount" to 0,
+                        "scheduledAtMs" to (if (isScheduled) scheduledAtMs else null),
+                        "lastActionBy" to actorEmail.take(160),
+                        "createdAt" to nowTs,
+                        "updatedAt" to nowTs
+                    )
+                ).await()
+            }
+
+            val logRef = firestore.collection("telegram_publish_logs").document()
+            logRef.set(
+                hashMapOf<String, Any?>(
+                    "logId" to logRef.id,
+                    "postRecordId" to postRecordId,
+                    "contentId" to contentId,
+                    "entityType" to entityType.name,
+                    "title" to cleanTitle,
+                    "actionType" to actionType,
+                    "status" to status,
+                    "telegramChatId" to channelUsername,
+                    "attemptNumber" to 0,
+                    "details" to if (isScheduled && scheduledAtMs != null) {
+                        "Scheduled for ${TelegramBstTimeHelper.formatBst(scheduledAtMs)}"
+                    } else {
+                        "Queued in telegram_queue ($actionType)"
+                    },
+                    "actorEmail" to actorEmail.take(160),
+                    "createdAt" to nowTs
+                )
+            ).await()
+
+            Result.success(
+                if (isScheduled && scheduledAtMs != null) {
+                    "Scheduled for ${TelegramBstTimeHelper.formatBst(scheduledAtMs)}."
+                } else {
+                    "Queued Telegram job ($actionType) for '$cleanTitle'."
+                }
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "telegram_queue")
             Result.failure(e)
         }
     }

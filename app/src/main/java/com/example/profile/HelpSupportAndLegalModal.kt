@@ -3,6 +3,7 @@ package com.example.profile
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -61,10 +62,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
+import com.example.R
 import com.example.support.FaqCenterSection
 import com.example.support.SupportFaqRecord
 import com.example.support.SupportNotificationRecord
@@ -442,7 +445,59 @@ fun HelpSupportAndLegalModal(
                                     Text("EMAIL GUDDI SUPPORT ($officialEmail)", fontFamily = BebasNeueFontFamily, fontSize = 14.sp)
                                 }
 
-                                // WhatsApp & Telegram buttons ONLY appear when official HTTPS URLs are configured (never private phone number)
+                                // Always available: GUDDI Official User Community (strictly separate from @GUDDIOfficial content channel)
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(GuddiBlack)
+                                        .border(1.dp, GuddiRedPrimary.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            TelegramCommunityHelper.openOfficialTelegramUrl(
+                                                context = context,
+                                                url = TelegramCommunityHelper.OFFICIAL_COMMUNITY_URL,
+                                                onError = onShowMessage
+                                            )
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                                        .testTag("support_official_community_btn")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Image(
+                                            painter = painterResource(id = R.drawable.ic_telegram_official),
+                                            contentDescription = "Telegram Official Icon",
+                                            modifier = Modifier.size(28.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = TelegramCommunityHelper.OFFICIAL_COMMUNITY_DISPLAY_NAME,
+                                                fontFamily = OutfitFontFamily,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 14.sp,
+                                                color = Color.White
+                                            )
+                                            Text(
+                                                text = "User help, discussions & updates • @GUDDIOfficial_Community",
+                                                fontFamily = OutfitFontFamily,
+                                                fontSize = 11.sp,
+                                                color = GuddiTextSecondary
+                                            )
+                                        }
+                                        Text(
+                                            text = "JOIN",
+                                            fontFamily = BebasNeueFontFamily,
+                                            fontSize = 14.sp,
+                                            color = GuddiRedPrimary
+                                        )
+                                    }
+                                }
+
+                                // WhatsApp & Channel links ONLY appear when official HTTPS URLs are configured
                                 if (validWhatsAppUrl != null) {
                                     Spacer(modifier = Modifier.height(10.dp))
                                     OutlinedButton(
@@ -470,22 +525,26 @@ fun HelpSupportAndLegalModal(
                                     Spacer(modifier = Modifier.height(10.dp))
                                     OutlinedButton(
                                         onClick = {
-                                            runCatching {
-                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(validTelegramUrl)))
-                                            }.onFailure {
-                                                onShowMessage("Unable to open official Telegram link.")
-                                            }
+                                            TelegramCommunityHelper.openOfficialTelegramUrl(
+                                                context = context,
+                                                url = validTelegramUrl,
+                                                onError = onShowMessage
+                                            )
                                         },
                                         shape = RoundedCornerShape(12.dp),
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF29B6F6)),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF24A1DE)),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(48.dp)
                                             .testTag("support_telegram_btn")
                                     ) {
-                                        Icon(imageVector = Icons.AutoMirrored.Filled.Send, contentDescription = "Telegram Channel", tint = Color(0xFF29B6F6), modifier = Modifier.size(18.dp))
+                                        Image(
+                                            painter = painterResource(id = R.drawable.ic_telegram_official),
+                                            contentDescription = "Telegram Channel Icon",
+                                            modifier = Modifier.size(20.dp)
+                                        )
                                         Spacer(modifier = Modifier.width(8.dp))
-                                        Text("OPEN OFFICIAL TELEGRAM CHANNEL", fontFamily = BebasNeueFontFamily, fontSize = 14.sp, color = Color(0xFF29B6F6))
+                                        Text("OPEN OFFICIAL TELEGRAM CHANNEL", fontFamily = BebasNeueFontFamily, fontSize = 14.sp, color = Color(0xFF24A1DE))
                                     }
                                 }
                             }

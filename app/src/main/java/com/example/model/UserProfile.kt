@@ -27,8 +27,7 @@ data class UserProfile(
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     val isAdFree: Boolean
-        get() = subscriptionTier.equals("VIP_AD_FREE", ignoreCase = true) ||
-            subscriptionTier.equals("Ultra VIP", ignoreCase = true)
+        get() = false
 
     fun toCreateMap(): Map<String, Any> {
         val raw: Map<String, Any?> = mapOf(
@@ -39,7 +38,7 @@ data class UserProfile(
             "countryCode" to countryCode.ifBlank { "+880" }.take(12),
             "isPhoneVerified" to isPhoneVerified,
             "agreedToTerms" to agreedToTerms,
-            "subscriptionTier" to if (subscriptionTier == "FREE" || subscriptionTier == "VIP_AD_FREE" || subscriptionTier == "Ultra VIP") subscriptionTier else "FREE",
+            "subscriptionTier" to "FREE",
             "createdAt" to FieldValue.serverTimestamp(),
             "updatedAt" to FieldValue.serverTimestamp()
         )

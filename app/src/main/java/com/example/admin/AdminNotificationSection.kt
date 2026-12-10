@@ -97,8 +97,7 @@ fun AdminNotificationSection(
     var announcementToPublish by remember { mutableStateOf<AnnouncementRecord?>(null) }
 
     // Confirm Delete Dialog
-    if (announcementToDelete != null) {
-        val target = announcementToDelete!!
+    announcementToDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { announcementToDelete = null },
             title = {
@@ -138,8 +137,7 @@ fun AdminNotificationSection(
     }
 
     // Confirm Publish Dialog
-    if (announcementToPublish != null) {
-        val target = announcementToPublish!!
+    announcementToPublish?.let { target ->
         AlertDialog(
             onDismissRequest = { announcementToPublish = null },
             title = {
@@ -453,7 +451,7 @@ fun AdminNotificationSection(
                                 value = deepLink,
                                 onValueChange = { deepLink = it },
                                 label = { Text("Deep Link (Optional)") },
-                                placeholder = { Text("e.g. guddi://content/movie_1 or guddi://wallet/subscription") },
+                                placeholder = { Text("e.g. guddi://content/movie_1 or guddi://wallet") },
                                 singleLine = true,
                                 colors = adminTextFieldColors(),
                                 shape = RoundedCornerShape(8.dp),
@@ -468,7 +466,7 @@ fun AdminNotificationSection(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 ShortcutButton("Content") { deepLink = "guddi://content/" }
-                                ShortcutButton("Wallet") { deepLink = "guddi://wallet/subscription" }
+                                ShortcutButton("Wallet") { deepLink = "guddi://wallet" }
                                 ShortcutButton("Referral") { deepLink = "guddi://referral" }
                                 ShortcutButton("Downloads") { deepLink = "guddi://downloads" }
                             }
