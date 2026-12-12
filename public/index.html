@@ -1187,7 +1187,160 @@
       .admin-layout { flex-direction: column; }
       .admin-sidebar { width: 100%; }
       .admin-main { padding: 20px; }
+      .downloads-drawer { width: calc(100vw - 24px); right: 12px; bottom: 12px; }
     }
+
+    /* TELEGRAM-STYLE MULTI-PART DOWNLOADS MANAGER */
+    .btn-downloads-header {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #38bdf8;
+      padding: 8px 14px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: var(--font-body);
+      transition: all 0.2s;
+    }
+    .btn-downloads-header:hover {
+      background: rgba(0, 136, 204, 0.35);
+      color: #FFFFFF;
+    }
+    .dl-count-badge {
+      background: #E50914;
+      color: #FFFFFF;
+      font-size: 11px;
+      font-weight: 800;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 9px;
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+    .downloads-drawer {
+      position: fixed;
+      right: 24px;
+      bottom: 24px;
+      width: 410px;
+      max-height: 75vh;
+      background: #10131C;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 16px;
+      box-shadow: 0 18px 50px rgba(0,0,0,0.75);
+      z-index: 2500;
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .downloads-drawer.open { display: flex; }
+    .downloads-drawer-header {
+      padding: 14px 16px;
+      background: #151A28;
+      border-bottom: 1px solid var(--border-dark);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .downloads-tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border-dark);
+      background: #0D1017;
+    }
+    .downloads-tab-btn {
+      flex: 1;
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--text-gray);
+      padding: 10px 8px;
+      font-family: var(--font-body);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .downloads-tab-btn.active {
+      color: #38bdf8;
+      border-bottom-color: #38bdf8;
+    }
+    .downloads-drawer-body {
+      padding: 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .dl-card {
+      background: #161B29;
+      border: 1px solid var(--border-dark);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .dl-card-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .dl-card-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #FFF;
+      line-height: 1.3;
+    }
+    .dl-card-meta {
+      font-size: 11px;
+      color: #38bdf8;
+      margin-top: 2px;
+    }
+    .dl-parts-bar-row {
+      display: flex;
+      gap: 4px;
+      width: 100%;
+    }
+    .dl-part-track {
+      flex: 1;
+      height: 5px;
+      background: #0A0D14;
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    .dl-part-fill {
+      height: 100%;
+      background: #38bdf8;
+      width: 0%;
+      transition: width 0.25s ease;
+    }
+    .dl-part-fill.paused { background: #6C7280; }
+    .dl-part-fill.completed { background: #4ade80; }
+    .dl-actions-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .dl-mini-btn {
+      background: #1E2436;
+      border: 1px solid rgba(255,255,255,0.1);
+      color: #E2E8F0;
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .dl-mini-btn:hover { background: #2B334D; }
+    .dl-mini-btn.primary { background: #0088CC; border-color: #38bdf8; color: #FFF; }
   </style>
 </head>
 <body>
@@ -1218,6 +1371,12 @@
           <span class="material-icons-round search-icon">search</span>
           <input type="text" id="public-search-input" class="search-input" placeholder="Search movies, series..." oninput="handleSearch(this.value)">
         </div>
+
+        <button type="button" id="header-downloads-btn" class="btn-downloads-header" onclick="toggleWebDownloadsDrawer()">
+          <span class="material-icons-round" style="font-size: 18px;">downloading</span>
+          <span>Downloads</span>
+          <span id="header-dl-badge" class="dl-count-badge">0</span>
+        </button>
 
         <a href="https://t.me/guddi_official" target="_blank" rel="noopener noreferrer" class="btn-telegram">
           <span class="material-icons-round" style="font-size: 18px;">telegram</span>
@@ -1401,6 +1560,29 @@
       </div>
     </div>
   </div>
+
+  <!-- TELEGRAM-STYLE MULTI-PART DOWNLOADS DRAWER -->
+  <aside class="downloads-drawer" id="web-downloads-drawer" aria-label="GUDDI Multi-Part Downloads">
+    <div class="downloads-drawer-header">
+      <div>
+        <div style="font-weight: 800; font-size: 14px; color: #FFF; display: flex; align-items: center; gap: 6px;">
+          <span class="material-icons-round" style="font-size: 18px; color: #38bdf8;">bolt</span>
+          <span>Telegram Multi-Part Downloader</span>
+        </div>
+        <div style="font-size: 11px; color: var(--text-gray);">4–8 Part Parallel Turbo Engine • 1GB–15GB+ Disk Streaming</div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 6px;">
+        <button type="button" class="dl-mini-btn" onclick="GuddiWebDownloader.clearAll()" title="Clear all downloads">Clear</button>
+        <button type="button" class="dl-mini-btn" onclick="toggleWebDownloadsDrawer(false)" title="Close">&times;</button>
+      </div>
+    </div>
+    <div class="downloads-tabs">
+      <button type="button" class="downloads-tab-btn active" id="dl-tab-active" onclick="GuddiWebDownloader.setTab('active')">ACTIVE (<span id="dl-count-active">0</span>)</button>
+      <button type="button" class="downloads-tab-btn" id="dl-tab-completed" onclick="GuddiWebDownloader.setTab('completed')">COMPLETED (<span id="dl-count-completed">0</span>)</button>
+      <button type="button" class="downloads-tab-btn" id="dl-tab-failed" onclick="GuddiWebDownloader.setTab('failed')">FAILED (<span id="dl-count-failed">0</span>)</button>
+    </div>
+    <div class="downloads-drawer-body" id="web-downloads-list"></div>
+  </aside>
 
   <!-- ==========================================================
        SECRET OWNER-ONLY ADMIN PORTAL ROOT
@@ -2358,14 +2540,29 @@
           closeModal("media-detail-modal");
           playVideo(ep.videoUrl || seriesItem.videoUrl, `${seriesItem.title} • Episode ${ep.epNum}: ${ep.title}`);
         };
+        const safeEpTitle = escapeHtml(ep.title || `Episode ${ep.epNum}`);
         item.innerHTML = `
           <div class="episode-num">E${ep.epNum}</div>
           <div class="episode-meta">
-            <div class="episode-title">${ep.title}</div>
-            <div class="episode-duration">${ep.duration} &bull; 1080p HD</div>
+            <div class="episode-title">${safeEpTitle}</div>
+            <div class="episode-duration">${escapeHtml(ep.duration || "45 min")} &bull; 1080p HD</div>
           </div>
+          <button type="button" class="dl-mini-btn primary ep-dl-btn" title="Multi-Part Download Episode">
+            <span class="material-icons-round" style="font-size: 16px; vertical-align: middle;">download</span>
+          </button>
           <span class="material-icons-round" style="color: var(--accent-red);">play_circle_filled</span>
         `;
+        const dlBtn = item.querySelector(".ep-dl-btn");
+        if (dlBtn) {
+          dlBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            GuddiWebDownloader.enqueueEpisode(
+              ep.epNum,
+              ep.title || `Episode ${ep.epNum}`,
+              ep.videoUrl || seriesItem.videoUrl || ""
+            );
+          });
+        }
         list.appendChild(item);
       });
     }
@@ -2394,9 +2591,851 @@
       }
     }
 
+    // Unified Telegram-Style Multi-Part Parallel Downloader (1GB–15GB+ Disk-Streaming Engine, Parity with Android)
+    const MultiPartSegmentPlanner = {
+      DEFAULT_PART_COUNT: 4,
+      MAX_PART_COUNT: 8,
+      MIN_MULTIPART_BYTES: 1024 * 1024,
+      LARGE_FILE_500MB_BYTES: 500 * 1024 * 1024,
+      HUGE_FILE_4GB_BYTES: 4 * 1024 * 1024 * 1024,
+      MAX_RAM_SAFE_BYTES: 512 * 1024 * 1024,
+      MAX_CONCURRENT_FILES: 3,
+
+      shouldUseMultiPart(totalBytes, supportsByteRanges) {
+        return Boolean(supportsByteRanges) && Number(totalBytes) >= this.MIN_MULTIPART_BYTES;
+      },
+
+      recommendedPartCount(totalBytes) {
+        const size = Number(totalBytes) || 0;
+        if (size < this.MIN_MULTIPART_BYTES) return 1;
+        if (size < this.LARGE_FILE_500MB_BYTES) return this.DEFAULT_PART_COUNT;
+        if (size < this.HUGE_FILE_4GB_BYTES) return 6;
+        return this.MAX_PART_COUNT;
+      },
+
+      createParts(totalBytes, partCount = this.DEFAULT_PART_COUNT) {
+        if (!totalBytes || totalBytes <= 0) return [];
+        const safeParts = Math.max(1, Math.min(this.MAX_PART_COUNT, partCount));
+        if (totalBytes < safeParts) {
+          return [{ partIndex: 0, startByte: 0, endByte: totalBytes - 1, downloadedBytes: 0 }];
+        }
+        const baseChunk = Math.floor(totalBytes / safeParts);
+        const remainder = totalBytes % safeParts;
+        const parts = [];
+        let cursor = 0;
+        for (let idx = 0; idx < safeParts; idx++) {
+          const size = baseChunk + (idx < remainder ? 1 : 0);
+          const end = Math.min(cursor + size - 1, totalBytes - 1);
+          parts.push({
+            partIndex: idx,
+            startByte: cursor,
+            endByte: end,
+            downloadedBytes: 0
+          });
+          cursor = end + 1;
+        }
+        return parts;
+      },
+
+      parseContentRangeTotal(headerVal) {
+        if (!headerVal || typeof headerVal !== "string") return null;
+        const slashIdx = headerVal.lastIndexOf("/");
+        if (slashIdx === -1 || slashIdx === headerVal.length - 1) return null;
+        const token = headerVal.slice(slashIdx + 1).trim();
+        if (token === "*") return null;
+        const parsed = Number(token);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+      },
+
+      supportsAcceptRanges(acceptRangesHeader, statusCode) {
+        if (statusCode === 206) return true;
+        return typeof acceptRangesHeader === "string" && acceptRangesHeader.trim().toLowerCase() === "bytes";
+      }
+    };
+
+    const GuddiWebDownloader = {
+      DB_NAME: "guddi_web_downloads_db",
+      STORE_NAME: "downloads",
+      items: new Map(),
+      partBlobs: new Map(),
+      diskTargets: new Map(),
+      pickedFileHandles: new Map(),
+      controllers: new Map(),
+      activeTab: "active",
+      runningCount: 0,
+      queue: [],
+
+      async init() {
+        await this.loadFromIndexedDb();
+        this.render();
+      },
+
+      openDb() {
+        return new Promise((resolve) => {
+          if (!window.indexedDB) {
+            resolve(null);
+            return;
+          }
+          const req = indexedDB.open(this.DB_NAME, 1);
+          req.onupgradeneeded = (ev) => {
+            const db = ev.target.result;
+            if (!db.objectStoreNames.contains(this.STORE_NAME)) {
+              db.createObjectStore(this.STORE_NAME, { keyPath: "downloadId" });
+            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null);
+        });
+      },
+
+      async saveRecord(record) {
+        if (!record || !record.downloadId) return;
+        this.items.set(record.downloadId, record);
+        const idb = await this.openDb();
+        if (!idb) return;
+        const persistChunks = record.storageMode === "memory"
+          ? (this.partBlobs.get(record.downloadId) || null)
+          : null;
+        const tx = idb.transaction(this.STORE_NAME, "readwrite");
+        tx.objectStore(this.STORE_NAME).put({
+          ...record,
+          chunks: persistChunks
+        });
+      },
+
+      async loadFromIndexedDb() {
+        const idb = await this.openDb();
+        if (!idb) return;
+        await new Promise((resolve) => {
+          const tx = idb.transaction(this.STORE_NAME, "readonly");
+          const req = tx.objectStore(this.STORE_NAME).getAll();
+          req.onsuccess = () => {
+            (req.result || []).forEach(row => {
+              const { chunks, ...meta } = row;
+              if (meta.status === "DOWNLOADING") {
+                meta.status = "PAUSED";
+                meta.speedBytesPerSec = 0;
+              }
+              this.items.set(meta.downloadId, meta);
+              if (chunks) {
+                this.partBlobs.set(meta.downloadId, chunks);
+              }
+            });
+            resolve();
+          };
+          req.onerror = () => resolve();
+        });
+      },
+
+      formatBytes(bytes) {
+        if (!bytes || bytes <= 0) return "0 MB";
+        const gb = bytes / (1024 * 1024 * 1024);
+        if (gb >= 1) return `${gb.toFixed(2)} GB`;
+        return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+      },
+
+      formatEta(seconds) {
+        if (seconds == null || seconds < 0) return "--";
+        const mins = Math.floor(seconds / 60);
+        const secs = Math.floor(seconds % 60);
+        return mins > 0 ? `${mins}m ${secs}s left` : `${secs}s left`;
+      },
+
+      sanitizeFilename(name) {
+        return String(name || "GUDDI_Video").replace(/[^a-zA-Z0-9._\- ]/g, "_").trim() || "GUDDI_Video";
+      },
+
+      setTab(tab) {
+        this.activeTab = tab;
+        document.querySelectorAll(".downloads-tab-btn").forEach(btn => btn.classList.remove("active"));
+        const activeBtn = document.getElementById(`dl-tab-${tab}`);
+        if (activeBtn) activeBtn.classList.add("active");
+        this.render();
+      },
+
+      async prepareDiskTarget(downloadId, filename, totalBytes) {
+        const existingTarget = this.diskTargets.get(downloadId);
+        if (existingTarget) {
+          if (!existingTarget.writable && existingTarget.handle?.createWritable) {
+            existingTarget.writable = await existingTarget.handle.createWritable({ keepExistingData: true });
+            existingTarget.writeChain = Promise.resolve();
+          }
+          if (existingTarget.writable) return existingTarget;
+        }
+
+        const pickedHandle = this.pickedFileHandles.get(downloadId);
+        if (pickedHandle && typeof pickedHandle.createWritable === "function") {
+          const writable = await pickedHandle.createWritable({ keepExistingData: true });
+          const target = { mode: "fsa", handle: pickedHandle, writable, writeChain: Promise.resolve(), opfsName: null };
+          this.diskTargets.set(downloadId, target);
+          return target;
+        }
+
+        if (navigator.storage && typeof navigator.storage.getDirectory === "function") {
+          try {
+            let hasQuota = true;
+            if (typeof navigator.storage.estimate === "function" && totalBytes > 0) {
+              const est = await navigator.storage.estimate();
+              const remainingQuota = Math.max(0, (est.quota || 0) - (est.usage || 0));
+              if (remainingQuota > 0 && remainingQuota < totalBytes * 1.05) {
+                hasQuota = false;
+              }
+            }
+            if (hasQuota) {
+              const root = await navigator.storage.getDirectory();
+              const opfsName = `${this.sanitizeFilename(downloadId)}_${filename}`;
+              const fileHandle = await root.getFileHandle(opfsName, { create: true });
+              const writable = await fileHandle.createWritable({ keepExistingData: true });
+              const target = { mode: "opfs", handle: fileHandle, writable, writeChain: Promise.resolve(), opfsName };
+              this.diskTargets.set(downloadId, target);
+              return target;
+            }
+          } catch (_) {
+            // Fall through cleanly if OPFS unavailable
+          }
+        }
+        return null;
+      },
+
+      writeToDiskTarget(target, offset, uint8Chunk) {
+        target.writeChain = target.writeChain.then(async () => {
+          await target.writable.write({ type: "write", position: offset, data: uint8Chunk });
+        });
+        return target.writeChain;
+      },
+
+      async closeAndCleanupDiskTarget(downloadId, abortOnly = false) {
+        const target = this.diskTargets.get(downloadId);
+        if (!target) return null;
+        try {
+          await target.writeChain.catch(() => {});
+          if (target.writable) {
+            if (abortOnly && typeof target.writable.abort === "function") {
+              await target.writable.abort();
+            } else {
+              await target.writable.close();
+            }
+            target.writable = null;
+          }
+        } catch (_) {}
+
+        if (abortOnly && target.mode === "opfs" && target.opfsName && navigator.storage?.getDirectory) {
+          try {
+            const root = await navigator.storage.getDirectory();
+            await root.removeEntry(target.opfsName);
+          } catch (_) {}
+          this.diskTargets.delete(downloadId);
+        }
+        return target;
+      },
+
+      enqueueEpisode(epNum, epTitle, videoUrl) {
+        if (!selectedActiveItem) return;
+        this.enqueue(selectedActiveItem, `ep_${epNum}`, `Episode ${epNum}: ${epTitle}`, videoUrl || selectedActiveItem.videoUrl);
+      },
+
+      async enqueue(mediaItem, episodeId = null, subtitle = "", overrideUrl = null) {
+        const videoUrl = String(overrideUrl || mediaItem.videoUrl || "").trim();
+        if (!/^https?:\/\//i.test(videoUrl)) {
+          alert("No downloadable HTTP/HTTPS stream URL is configured for this title yet.");
+          return;
+        }
+        const downloadId = `${mediaItem.id}_${episodeId || "movie"}_${mediaItem.quality || "1080p"}`;
+        const existing = this.items.get(downloadId);
+        if (existing) {
+          if (existing.status === "COMPLETED") {
+            toggleWebDownloadsDrawer(true);
+            this.setTab("completed");
+            return;
+          }
+          if (existing.status === "PAUSED") {
+            toggleWebDownloadsDrawer(true);
+            this.resume(downloadId);
+            return;
+          }
+          if (existing.status === "DOWNLOADING") {
+            toggleWebDownloadsDrawer(true);
+            this.setTab("active");
+            return;
+          }
+        }
+
+        // Prompt File System Access Save Picker inside click gesture so 1GB–15GB+ files stream straight to disk with 0 RAM spike
+        if (typeof window.showSaveFilePicker === "function") {
+          try {
+            const handle = await window.showSaveFilePicker({
+              suggestedName: `${this.sanitizeFilename(mediaItem.title)}.mp4`,
+              types: [{ description: "MP4 Video", accept: { "video/mp4": [".mp4"] } }]
+            });
+            this.pickedFileHandles.set(downloadId, handle);
+          } catch (pickErr) {
+            if (pickErr && pickErr.name === "AbortError") {
+              return;
+            }
+          }
+        }
+
+        const record = {
+          downloadId,
+          contentId: mediaItem.id,
+          episodeId,
+          title: mediaItem.title,
+          subtitle: subtitle || mediaItem.contentType || "MOVIE",
+          quality: mediaItem.quality || "1080p HD",
+          videoUrl,
+          status: "DOWNLOADING",
+          storageMode: this.pickedFileHandles.has(downloadId) ? "fsa" : "auto",
+          isMultiPart: false,
+          partCount: 1,
+          parts: [],
+          downloadedBytes: 0,
+          totalBytes: 0,
+          speedBytesPerSec: 0,
+          etaSeconds: -1,
+          errorMessage: null,
+          updatedAt: Date.now()
+        };
+
+        this.partBlobs.set(downloadId, {});
+        this.saveRecord(record);
+        toggleWebDownloadsDrawer(true);
+        this.setTab("active");
+        this.scheduleRun(downloadId);
+      },
+
+      scheduleRun(downloadId) {
+        if (!this.queue.includes(downloadId)) {
+          this.queue.push(downloadId);
+        }
+        this.pumpQueue();
+      },
+
+      pumpQueue() {
+        while (this.runningCount < MultiPartSegmentPlanner.MAX_CONCURRENT_FILES && this.queue.length > 0) {
+          const nextId = this.queue.shift();
+          const rec = this.items.get(nextId);
+          if (!rec || rec.status !== "DOWNLOADING") continue;
+          this.runningCount++;
+          this.executeDownload(nextId).finally(() => {
+            this.runningCount = Math.max(0, this.runningCount - 1);
+            this.pumpQueue();
+          });
+        }
+      },
+
+      async probeRemote(url, signal) {
+        try {
+          const headRes = await fetch(url, { method: "HEAD", mode: "cors", signal });
+          if (headRes.ok) {
+            const len = Number(headRes.headers.get("content-length") || 0);
+            const accepts = MultiPartSegmentPlanner.supportsAcceptRanges(headRes.headers.get("accept-ranges"), headRes.status);
+            if (len > 0) return { totalBytes: len, supportsByteRanges: accepts };
+          }
+        } catch (err) {
+          if (err && err.name === "AbortError") throw err;
+        }
+
+        const rangeRes = await fetch(url, {
+          method: "GET",
+          mode: "cors",
+          headers: { Range: "bytes=0-0" },
+          signal
+        });
+        if (!rangeRes.ok && rangeRes.status !== 206) {
+          throw new Error(`Server returned HTTP ${rangeRes.status}`);
+        }
+        const accepts = MultiPartSegmentPlanner.supportsAcceptRanges(rangeRes.headers.get("accept-ranges"), rangeRes.status);
+        const total = MultiPartSegmentPlanner.parseContentRangeTotal(rangeRes.headers.get("content-range"))
+          || Number(rangeRes.headers.get("content-length") || 0);
+        try { await rangeRes.body?.cancel(); } catch (_) {}
+        return { totalBytes: total, supportsByteRanges: accepts };
+      },
+
+      async executeDownload(downloadId) {
+        const rec = this.items.get(downloadId);
+        if (!rec) return;
+
+        const controller = new AbortController();
+        this.controllers.set(downloadId, controller);
+
+        try {
+          const probe = await this.probeRemote(rec.videoUrl, controller.signal);
+          const safeFilename = `${this.sanitizeFilename(rec.title)}.mp4`;
+          const diskTarget = await this.prepareDiskTarget(downloadId, safeFilename, probe.totalBytes);
+
+          // Multi-GB protection: never load >= 512 MB into JS RAM if disk-streaming API isn't available
+          if (!diskTarget && (probe.totalBytes <= 0 || probe.totalBytes >= MultiPartSegmentPlanner.MAX_RAM_SAFE_BYTES)) {
+            this.triggerDirectBrowserSave(rec.videoUrl, safeFilename);
+            rec.status = "COMPLETED";
+            rec.totalBytes = probe.totalBytes || 0;
+            rec.downloadedBytes = probe.totalBytes || 0;
+            rec.storageMode = "browser_native";
+            rec.speedBytesPerSec = 0;
+            rec.etaSeconds = 0;
+            rec.subtitle = `${rec.subtitle} • Handed off to Browser Disk Manager (${this.formatBytes(probe.totalBytes)})`;
+            await this.saveRecord(rec);
+            this.render();
+            return;
+          }
+
+          rec.storageMode = diskTarget ? diskTarget.mode : "memory";
+
+          if (MultiPartSegmentPlanner.shouldUseMultiPart(probe.totalBytes, probe.supportsByteRanges)) {
+            try {
+              await this.runMultiPartTransfer(downloadId, probe.totalBytes, controller.signal, diskTarget);
+            } catch (mpErr) {
+              if (mpErr && mpErr.isRangeUnsupported) {
+                const current = this.items.get(downloadId);
+                if (!current || current.status !== "DOWNLOADING") return;
+                current.parts = [];
+                this.partBlobs.set(downloadId, {});
+                await this.runSingleStreamTransfer(downloadId, probe.totalBytes, controller.signal, diskTarget);
+              } else {
+                throw mpErr;
+              }
+            }
+          } else {
+            await this.runSingleStreamTransfer(downloadId, probe.totalBytes, controller.signal, diskTarget);
+          }
+        } catch (err) {
+          if (err && err.name === "AbortError") {
+            return;
+          }
+          // CORS or third-party host restriction fallback -> native browser disk download manager
+          const latest = this.items.get(downloadId);
+          if (latest && latest.status === "DOWNLOADING") {
+            const isCorsOrNetwork = err instanceof TypeError;
+            if (isCorsOrNetwork) {
+              await this.closeAndCleanupDiskTarget(downloadId, true);
+              this.triggerDirectBrowserSave(latest.videoUrl, `${this.sanitizeFilename(latest.title)}.mp4`);
+              latest.status = "COMPLETED";
+              latest.storageMode = "browser_native";
+              latest.errorMessage = null;
+              latest.speedBytesPerSec = 0;
+              latest.etaSeconds = 0;
+              latest.subtitle = `${latest.subtitle} • Handed off to browser download`;
+              await this.saveRecord(latest);
+              this.render();
+            } else {
+              latest.status = "FAILED";
+              latest.speedBytesPerSec = 0;
+              latest.etaSeconds = -1;
+              latest.errorMessage = err?.message || "Download failed. Tap Retry.";
+              await this.saveRecord(latest);
+              this.render();
+            }
+          }
+        } finally {
+          this.controllers.delete(downloadId);
+        }
+      },
+
+      async runMultiPartTransfer(downloadId, totalBytes, signal, diskTarget) {
+        const rec = this.items.get(downloadId);
+        if (!rec) return;
+
+        const targetPartCount = MultiPartSegmentPlanner.recommendedPartCount(totalBytes);
+        if (!rec.parts || rec.parts.length !== targetPartCount || rec.totalBytes !== totalBytes) {
+          rec.parts = MultiPartSegmentPlanner.createParts(totalBytes, targetPartCount);
+          rec.totalBytes = totalBytes;
+          rec.partCount = rec.parts.length;
+          rec.isMultiPart = true;
+          this.partBlobs.set(downloadId, {});
+        }
+
+        const chunkMap = this.partBlobs.get(downloadId) || {};
+        this.partBlobs.set(downloadId, chunkMap);
+
+        let lastTickAt = Date.now();
+        let lastBytes = rec.parts.reduce((acc, p) => acc + p.downloadedBytes, 0);
+
+        const ticker = setInterval(() => {
+          const current = this.items.get(downloadId);
+          if (!current || current.status !== "DOWNLOADING") return;
+          const totalDone = current.parts.reduce((acc, p) => acc + p.downloadedBytes, 0);
+          const now = Date.now();
+          const dt = Math.max(1, (now - lastTickAt) / 1000);
+          const speed = Math.max(0, (totalDone - lastBytes) / dt);
+          current.downloadedBytes = totalDone;
+          current.speedBytesPerSec = speed;
+          current.etaSeconds = speed > 0 ? Math.max(0, (totalBytes - totalDone) / speed) : -1;
+          current.updatedAt = now;
+          lastTickAt = now;
+          lastBytes = totalDone;
+          this.render();
+        }, 350);
+
+        try {
+          await Promise.all(
+            rec.parts.map(async (part) => {
+              const partLen = part.endByte - part.startByte + 1;
+              let attempt = 0;
+              const maxRetries = 4;
+
+              while (!signal.aborted) {
+                if (diskTarget) {
+                  if (part.downloadedBytes >= partLen) return;
+                } else {
+                  if (part.downloadedBytes >= partLen && chunkMap[part.partIndex]) return;
+                }
+
+                const alreadyDone = diskTarget
+                  ? Math.min(partLen, part.downloadedBytes || 0)
+                  : (chunkMap[part.partIndex] ? chunkMap[part.partIndex].byteLength : 0);
+                const startOffset = part.startByte + alreadyDone;
+                if (startOffset > part.endByte) {
+                  part.downloadedBytes = partLen;
+                  return;
+                }
+
+                try {
+                  const res = await fetch(rec.videoUrl, {
+                    method: "GET",
+                    mode: "cors",
+                    headers: { Range: `bytes=${startOffset}-${part.endByte}` },
+                    signal
+                  });
+                  if (res.status !== 206) {
+                    try { await res.body?.cancel(); } catch (_) {}
+                    const rangeErr = new Error(`HTTP ${res.status} on multi-part segment`);
+                    rangeErr.isRangeUnsupported = true;
+                    throw rangeErr;
+                  }
+
+                  const reader = res.body.getReader();
+                  const pieces = (!diskTarget && chunkMap[part.partIndex]) ? [new Uint8Array(chunkMap[part.partIndex])] : [];
+                  let received = alreadyDone;
+
+                  while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    if (diskTarget) {
+                      await this.writeToDiskTarget(diskTarget, part.startByte + received, value);
+                      received += value.byteLength;
+                      part.downloadedBytes = Math.min(partLen, received);
+                    } else {
+                      pieces.push(value);
+                      received += value.byteLength;
+                      part.downloadedBytes = Math.min(partLen, received);
+                    }
+                  }
+
+                  if (!diskTarget) {
+                    const merged = new Uint8Array(received);
+                    let pos = 0;
+                    for (const piece of pieces) {
+                      merged.set(piece, pos);
+                      pos += piece.byteLength;
+                    }
+                    chunkMap[part.partIndex] = merged.buffer;
+                  }
+                  if (received >= partLen) {
+                    part.downloadedBytes = partLen;
+                    return;
+                  }
+                  throw new Error(`Segment ${part.partIndex} ended early at ${received}/${partLen}`);
+                } catch (segErr) {
+                  if (signal.aborted || (segErr && (segErr.name === "AbortError" || segErr.isRangeUnsupported))) {
+                    throw segErr;
+                  }
+                  attempt++;
+                  if (attempt > maxRetries) throw segErr;
+                  await new Promise(r => setTimeout(r, Math.min(8000, attempt * 1500)));
+                }
+              }
+            })
+          );
+        } finally {
+          clearInterval(ticker);
+        }
+
+        const latest = this.items.get(downloadId);
+        if (!latest) return;
+        if (latest.status !== "DOWNLOADING") {
+          await this.saveRecord(latest);
+          this.render();
+          return;
+        }
+
+        if (diskTarget) {
+          await this.closeAndCleanupDiskTarget(downloadId, false);
+        }
+        latest.status = "COMPLETED";
+        latest.downloadedBytes = totalBytes;
+        latest.speedBytesPerSec = 0;
+        latest.etaSeconds = 0;
+        await this.saveRecord(latest);
+        this.render();
+        this.saveCompletedFileToDevice(downloadId);
+      },
+
+      async runSingleStreamTransfer(downloadId, totalBytes, signal, diskTarget) {
+        const rec = this.items.get(downloadId);
+        if (!rec) return;
+        rec.isMultiPart = false;
+        rec.partCount = 1;
+        rec.totalBytes = totalBytes || 0;
+
+        const res = await fetch(rec.videoUrl, { method: "GET", mode: "cors", signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const contentLen = Number(res.headers.get("content-length") || totalBytes || 0);
+        rec.totalBytes = contentLen;
+
+        const reader = res.body.getReader();
+        const pieces = [];
+        let received = 0;
+        let lastTick = Date.now();
+        let lastBytes = 0;
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (diskTarget) {
+            await this.writeToDiskTarget(diskTarget, received, value);
+          } else {
+            pieces.push(value);
+          }
+          received += value.byteLength;
+          const now = Date.now();
+          if (now - lastTick >= 350) {
+            const speed = ((received - lastBytes) * 1000) / Math.max(1, now - lastTick);
+            rec.downloadedBytes = received;
+            rec.speedBytesPerSec = speed;
+            rec.etaSeconds = contentLen > 0 && speed > 0 ? (contentLen - received) / speed : -1;
+            lastTick = now;
+            lastBytes = received;
+            this.render();
+          }
+        }
+
+        const latest = this.items.get(downloadId);
+        if (!latest || latest.status !== "DOWNLOADING") return;
+
+        if (diskTarget) {
+          await this.closeAndCleanupDiskTarget(downloadId, false);
+        } else {
+          const merged = new Uint8Array(received);
+          let pos = 0;
+          for (const piece of pieces) {
+            merged.set(piece, pos);
+            pos += piece.byteLength;
+          }
+          this.partBlobs.set(downloadId, { 0: merged.buffer });
+        }
+
+        latest.status = "COMPLETED";
+        latest.downloadedBytes = received;
+        latest.totalBytes = contentLen || received;
+        latest.speedBytesPerSec = 0;
+        latest.etaSeconds = 0;
+        await this.saveRecord(latest);
+        this.render();
+        this.saveCompletedFileToDevice(downloadId);
+      },
+
+      pause(downloadId) {
+        const rec = this.items.get(downloadId);
+        if (!rec) return;
+        rec.status = "PAUSED";
+        rec.speedBytesPerSec = 0;
+        const ctrl = this.controllers.get(downloadId);
+        if (ctrl) ctrl.abort();
+        this.saveRecord(rec);
+        this.render();
+      },
+
+      resume(downloadId) {
+        const rec = this.items.get(downloadId);
+        if (!rec || rec.status === "COMPLETED") return;
+        rec.status = "DOWNLOADING";
+        rec.errorMessage = null;
+        this.saveRecord(rec);
+        this.render();
+        this.scheduleRun(downloadId);
+      },
+
+      async remove(downloadId) {
+        const ctrl = this.controllers.get(downloadId);
+        if (ctrl) ctrl.abort();
+        await this.closeAndCleanupDiskTarget(downloadId, true);
+        this.pickedFileHandles.delete(downloadId);
+        this.items.delete(downloadId);
+        this.partBlobs.delete(downloadId);
+        const idb = await this.openDb();
+        if (idb) {
+          const tx = idb.transaction(this.STORE_NAME, "readwrite");
+          tx.objectStore(this.STORE_NAME).delete(downloadId);
+        }
+        this.render();
+      },
+
+      async clearAll() {
+        for (const ctrl of this.controllers.values()) ctrl.abort();
+        this.controllers.clear();
+        for (const id of Array.from(this.diskTargets.keys())) {
+          await this.closeAndCleanupDiskTarget(id, true);
+        }
+        this.pickedFileHandles.clear();
+        this.queue = [];
+        this.items.clear();
+        this.partBlobs.clear();
+        const idb = await this.openDb();
+        if (idb) {
+          const tx = idb.transaction(this.STORE_NAME, "readwrite");
+          tx.objectStore(this.STORE_NAME).clear();
+        }
+        this.render();
+      },
+
+      async saveCompletedFileToDevice(downloadId) {
+        const rec = this.items.get(downloadId);
+        if (!rec) return;
+
+        // FSA targets already wrote directly to the user's chosen disk file
+        const diskTarget = this.diskTargets.get(downloadId);
+        if (diskTarget) {
+          if (diskTarget.mode === "fsa") {
+            return;
+          }
+          if (diskTarget.mode === "opfs" && diskTarget.handle?.getFile) {
+            try {
+              const diskFile = await diskTarget.handle.getFile();
+              const objectUrl = URL.createObjectURL(diskFile);
+              this.triggerDirectBrowserSave(objectUrl, `${this.sanitizeFilename(rec.title)}.mp4`);
+              setTimeout(() => URL.revokeObjectURL(objectUrl), 120_000);
+              return;
+            } catch (_) {}
+          }
+        }
+
+        const chunkMap = this.partBlobs.get(downloadId);
+        if (!chunkMap || Object.keys(chunkMap).length === 0) {
+          this.triggerDirectBrowserSave(rec.videoUrl, `${this.sanitizeFilename(rec.title)}.mp4`);
+          return;
+        }
+        const orderedKeys = Object.keys(chunkMap).map(Number).sort((a, b) => a - b);
+        const blobParts = orderedKeys.map(k => new Uint8Array(chunkMap[k]));
+        const blob = new Blob(blobParts, { type: "video/mp4" });
+        const objectUrl = URL.createObjectURL(blob);
+        this.triggerDirectBrowserSave(objectUrl, `${this.sanitizeFilename(rec.title)}.mp4`);
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+      },
+
+      triggerDirectBrowserSave(url, filename) {
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        a.rel = "noopener noreferrer";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      },
+
+      render() {
+        const all = Array.from(this.items.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+        const active = all.filter(i => i.status === "DOWNLOADING" || i.status === "PAUSED");
+        const completed = all.filter(i => i.status === "COMPLETED");
+        const failed = all.filter(i => i.status === "FAILED");
+
+        const badge = document.getElementById("header-dl-badge");
+        if (badge) {
+          badge.innerText = active.length;
+          badge.style.display = active.length > 0 ? "inline-flex" : "none";
+        }
+        const cAct = document.getElementById("dl-count-active");
+        const cComp = document.getElementById("dl-count-completed");
+        const cFail = document.getElementById("dl-count-failed");
+        if (cAct) cAct.innerText = active.length;
+        if (cComp) cComp.innerText = completed.length;
+        if (cFail) cFail.innerText = failed.length;
+
+        const list = document.getElementById("web-downloads-list");
+        if (!list) return;
+
+        const targetList = this.activeTab === "completed" ? completed : (this.activeTab === "failed" ? failed : active);
+        if (targetList.length === 0) {
+          list.innerHTML = `<div style="text-align: center; padding: 28px 12px; color: var(--text-muted); font-size: 13px;">No items in this tab yet. Open any movie or episode and click Download.</div>`;
+          return;
+        }
+
+        list.innerHTML = targetList.map(rec => {
+          const pct = rec.totalBytes > 0 ? Math.min(100, Math.round((rec.downloadedBytes / rec.totalBytes) * 100)) : (rec.status === "COMPLETED" ? 100 : 0);
+          const modeLabel = rec.isMultiPart ? `${rec.partCount}-Part Turbo` : "Streaming";
+          const speedLabel = rec.speedBytesPerSec > 0 ? `${this.formatBytes(rec.speedBytesPerSec)}/s` : "Connecting...";
+          const etaLabel = this.formatEta(rec.etaSeconds);
+          const metaLine = rec.status === "DOWNLOADING"
+            ? `${pct}% • ${modeLabel} • ${speedLabel} • ${etaLabel}`
+            : (rec.status === "PAUSED"
+              ? `Paused at ${pct}% • ${this.formatBytes(rec.downloadedBytes)} / ${this.formatBytes(rec.totalBytes)}`
+              : (rec.status === "COMPLETED"
+                ? `Completed • ${this.formatBytes(rec.totalBytes || rec.downloadedBytes)}`
+                : escapeHtml(rec.errorMessage || "Failed")));
+
+          const segs = rec.isMultiPart && rec.parts.length > 0
+            ? rec.parts.map(p => {
+                const len = Math.max(1, p.endByte - p.startByte + 1);
+                const pPct = Math.min(100, Math.round((p.downloadedBytes / len) * 100));
+                const cls = rec.status === "PAUSED" ? "paused" : (rec.status === "COMPLETED" ? "completed" : "");
+                return `<div class="dl-part-track"><div class="dl-part-fill ${cls}" style="width: ${pPct}%;"></div></div>`;
+              }).join("")
+            : `<div class="dl-part-track"><div class="dl-part-fill ${rec.status === "PAUSED" ? "paused" : (rec.status === "COMPLETED" ? "completed" : "")}" style="width: ${pct}%;"></div></div>`;
+
+          let actionBtns = "";
+          if (rec.status === "DOWNLOADING") {
+            actionBtns += `<button type="button" class="dl-mini-btn" data-dl-action="pause">Pause</button>`;
+          } else if (rec.status === "PAUSED") {
+            actionBtns += `<button type="button" class="dl-mini-btn primary" data-dl-action="resume">Resume</button>`;
+          } else if (rec.status === "FAILED") {
+            actionBtns += `<button type="button" class="dl-mini-btn primary" data-dl-action="resume">Retry</button>`;
+          } else if (rec.status === "COMPLETED") {
+            actionBtns += `<button type="button" class="dl-mini-btn primary" data-dl-action="save">Save MP4</button>`;
+          }
+          actionBtns += `<button type="button" class="dl-mini-btn" data-dl-action="remove">Remove</button>`;
+
+          return `
+            <div class="dl-card" data-dl-id="${escapeHtml(rec.downloadId)}">
+              <div class="dl-card-top">
+                <div>
+                  <div class="dl-card-title">${escapeHtml(rec.title)}</div>
+                  <div style="font-size: 11px; color: var(--text-gray);">${escapeHtml(rec.subtitle)} • ${escapeHtml(rec.quality)}</div>
+                  <div class="dl-card-meta">${metaLine}</div>
+                </div>
+              </div>
+              <div class="dl-parts-bar-row">${segs}</div>
+              <div class="dl-actions-row">${actionBtns}</div>
+            </div>
+          `;
+        }).join("");
+
+        list.querySelectorAll(".dl-mini-btn[data-dl-action]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const card = btn.closest(".dl-card");
+            const id = card ? card.getAttribute("data-dl-id") : "";
+            if (!id) return;
+            const action = btn.getAttribute("data-dl-action");
+            if (action === "pause") this.pause(id);
+            else if (action === "resume") this.resume(id);
+            else if (action === "save") this.saveCompletedFileToDevice(id);
+            else if (action === "remove") this.remove(id);
+          });
+        });
+      }
+    };
+
+    function toggleWebDownloadsDrawer(forceState) {
+      const drawer = document.getElementById("web-downloads-drawer");
+      if (!drawer) return;
+      if (typeof forceState === "boolean") {
+        drawer.classList.toggle("open", forceState);
+      } else {
+        drawer.classList.toggle("open");
+      }
+    }
+
     function promptOfflineDownload() {
       if (!selectedActiveItem) return;
-      alert(`GUDDI Offline Downloader\n\nStarting download for "${selectedActiveItem.title}" in 1080p FHD.\nYour stream file will be saved directly to your device storage.`);
+      closeModal("media-detail-modal");
+      GuddiWebDownloader.enqueue(selectedActiveItem);
     }
 
     function playVideo(url, title = "Now Playing") {
@@ -3046,6 +4085,7 @@
     // INITIALIZATION ON PAGE LOAD
     window.addEventListener("DOMContentLoaded", () => {
       checkAppRoute();
+      GuddiWebDownloader.init();
     });
   </script>
 </body>

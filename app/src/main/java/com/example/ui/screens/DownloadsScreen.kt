@@ -44,6 +44,7 @@ import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -70,6 +71,7 @@ import com.example.ads.GuddiBannerAdSlot
 import com.example.downloads.DownloadEntity
 import com.example.downloads.DownloadStatus
 import com.example.downloads.GuddiDownloadManager
+import com.example.downloads.MultiPartProgressSnapshot
 import com.example.downloads.StorageSummary
 import com.example.ui.theme.BebasNeueFontFamily
 import com.example.ui.theme.GuddiBackground
@@ -98,6 +100,7 @@ fun DownloadsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val downloadManager = remember { GuddiDownloadManager.getInstance(context) }
+    val multiPartSnapshots by downloadManager.multiPartProgressFlow.collectAsState()
 
     var smartDownloadsEnabled by remember { mutableStateOf(downloadManager.isSmartDownloadsWifiOnly()) }
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -372,6 +375,7 @@ fun DownloadsScreen(
             items(activeList, key = { it.downloadId }) { entity ->
                 DownloadItemCard(
                     entity = entity,
+                    multiPartSnapshot = multiPartSnapshots[entity.downloadId],
                     onPlayOffline = { onPlayOffline(entity) },
                     onPause = { scope.launch { downloadManager.pauseDownload(entity.downloadId) } },
                     onResume = { scope.launch { downloadManager.resumeDownload(entity.downloadId) } },
@@ -421,6 +425,7 @@ fun DownloadsScreen(
 @Composable
 private fun DownloadItemCard(
     entity: DownloadEntity,
+    multiPartSnapshot: MultiPartProgressSnapshot?,
     onPlayOffline: () -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
@@ -491,11 +496,16 @@ private fun DownloadItemCard(
                     if (status == DownloadStatus.DOWNLOADING) {
                         val speedStr = if (entity.speedBytesPerSec > 0L) "${GuddiDownloadManager.formatBytes(entity.speedBytesPerSec)}/s" else "Connecting..."
                         val etaStr = GuddiDownloadManager.formatEta(entity.etaSeconds)
+                        val modeLabel = if (multiPartSnapshot?.isMultiPart == true) {
+                            "${multiPartSnapshot.partCount}-Part Turbo"
+                        } else {
+                            "Streaming"
+                        }
                         Text(
-                            text = "${entity.progressPercent}% • $speedStr • $etaStr",
+                            text = "${entity.progressPercent}% • $modeLabel • $speedStr • $etaStr",
                             fontFamily = OutfitFontFamily,
                             fontSize = 10.sp,
-                            color = GuddiTextMuted
+                            color = if (multiPartSnapshot?.isMultiPart == true) Color(0xFF38BDF8) else GuddiTextMuted
                         )
                     } else if (status == DownloadStatus.PAUSED) {
                         Text(
@@ -580,15 +590,35 @@ private fun DownloadItemCard(
 
             if (status == DownloadStatus.DOWNLOADING || status == DownloadStatus.PAUSED) {
                 Spacer(modifier = Modifier.height(8.dp))
-                LinearProgressIndicator(
-                    progress = { entity.progressFraction },
-                    color = if (status == DownloadStatus.PAUSED) GuddiTextMuted else GuddiRedPrimary,
-                    trackColor = GuddiSurface,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                )
+                val fractions = multiPartSnapshot?.partFractions
+                if (multiPartSnapshot?.isMultiPart == true && !fractions.isNullOrEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(if (fractions.size > 4) 3.dp else 4.dp)
+                    ) {
+                        fractions.forEach { partFraction ->
+                            LinearProgressIndicator(
+                                progress = { partFraction },
+                                color = if (status == DownloadStatus.PAUSED) GuddiTextMuted else Color(0xFF38BDF8),
+                                trackColor = GuddiSurface,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                            )
+                        }
+                    }
+                } else {
+                    LinearProgressIndicator(
+                        progress = { entity.progressFraction },
+                        color = if (status == DownloadStatus.PAUSED) GuddiTextMuted else GuddiRedPrimary,
+                        trackColor = GuddiSurface,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                    )
+                }
             }
         }
     }
