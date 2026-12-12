@@ -8,4 +8,8 @@
     <string name="watchlist_tab">My List</string>
     <string name="more_tab">Brand Hub</string>
     <string name="default_web_client_id">291948383856-default_web_client_id.apps.googleusercontent.com</string>
+    <string name="telegram_official_channel">GUDDI Official Channel</string>
+    <string name="telegram_community">GUDDI Community</string>
+    <string name="telegram_official_channel_desc">Open GUDDI Official Telegram Channel</string>
+    <string name="telegram_community_desc">Open GUDDI Official Telegram Community</string>
 </resources>

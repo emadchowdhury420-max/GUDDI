@@ -31,6 +31,9 @@ val GuddiTextMuted = Color(0xFF848496)       // Secondary Metadata & Captions
 val GuddiGold = Color(0xFFFFC107)            // IMDb/Critic Ratings & Premium Badges
 val GuddiGreen = Color(0xFF00E676)           // Match % & New Release Badges
 val GuddiBlue = Color(0xFF2979FF)            // 4K Ultra HD & Dolby Badges
+val GuddiTelegramBlue = Color(0xFF0077B6)    // Official Telegram Channel Button Blue
+val GuddiTelegramCyan = Color(0xFF0284C7)    // Official Telegram Community Button Cyan-Blue
+val GuddiTelegramBorder = Color(0x7338BDF8)  // Crisp Telegram Sky-Blue Stroke
 
 // Branded Gradients
 val GuddiRedGradient = Brush.horizontalGradient(

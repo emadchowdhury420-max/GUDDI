@@ -981,26 +981,17 @@ private fun GuddiMainShell(
                             },
                             unreadNotificationCount = unreadNotificationsCount,
                             onShareClick = { item -> shareItem(item) },
-                            onFacebookClick = {
-                                val fbUrl = com.example.profile.SupportUrlHelper.sanitizeConfiguredChannelUrl(supportSettings.facebookGroupLink)
-                                if (fbUrl != null) {
-                                    runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(fbUrl)))
-                                    }.onFailure {
-                                        scope.launch { snackbarHostState.showSnackbar("Unable to open community link.") }
-                                    }
-                                } else {
-                                    scope.launch {
-                                        snackbarHostState.showSnackbar("Community channel URL not set by Admin yet.")
-                                    }
-                                }
-                            },
-                            onTelegramClick = {
-                                val tgUrl = com.example.profile.SupportUrlHelper.sanitizeConfiguredChannelUrl(supportSettings.telegramLink)
-                                    ?: com.example.profile.TelegramCommunityHelper.OFFICIAL_COMMUNITY_URL
+                            onTelegramChannelClick = {
                                 com.example.profile.TelegramCommunityHelper.openOfficialTelegramUrl(
                                     context = context,
-                                    url = tgUrl,
+                                    url = com.example.profile.TelegramCommunityHelper.OFFICIAL_CHANNEL_URL,
+                                    onError = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                                )
+                            },
+                            onTelegramCommunityClick = {
+                                com.example.profile.TelegramCommunityHelper.openOfficialTelegramUrl(
+                                    context = context,
+                                    url = com.example.profile.TelegramCommunityHelper.OFFICIAL_COMMUNITY_URL,
                                     onError = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
                                 )
                             },

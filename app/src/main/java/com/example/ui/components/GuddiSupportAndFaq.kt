@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -8,20 +9,23 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Send
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -39,17 +43,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.FaqItem
 import com.example.ui.theme.BebasNeueFontFamily
-import com.example.ui.theme.GuddiBlack
-import com.example.ui.theme.GuddiBorder
 import com.example.ui.theme.GuddiRedPrimary
 import com.example.ui.theme.GuddiSurface
-import com.example.ui.theme.GuddiSurfaceVariant
+import com.example.ui.theme.GuddiTelegramBlue
+import com.example.ui.theme.GuddiTelegramBorder
+import com.example.ui.theme.GuddiTelegramCyan
 import com.example.ui.theme.GuddiTextMuted
 import com.example.ui.theme.GuddiTextSecondary
 import com.example.ui.theme.OutfitFontFamily
@@ -57,8 +64,8 @@ import com.example.ui.theme.OutfitFontFamily
 @Composable
 fun GuddiSupportAndFaq(
     faqs: List<FaqItem>,
-    onJoinGroupClick: () -> Unit,
-    onTelegramClick: () -> Unit,
+    onTelegramChannelClick: () -> Unit,
+    onTelegramCommunityClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -67,73 +74,38 @@ fun GuddiSupportAndFaq(
             .padding(horizontal = 16.dp)
             .testTag("support_and_faq_container")
     ) {
-        // 1. Social Community Join Buttons (Screenshot 4 visual guide)
+        // 1. Official Telegram Channel & Community Buttons
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Max),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Facebook Join Group Button
-            Button(
-                onClick = onJoinGroupClick,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2962FF)), // Vivid Blue
-                shape = RoundedCornerShape(10.dp),
+            // Left Button: GUDDI Official Channel
+            TelegramActionButton(
+                label = stringResource(R.string.telegram_official_channel),
+                iconContentDescription = stringResource(R.string.telegram_official_channel_desc),
+                containerColor = GuddiTelegramBlue,
+                onClick = onTelegramChannelClick,
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
-                    .testTag("support_facebook_btn")
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Text(
-                        text = "f",
-                        fontFamily = OutfitFontFamily,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 18.sp,
-                        color = Color.White
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Join Group",
-                        fontFamily = OutfitFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        color = Color.White
-                    )
-                }
-            }
+                    .fillMaxHeight()
+                    .defaultMinSize(minHeight = 52.dp)
+                    .testTag("support_telegram_channel_btn")
+            )
 
-            // Telegram Join Button
-            Button(
-                onClick = onTelegramClick,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00B0FF)), // Vivid Sky Blue
-                shape = RoundedCornerShape(10.dp),
+            // Right Button: GUDDI Community
+            TelegramActionButton(
+                label = stringResource(R.string.telegram_community),
+                iconContentDescription = stringResource(R.string.telegram_community_desc),
+                containerColor = GuddiTelegramCyan,
+                onClick = onTelegramCommunityClick,
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
-                    .testTag("support_telegram_btn")
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_telegram_official),
-                        contentDescription = "Telegram Official Icon",
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "GUDDI Official Community",
-                        fontFamily = OutfitFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                        color = Color.White,
-                        maxLines = 1
-                    )
-                }
-            }
+                    .fillMaxHeight()
+                    .defaultMinSize(minHeight = 52.dp)
+                    .testTag("support_telegram_community_btn")
+            )
         }
 
         Spacer(modifier = Modifier.height(18.dp))
@@ -168,6 +140,54 @@ fun GuddiSupportAndFaq(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun TelegramActionButton(
+    label: String,
+    iconContentDescription: String,
+    containerColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Button(
+        onClick = onClick,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = containerColor,
+            contentColor = Color.White
+        ),
+        border = BorderStroke(1.dp, GuddiTelegramBorder),
+        shape = RoundedCornerShape(12.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+        modifier = modifier
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.ic_telegram_official),
+                contentDescription = iconContentDescription,
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .border(1.dp, Color.White.copy(alpha = 0.8f), CircleShape)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = label,
+                fontFamily = OutfitFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                lineHeight = 15.sp,
+                color = Color.White,
+                maxLines = 2,
+                textAlign = TextAlign.Center,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

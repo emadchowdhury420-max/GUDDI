@@ -85,8 +85,8 @@ fun HomeScreen(
     onWatchlistToggle: (MediaItem) -> Unit,
     onCastClick: () -> Unit,
     onShareClick: (MediaItem) -> Unit,
-    onFacebookClick: () -> Unit,
-    onTelegramClick: () -> Unit,
+    onTelegramChannelClick: () -> Unit,
+    onTelegramCommunityClick: () -> Unit,
     onNotificationClick: () -> Unit = {},
     unreadNotificationCount: Int = 0,
     watchlist: Set<String>,
@@ -600,12 +600,12 @@ fun HomeScreen(
 
             item { Spacer(modifier = Modifier.height(28.dp)) }
 
-            // Community Support & FAQ Section
+            // Official Telegram Channel & Community + FAQ Section
             item {
                 GuddiSupportAndFaq(
                     faqs = faqs,
-                    onJoinGroupClick = onFacebookClick,
-                    onTelegramClick = onTelegramClick
+                    onTelegramChannelClick = onTelegramChannelClick,
+                    onTelegramCommunityClick = onTelegramCommunityClick
                 )
             }
 
