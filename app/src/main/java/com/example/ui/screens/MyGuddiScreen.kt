@@ -26,12 +26,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.CardGiftcard
-import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Gavel
@@ -76,7 +72,6 @@ import com.example.profile.GuddiAvatarView
 import com.example.profile.GuddiCompanyInfo
 import com.example.profile.SupportCategory
 import com.example.profile.UserProfilePreferences
-import com.example.referral.REFERRAL_REWARD_BDT
 import com.example.referral.ReferralDataSummary
 import com.example.ui.theme.BebasNeueFontFamily
 import com.example.ui.theme.GuddiBackground
@@ -84,7 +79,6 @@ import com.example.ui.theme.GuddiBorder
 import com.example.ui.theme.GuddiBorderRed
 import com.example.ui.theme.GuddiDivider
 import com.example.ui.theme.GuddiGold
-import com.example.ui.theme.GuddiGreen
 import com.example.ui.theme.GuddiRedDark
 import com.example.ui.theme.GuddiRedPrimary
 import com.example.ui.theme.GuddiSurface
@@ -255,60 +249,7 @@ fun MyGuddiScreen(
             Spacer(modifier = Modifier.height(14.dp))
         }
 
-        // 2. Referral Wallet Summary Card (Full width; no premium subscription card)
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(GuddiSurface)
-                    .border(1.dp, GuddiBorder, RoundedCornerShape(14.dp))
-                    .clickable { onOpenWalletTab(0) }
-                    .padding(14.dp)
-                    .testTag("my_guddi_wallet_summary_card")
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.AccountBalanceWallet,
-                            contentDescription = "Referral Wallet",
-                            tint = GuddiGreen,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "REFERRAL WALLET",
-                            fontFamily = BebasNeueFontFamily,
-                            fontSize = 16.sp,
-                            color = Color.White
-                        )
-                    }
-                    Text(
-                        text = "${com.example.admin.FinanceCalculator.formatBdtExact(walletApprovedBdt)} BDT",
-                        fontFamily = BebasNeueFontFamily,
-                        fontSize = 24.sp,
-                        color = GuddiGreen
-                    )
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Pending: ${com.example.admin.FinanceCalculator.formatBdtExact(walletPendingBdt)} • $referralsCount invited • Withdraw at ৳500 (bKash / Nagad)",
-                    fontFamily = OutfitFontFamily,
-                    fontSize = 11.sp,
-                    color = GuddiTextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Spacer(modifier = Modifier.height(18.dp))
-        }
-
-        // 3. Personal Dashboard: Library, Downloads, Referrals & Wallet
+        // 2. Personal Dashboard: Library, Downloads & Notifications
         item {
             Text(
                 text = "MY ACCOUNT & LIBRARY",
@@ -351,26 +292,6 @@ fun MyGuddiScreen(
                 )
                 HorizontalDivider(color = GuddiDivider)
                 ProfileOptionRow(
-                    icon = Icons.Default.CardGiftcard,
-                    title = "My Referrals (৳$REFERRAL_REWARD_BDT BDT / Referral)",
-                    value = buildString {
-                        append(referralSummary?.referralCode?.takeIf { it.isNotBlank() } ?: "Loading code...")
-                        append(" • $referralsCount Invited")
-                        if (unreadReferralNotifications > 0) append(" ($unreadReferralNotifications new)")
-                    },
-                    onClick = onOpenReferralDashboard,
-                    modifier = Modifier.testTag("my_guddi_referral_row")
-                )
-                HorizontalDivider(color = GuddiDivider)
-                ProfileOptionRow(
-                    icon = Icons.Default.AccountBalanceWallet,
-                    title = "My Referral Wallet & Withdrawals",
-                    value = "Balance ${com.example.admin.FinanceCalculator.formatBdtExact(walletApprovedBdt)} • bKash / Nagad Payout",
-                    onClick = { onOpenWalletTab(0) },
-                    modifier = Modifier.testTag("row_wallet_subscription")
-                )
-                HorizontalDivider(color = GuddiDivider)
-                ProfileOptionRow(
                     icon = Icons.Default.Notifications,
                     title = "Notification Center",
                     value = if (unreadNotificationsCount > 0) "$unreadNotificationsCount unread alerts • Tap to view" else "Notification history & preferences",
@@ -382,7 +303,7 @@ fun MyGuddiScreen(
             Spacer(modifier = Modifier.height(18.dp))
         }
 
-        // 4. Settings, Security, Support & Legal
+        // 3. Settings, Security, Support & Legal
         item {
             Text(
                 text = "SETTINGS, SUPPORT & LEGAL",
@@ -400,14 +321,6 @@ fun MyGuddiScreen(
                     .background(GuddiSurface)
                     .border(1.dp, GuddiBorder, RoundedCornerShape(14.dp))
             ) {
-                ProfileOptionRow(
-                    icon = Icons.Default.Devices,
-                    title = "Devices & Account Sessions",
-                    value = "Active device, auth provider & session refresh",
-                    onClick = { onOpenDevicesTab(0) },
-                    modifier = Modifier.testTag("row_devices_sessions")
-                )
-                HorizontalDivider(color = GuddiDivider)
                 ProfileOptionRow(
                     icon = Icons.Default.Settings,
                     title = "Notifications & Preferences",
@@ -442,14 +355,6 @@ fun MyGuddiScreen(
                     value = "About GUDDI, ${GuddiCompanyInfo.COMPANY_NAME}, Privacy & Terms",
                     onClick = { onOpenSupportTab(1) },
                     modifier = Modifier.testTag("row_legal_info")
-                )
-                HorizontalDivider(color = GuddiDivider)
-                ProfileOptionRow(
-                    icon = Icons.Default.CloudDone,
-                    title = "Sync Profile & Watch History",
-                    value = "Refresh cloud account profile now",
-                    onClick = onRefreshProfile,
-                    modifier = Modifier.testTag("row_sync_profile")
                 )
                 HorizontalDivider(color = GuddiDivider)
                 ProfileOptionRow(

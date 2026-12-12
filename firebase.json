@@ -15,6 +15,20 @@
       "*.test.js"
     ]
   },
+  "hosting": {
+    "public": "public",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ]
+  },
   "emulators": {
     "firestore": {
       "host": "127.0.0.1",
@@ -25,4 +39,3 @@
     }
   }
 }
-firebase deploy --only firestore,functions

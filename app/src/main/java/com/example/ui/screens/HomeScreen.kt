@@ -96,6 +96,7 @@ fun HomeScreen(
     continueWatchingMap: Map<String, ContinueWatchingEntry> = emptyMap(),
     adSettings: AdSettingsConfig = AdSettingsConfig(),
     adEligibility: AdEligibilityState = AdEligibilityState(),
+    onOpenAdminPanel: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var selectedContentType by remember { mutableStateOf("All") }
@@ -640,6 +641,7 @@ fun HomeScreen(
             onCastClick = onCastClick,
             onNotificationClick = onNotificationClick,
             unreadNotificationCount = unreadNotificationCount,
+            onSecretLogoTap = onOpenAdminPanel,
             modifier = Modifier.align(Alignment.TopCenter)
         )
 

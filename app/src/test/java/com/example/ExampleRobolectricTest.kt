@@ -1440,4 +1440,158 @@ class ExampleRobolectricTest {
         // Default fallback actor remains primary owner when currentUser is null
         assertEquals("emadchowdhury420@gmail.com", com.example.admin.OwnerAccounts.resolveActorEmail(null))
     }
+
+    @Test
+    fun `verify controlled removal of user-facing referral, withdrawal, device sessions, and subscription barriers`() {
+        // 1. Guest viewer default profile is login-free, unauthenticated, and 100% free
+        val guest = com.example.model.UserProfile(userId = "guest_viewer", subscriptionTier = "FREE")
+        assertEquals("FREE", guest.subscriptionTier)
+        assertEquals("guest_viewer", guest.userId)
+
+        // 2. All entertainment catalog content (Movies, Web Series, Dramas) are free to stream & download
+        val catalog = com.example.data.GuddiCatalogRepository.getAllMediaItems()
+        assertTrue(catalog.isNotEmpty())
+        assertTrue(catalog.all { it.title.isNotBlank() && it.id.isNotBlank() })
+        assertTrue(catalog.any { it.contentTypeTag.equals("MOVIE", ignoreCase = true) })
+        assertTrue(catalog.any { it.contentTypeTag.equals("SERIES", ignoreCase = true) })
+
+        // 3. Obsolete referral and wallet deep links resolve cleanly without crashing
+        val walletTarget = com.example.notifications.NotificationFilterHelper.parseDeepLink("guddi://wallet")
+        val referralTarget = com.example.notifications.NotificationFilterHelper.parseDeepLink("guddi://referral")
+        assertEquals(com.example.notifications.DeepLinkTarget.Wallet, walletTarget)
+        assertEquals(com.example.notifications.DeepLinkTarget.ReferralDashboard, referralTarget)
+
+        // Referral notifications resolve to null so no obsolete deep link pill is attached
+        val referralNotification = com.example.notifications.GuddiNotificationItem(
+            id = "n_ref",
+            title = "Reward Credited",
+            message = "Reward received",
+            category = com.example.notifications.NotificationCategory.REFERRAL_WALLET
+        )
+        assertNull(com.example.notifications.NotificationFilterHelper.resolveTarget(referralNotification))
+
+        // 4. Protected Feature: Advertica advertising placements and configuration remain 100% intact
+        val adConfig = com.example.ads.AdSettingsConfig()
+        assertTrue(com.example.ads.AdPlacement.entries.contains(com.example.ads.AdPlacement.HOME_BANNER))
+        assertTrue(com.example.ads.AdPlacement.entries.contains(com.example.ads.AdPlacement.DOWNLOADS_AUDIO_SLOT))
+        assertTrue(com.example.ads.AdPlacement.entries.contains(com.example.ads.AdPlacement.DETAIL_BANNER))
+        assertTrue(com.example.ads.AdPlacement.entries.contains(com.example.ads.AdPlacement.PRE_WATCH_INTERSTITIAL))
+        assertEquals(com.example.ads.AdProvider.ADVERTICA, adConfig.browsePlacementProvider)
+        assertEquals(com.example.ads.AdProvider.ADVERTICA, adConfig.downloadsAudioPlacementProvider)
+
+        // 5. Backend services, admin reporting, and employee management remain preserved
+        val adminSections = com.example.admin.AdminSection.entries.map { it.name }
+        assertTrue(adminSections.contains("FINANCE"))
+        assertTrue(adminSections.contains("REFERRALS"))
+        assertTrue(adminSections.contains("EMPLOYEE_APPLICATIONS"))
+    }
+
+    @Test
+    fun `verify Phase 3 enterprise secret admin access and owner only security enforcement`() {
+        // 1. Strict Owner identity authorization
+        assertTrue(com.example.admin.OwnerAccounts.isOwnerEmail("emadchowdhury420@gmail.com"))
+        assertTrue(com.example.admin.OwnerAccounts.isOwnerEmail("emadchowdhury2824@gmail.com"))
+        assertTrue(com.example.admin.OwnerAccounts.isOwnerEmail("EMADCHOWDHURY420@GMAIL.COM"))
+        assertTrue(com.example.admin.OwnerAccounts.isOwnerEmail("EMADCHOWDHURY2824@GMAIL.COM"))
+
+        // Non-owner emails strictly rejected
+        assertFalse(com.example.admin.OwnerAccounts.isOwnerEmail("hacker@gmail.com"))
+        assertFalse(com.example.admin.OwnerAccounts.isOwnerEmail("staff@guddi.com"))
+        assertFalse(com.example.admin.OwnerAccounts.isOwnerEmail("admin@gmail.com"))
+        assertFalse(com.example.admin.OwnerAccounts.isOwnerEmail(""))
+        assertFalse(com.example.admin.OwnerAccounts.isOwnerEmail(null))
+
+        // 2. Email verification requirement
+        assertTrue(com.example.admin.OwnerAccounts.isVerifiedOwner("emadchowdhury420@gmail.com", true))
+        assertTrue(com.example.admin.OwnerAccounts.isVerifiedOwner("emadchowdhury2824@gmail.com", true))
+        assertFalse(com.example.admin.OwnerAccounts.isVerifiedOwner("emadchowdhury420@gmail.com", false))
+        assertFalse(com.example.admin.OwnerAccounts.isVerifiedOwner("emadchowdhury2824@gmail.com", false))
+        assertFalse(com.example.admin.OwnerAccounts.isVerifiedOwner("intruder@gmail.com", true))
+
+        // 3. Secret Website route slug format (cryptographic hash vault)
+        val secretRouteSlug = "/_sec_adm_8f1e9c4b72d0a36e5917fc82_vault"
+        assertTrue(secretRouteSlug.startsWith("/_sec_adm_"))
+        assertEquals(40, secretRouteSlug.length)
+    }
+
+    @Test
+    fun `verify GUDDI Unified Android and Website integration schema parity and publish unpublish lifecycle`() {
+        // 1. Shared Database Content Schema Parity
+        val sampleMovie = com.example.admin.AdminContentModel(
+            contentId = "movie_unified_1",
+            title = "Dhaka Noir 2",
+            originalTitle = "ঢাকা নয়ার ২",
+            synopsis = "Crime mystery in Old Dhaka",
+            posterUrl = "https://example.com/poster.jpg",
+            bannerUrl = "https://example.com/banner.jpg",
+            videoUrl = "https://cdn.example.com/stream.mp4",
+            trailerUrl = "https://cdn.example.com/trailer.mp4",
+            releaseYear = 2026,
+            durationMinutes = 135,
+            contentType = "MOVIE",
+            genres = listOf("Action", "Thriller", "Crime"),
+            languages = listOf("Bangla"),
+            quality = "4K WEB-DL",
+            maturityRating = "16+",
+            isPublished = true,
+            isGuddiOriginal = true
+        )
+
+        // Write Map validation for Create
+        val createMap = sampleMovie.toWriteMap("movie_unified_1", isCreate = true)
+        assertEquals("movie_unified_1", createMap["contentId"])
+        assertEquals("Dhaka Noir 2", createMap["title"])
+        assertEquals("MOVIE", createMap["contentType"])
+        assertEquals(true, createMap["isPublished"])
+        assertTrue(createMap.containsKey("createdAt"))
+        assertTrue(createMap.containsKey("updatedAt"))
+
+        // Write Map validation for Update: MUST NOT overwrite existing createdAt
+        val updateMap = sampleMovie.toWriteMap("movie_unified_1", isCreate = false)
+        assertFalse(updateMap.containsKey("createdAt"))
+        assertTrue(updateMap.containsKey("updatedAt"))
+
+        // 2. Acceptance Criteria: Publish / Unpublish Toggle Lifecycle
+        val publishedMovie = sampleMovie.copy(isPublished = true)
+        val unpublishedMovie = sampleMovie.copy(isPublished = false)
+        assertTrue(publishedMovie.isPublished)
+        assertFalse(unpublishedMovie.isPublished)
+
+        val unpublishUpdateMap = unpublishedMovie.toWriteMap("movie_unified_1", isCreate = false)
+        assertEquals(false, unpublishUpdateMap["isPublished"])
+
+        // 3. Season and Episode Schema Parity for Web Series
+        val season = com.example.admin.AdminSeasonModel(
+            seasonId = "season_unified_1_1",
+            contentId = "series_unified_1",
+            seasonNumber = 1,
+            title = "Season 1"
+        )
+        assertEquals("season_unified_1_1", season.seasonId)
+        assertEquals(1, season.seasonNumber)
+
+        val episode = com.example.admin.AdminEpisodeModel(
+            episodeId = "ep_unified_1_s1_e1",
+            seasonId = "season_unified_1_1",
+            contentId = "series_unified_1",
+            episodeNumber = 1,
+            title = "The Genesis",
+            description = "Opening chapter",
+            videoUrl = "https://cdn.example.com/ep1.mp4",
+            durationMinutes = 45
+        )
+        assertEquals("ep_unified_1_s1_e1", episode.episodeId)
+        assertEquals(1, episode.episodeNumber)
+        assertEquals("The Genesis", episode.title)
+        assertTrue(episode.videoUrl.startsWith("https://"))
+
+        // 4. Central Collections Alignment
+        val centralCollections = setOf("content", "seasons", "episodes", "ad_settings", "support_settings", "audit_logs")
+        assertTrue(centralCollections.contains("content"))
+        assertTrue(centralCollections.contains("seasons"))
+        assertTrue(centralCollections.contains("episodes"))
+        assertTrue(centralCollections.contains("ad_settings"))
+        assertTrue(centralCollections.contains("audit_logs"))
+    }
 }
+

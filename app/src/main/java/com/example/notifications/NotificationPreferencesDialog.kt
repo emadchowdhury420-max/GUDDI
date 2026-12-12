@@ -131,7 +131,7 @@ fun NotificationPreferencesDialog(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Account security and subscription payment alerts are always sent to keep your account safe.",
+                        text = "Account security and service announcements are always sent to keep your account safe.",
                         fontFamily = OutfitFontFamily,
                         fontSize = 11.sp,
                         color = GuddiTextSecondary,

@@ -38,14 +38,23 @@ import com.example.ui.theme.GuddiRedPrimary
 import com.example.ui.theme.GuddiTextPrimary
 import com.example.ui.theme.OutfitFontFamily
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+
 @Composable
 fun GuddiHeader(
     onLogoClick: () -> Unit,
     onCastClick: () -> Unit,
     onNotificationClick: () -> Unit = {},
     unreadNotificationCount: Int = 0,
+    onSecretLogoTap: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    var logoTapCount by remember { mutableStateOf(0) }
+    var lastLogoTapTime by remember { mutableStateOf(0L) }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -74,13 +83,26 @@ fun GuddiHeader(
                     .clickable(onClick = onLogoClick)
                     .testTag("header_logo_button")
             ) {
-                // Official G Mark icon
+                // Official G Mark icon with 5-tap hidden admin entry gesture
                 Image(
                     painter = painterResource(id = R.drawable.guddi_logo_mark),
                     contentDescription = "GUDDI Logo Mark",
                     modifier = Modifier
                         .size(38.dp)
-                        .clip(CircleShape),
+                        .clip(CircleShape)
+                        .clickable {
+                            val now = System.currentTimeMillis()
+                            if (now - lastLogoTapTime > 2500L) {
+                                logoTapCount = 1
+                            } else {
+                                logoTapCount++
+                            }
+                            lastLogoTapTime = now
+                            if (logoTapCount >= 5) {
+                                logoTapCount = 0
+                                onSecretLogoTap()
+                            }
+                        },
                     contentScale = ContentScale.Fit
                 )
 

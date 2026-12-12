@@ -213,7 +213,7 @@ object NotificationFilterHelper {
         }
         return when (item.category) {
             NotificationCategory.CONTENT_UPDATES -> null
-            NotificationCategory.REFERRAL_WALLET -> DeepLinkTarget.ReferralDashboard
+            NotificationCategory.REFERRAL_WALLET -> null
             NotificationCategory.DOWNLOAD_UPDATES -> DeepLinkTarget.Downloads
             NotificationCategory.SUPPORT_UPDATES -> null
             NotificationCategory.ACCOUNT_SECURITY -> null

@@ -76,7 +76,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.admin.AdminPanelScreen
-import com.example.admin.AdminPinAuthClient
 import com.example.admin.OwnerAccounts
 import com.example.ads.AdEligibilityState
 import com.example.ads.AdSettingsConfig
@@ -100,12 +99,10 @@ import com.example.player.VideoPlayerUrlValidator
 import com.example.profile.DevicesAndSettingsModal
 import com.example.profile.HelpSupportAndLegalModal
 import com.example.profile.MyLibraryModal
-import com.example.profile.MyWalletAndSubscriptionModal
 import com.example.profile.ProfileManagementModal
 import com.example.profile.SupportSettingsConfig
 import com.example.profile.UserProfilePreferences
 import com.example.referral.PendingReferralStore
-import com.example.referral.ReferralDashboardModal
 import com.example.referral.ReferralRepository
 import com.example.referral.ReferralSettingsConfig
 import com.example.ui.components.GuddiBottomNavigation
@@ -483,10 +480,6 @@ private fun GuddiMainShell(
         isVerifiedAdminUser = if (firebaseCurrentUser != null) adminRepo.verifyAdminAccess() else false
     }
 
-    var showAdminPinDialog by remember { mutableStateOf(false) }
-    var adminPinInput by remember { mutableStateOf("") }
-    var isVerifyingAdminPin by remember { mutableStateOf(false) }
-    var adminPinErrorMessage by remember { mutableStateOf<String?>(null) }
 
     val isCurrentUserAdmin = isVerifiedAdminUser
 
@@ -789,13 +782,10 @@ private fun GuddiMainShell(
                     scope.launch { snackbarHostState.showSnackbar("Content '${target.contentId}' not found.") }
                 }
             }
-            is DeepLinkTarget.Wallet -> {
-                currentTab = NavigationTab.MY_GUDDI
-                walletModalTab = 0
-            }
+            is DeepLinkTarget.Wallet,
             is DeepLinkTarget.ReferralDashboard -> {
-                currentTab = NavigationTab.MY_GUDDI
-                showReferralModal = true
+                // Obsolete referral/wallet deep link; route cleanly to Home without opening removed screens
+                currentTab = NavigationTab.HOME
             }
             is DeepLinkTarget.SupportTicket -> {
                 currentTab = NavigationTab.MY_GUDDI
@@ -910,6 +900,45 @@ private fun GuddiMainShell(
         }
     }
 
+    val openAdminPanel: () -> Unit = {
+        if (isCurrentUserAdmin) {
+            showAdminPanel = true
+        } else {
+            val activity = context.findActivity()
+            if (activity != null) {
+                scope.launch {
+                    val authRepo = AuthRepository(context)
+                    val signInRes = authRepo.signInWithGoogleInteractive(activity)
+                    signInRes.onSuccess { result ->
+                        val signedInUser = result.user
+                        val verifiedEmailRes = authRepo.ensureEmailVerifiedOrSendLink(signedInUser)
+                        val isEmailVerified = verifiedEmailRes.getOrNull() ?: signedInUser.isEmailVerified
+                        if (!isEmailVerified) {
+                            authRepo.signOut()
+                            snackbarHostState.showSnackbar("Email verification required before accessing Owner Admin.")
+                            return@onSuccess
+                        }
+                        val authorized = adminRepo.verifyAdminAccess()
+                        if (authorized && OwnerAccounts.isVerifiedOwner(signedInUser)) {
+                            authRepo.loadOrCreateUserProfile(signedInUser)
+                            isVerifiedAdminUser = true
+                            showAdminPanel = true
+                            snackbarHostState.showSnackbar("Owner authentication verified. Welcome, Emad Chowdhury.")
+                        } else {
+                            authRepo.signOut()
+                            isVerifiedAdminUser = false
+                            snackbarHostState.showSnackbar("Access denied: Account is not an authorized GUDDI Owner.")
+                        }
+                    }.onFailure { err ->
+                        if (err !is GoogleSignInCancelledException) {
+                            snackbarHostState.showSnackbar("Owner authentication failed: ${err.localizedMessage ?: "Unknown error"}")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     if (isSplashVisible) {
         SplashScreen(onSplashFinished = { isSplashVisible = false })
         return
@@ -981,7 +1010,8 @@ private fun GuddiMainShell(
                             firestoreLanguages = firestoreLanguages,
                             continueWatchingMap = authData.continueWatchingMap,
                             adSettings = authData.adSettings,
-                            adEligibility = authData.adEligibility
+                            adEligibility = authData.adEligibility,
+                            onOpenAdminPanel = openAdminPanel
                         )
                     }
                     NavigationTab.DOWNLOADS -> {
@@ -1028,23 +1058,18 @@ private fun GuddiMainShell(
                             employeeApplication = userEmployeeApplication,
                             onOpenBecomeEmployee = { showEmployeeApplicationModal = true },
                             onOpenBrandHub = { showBrandHubModal = true },
-                            onOpenAdminPanel = {
-                                if (isCurrentUserAdmin) {
-                                    showAdminPanel = true
-                                } else {
-                                    adminPinInput = ""
-                                    adminPinErrorMessage = null
-                                    showAdminPinDialog = true
-                                }
-                            },
+                            onOpenAdminPanel = openAdminPanel,
                             onOpenStaffPortal = {
                                 if (isCurrentUserAdmin) {
                                     showStaffPortalModal = true
-                                } else if (isCurrentStaff && currentStaffMember != null) {
-                                    val role = if (currentStaffMember.role == com.example.staff.StaffRole.MANAGER) "MANAGER" else "STAFF_${currentStaffMember.role.name}"
-                                    staffViewModel.loginAsUser(currentEmail, role, currentStaffMember.staffId)
-                                    activeStaffRole = role
-                                    activeStaffId = currentStaffMember.staffId
+                                } else {
+                                    val staff = currentStaffMember
+                                    if (isCurrentStaff && staff != null) {
+                                        val role = if (staff.role == com.example.staff.StaffRole.MANAGER) "MANAGER" else "STAFF_${staff.role.name}"
+                                        staffViewModel.loginAsUser(currentEmail, role, staff.staffId)
+                                        activeStaffRole = role
+                                        activeStaffId = staff.staffId
+                                    }
                                 }
                             },
                             onSignOut = onSignOut
@@ -1142,20 +1167,6 @@ private fun GuddiMainShell(
         }
     }
 
-    if (showReferralModal && userId != null) {
-        ReferralDashboardModal(
-            referralData = authData.referralData,
-            referrals = authData.myReferrals,
-            wallet = authData.myWallet,
-            transactions = authData.myReferralTransactions,
-            notifications = authData.myReferralNotifications,
-            settings = authData.referralSettings,
-            onMarkNotificationRead = { notificationId ->
-                scope.launch { referralRepo.markNotificationRead(notificationId) }
-            },
-            onClose = { showReferralModal = false }
-        )
-    }
 
     if (showProfileModal && userId != null) {
         ProfileManagementModal(
@@ -1218,32 +1229,6 @@ private fun GuddiMainShell(
         )
     }
 
-    walletModalTab?.let { initialWalletTab ->
-        if (userId != null) {
-            MyWalletAndSubscriptionModal(
-                initialTab = initialWalletTab,
-                wallet = authData.myWallet,
-                transactions = authData.myReferralTransactions,
-                withdrawals = authData.myWithdrawals,
-                onSubmitWithdrawal = { amountBdt, method, account ->
-                    scope.launch {
-                        referralRepo.submitWithdrawalRequest(userId, amountBdt, method, account)
-                            .onSuccess { wdrId ->
-                                snackbarHostState.showSnackbar("Withdrawal request ($wdrId) submitted for Admin review.")
-                            }
-                            .onFailure { err ->
-                                snackbarHostState.showSnackbar(err.localizedMessage ?: "Failed to submit withdrawal request.")
-                            }
-                    }
-                },
-                onOpenReferralDashboard = {
-                    walletModalTab = null
-                    showReferralModal = true
-                },
-                onClose = { walletModalTab = null }
-            )
-        }
-    }
 
     devicesSettingsModalTab?.let { initialDevicesTab ->
         if (userId != null) {
@@ -1444,163 +1429,6 @@ private fun GuddiMainShell(
         )
     }
 
-    if (showAdminPinDialog) {
-        val activity = remember(context) { context.findActivity() }
-        AlertDialog(
-            onDismissRequest = {
-                if (!isVerifyingAdminPin) {
-                    showAdminPinDialog = false
-                }
-            },
-            containerColor = GuddiSurface,
-            shape = RoundedCornerShape(16.dp),
-            title = {
-                Text(
-                    text = "OWNER ADMIN LOGIN",
-                    fontFamily = BebasNeueFontFamily,
-                    fontSize = 20.sp,
-                    color = Color.White
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "Enter secure Owner Admin PIN to verify via backend, or sign in with an authorized Owner Gmail account:",
-                        fontFamily = OutfitFontFamily,
-                        fontSize = 13.sp,
-                        color = GuddiTextSecondary
-                    )
-                    androidx.compose.material3.OutlinedTextField(
-                        value = adminPinInput,
-                        onValueChange = {
-                            if (it.length <= 32) {
-                                adminPinInput = it
-                                adminPinErrorMessage = null
-                            }
-                        },
-                        label = { Text("Enter Admin PIN") },
-                        singleLine = true,
-                        enabled = !isVerifyingAdminPin,
-                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                        isError = adminPinErrorMessage != null,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    HorizontalDivider(color = GuddiTextMuted.copy(alpha = 0.2f))
-                    OutlinedButton(
-                        onClick = {
-                            if (isVerifyingAdminPin) return@OutlinedButton
-                            if (activity == null) {
-                                adminPinErrorMessage = "Unable to launch Google Sign-In from current context."
-                                return@OutlinedButton
-                            }
-                            isVerifyingAdminPin = true
-                            adminPinErrorMessage = null
-                            scope.launch {
-                                val authRepo = AuthRepository(context)
-                                val signInRes = authRepo.signInWithGoogleInteractive(activity)
-                                signInRes.onSuccess { result ->
-                                    val signedInUser = result.user
-                                    val verifiedEmailRes = authRepo.ensureEmailVerifiedOrSendLink(signedInUser)
-                                    val isEmailVerified = verifiedEmailRes.getOrNull() ?: signedInUser.isEmailVerified
-                                    if (!isEmailVerified) {
-                                        authRepo.signOut()
-                                        isVerifyingAdminPin = false
-                                        adminPinErrorMessage = if (verifiedEmailRes.isSuccess) {
-                                            "Email verification required. Verification link sent to ${signedInUser.email ?: "your Gmail"}."
-                                        } else {
-                                            "Email verification required before accessing Owner Admin."
-                                        }
-                                        return@onSuccess
-                                    }
-
-                                    val authorized = adminRepo.verifyAdminAccess()
-                                    if (authorized) {
-                                        authRepo.loadOrCreateUserProfile(signedInUser)
-                                        isVerifiedAdminUser = true
-                                        adminPinInput = ""
-                                        showAdminPinDialog = false
-                                        showAdminPanel = true
-                                    } else {
-                                        authRepo.signOut()
-                                        adminPinErrorMessage = "Access denied: this Gmail account is not an authorized Owner or Admin."
-                                    }
-                                    isVerifyingAdminPin = false
-                                }.onFailure { err ->
-                                    isVerifyingAdminPin = false
-                                    if (err !is GoogleSignInCancelledException) {
-                                        adminPinErrorMessage = err.localizedMessage ?: "Owner Gmail login failed."
-                                    }
-                                }
-                            }
-                        },
-                        enabled = !isVerifyingAdminPin,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("admin_gmail_login_btn")
-                    ) {
-                        Text(
-                            text = if (isVerifyingAdminPin) "VERIFYING..." else "SIGN IN WITH OWNER GMAIL",
-                            fontFamily = BebasNeueFontFamily,
-                            fontSize = 14.sp,
-                            color = Color.White
-                        )
-                    }
-                    adminPinErrorMessage?.takeIf { it.isNotBlank() }?.let { errMsg ->
-                        Text(
-                            text = errMsg,
-                            fontFamily = OutfitFontFamily,
-                            fontSize = 12.sp,
-                            color = GuddiRedPrimary
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (isVerifyingAdminPin) return@Button
-                        isVerifyingAdminPin = true
-                        adminPinErrorMessage = null
-                        scope.launch {
-                            val result = AdminPinAuthClient.verifyPinAndSignIn(adminPinInput)
-                            isVerifyingAdminPin = false
-                            result.onSuccess {
-                                val verified = adminRepo.verifyAdminAccess()
-                                if (verified) {
-                                    isVerifiedAdminUser = true
-                                    adminPinInput = ""
-                                    showAdminPinDialog = false
-                                    showAdminPanel = true
-                                } else {
-                                    adminPinErrorMessage = "Server token lacked verified Owner Admin claims."
-                                }
-                            }.onFailure { err ->
-                                adminPinErrorMessage = err.localizedMessage ?: "Incorrect Admin PIN. Access denied."
-                            }
-                        }
-                    },
-                    enabled = !isVerifyingAdminPin && adminPinInput.trim().length >= 4,
-                    colors = ButtonDefaults.buttonColors(containerColor = GuddiRedPrimary),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Text(
-                        text = if (isVerifyingAdminPin) "VERIFYING..." else "UNLOCK ADMIN",
-                        fontFamily = BebasNeueFontFamily,
-                        fontSize = 14.sp
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showAdminPinDialog = false },
-                    enabled = !isVerifyingAdminPin
-                ) {
-                    Text("CANCEL", fontFamily = OutfitFontFamily, color = GuddiTextMuted)
-                }
-            }
-        )
-    }
 }
 
 @Composable

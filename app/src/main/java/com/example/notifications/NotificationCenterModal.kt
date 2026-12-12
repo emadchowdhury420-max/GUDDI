@@ -329,7 +329,7 @@ fun NotificationCenterModal(
                             text = if (searchQuery.isNotEmpty() || selectedCategory != null || unreadOnly) {
                                 "No notifications match your active filters."
                             } else {
-                                "You're all caught up! New content, referral, and support updates will appear here."
+                                "You're all caught up! New movies, dramas, series, and support updates will appear here."
                             },
                             fontFamily = OutfitFontFamily,
                             fontSize = 13.sp,
@@ -517,8 +517,8 @@ private fun NotificationCardItem(
                 lineHeight = 18.sp
             )
 
-            // Deep link action affordance pill
-            if (target != null) {
+            // Deep link action affordance pill (suppress for removed features)
+            if (target != null && target !is DeepLinkTarget.Wallet && target !is DeepLinkTarget.ReferralDashboard) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(
                     modifier = Modifier
@@ -531,11 +531,9 @@ private fun NotificationCardItem(
                     Text(
                         text = when (target) {
                             is DeepLinkTarget.Content -> "Watch Now"
-                            is DeepLinkTarget.Wallet -> "Open Referral Wallet"
-                            is DeepLinkTarget.ReferralDashboard -> "Open Referral Dashboard"
                             is DeepLinkTarget.SupportTicket -> "View Support Ticket"
                             is DeepLinkTarget.Downloads -> "Open Downloads"
-                            is DeepLinkTarget.Unknown -> "View Details"
+                            else -> "View Details"
                         },
                         fontFamily = OutfitFontFamily,
                         fontWeight = FontWeight.SemiBold,

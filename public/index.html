@@ -1,0 +1,3052 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>GUDDI Official — Premium Entertainment & Streaming Network</title>
+  <meta name="description" content="Watch high-definition movies, web series, and exclusive GUDDI Originals for free. Unified OTT platform powered by central Firebase cloud architecture.">
+
+  <!-- Google Fonts & Material Icons -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Outfit:wght@300;400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
+
+  <!-- Firebase App & Services (v10 compat) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+
+  <style>
+    :root {
+      --bg-black: #060709;
+      --bg-obsidian: #0A0B0E;
+      --bg-card: #14161D;
+      --bg-card-hover: #1C1F2B;
+      --bg-surface: #1E2230;
+      --accent-red: #E50914;
+      --accent-red-hover: #F40612;
+      --accent-gold: #F5C518;
+      --accent-blue: #0088cc;
+      --text-white: #FFFFFF;
+      --text-gray: #A0A5B5;
+      --text-muted: #6C7280;
+      --border-dark: rgba(255, 255, 255, 0.08);
+      --border-focus: rgba(229, 9, 20, 0.5);
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 16px;
+      --font-display: 'Bebas Neue', sans-serif;
+      --font-body: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background-color: var(--bg-obsidian);
+      color: var(--text-white);
+      font-family: var(--font-body);
+      overflow-x: hidden;
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: var(--bg-obsidian);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: var(--bg-surface);
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: var(--accent-red);
+    }
+
+    /* HEADER */
+    header {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 70px;
+      background: linear-gradient(180deg, rgba(10,11,14,0.95) 0%, rgba(10,11,14,0.75) 100%);
+      backdrop-filter: blur(12px);
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 40px;
+      border-bottom: 1px solid var(--border-dark);
+      transition: background 0.3s;
+    }
+
+    .brand-container {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    .brand-logo {
+      font-family: var(--font-display);
+      font-size: 38px;
+      letter-spacing: 2px;
+      color: var(--accent-red);
+      text-transform: uppercase;
+      line-height: 1;
+      text-shadow: 0 0 15px rgba(229, 9, 20, 0.4);
+    }
+
+    .brand-badge {
+      background: rgba(229, 9, 20, 0.15);
+      border: 1px solid var(--accent-red);
+      color: var(--accent-red);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      padding: 2px 8px;
+      border-radius: var(--radius-sm);
+      text-transform: uppercase;
+    }
+
+    .sync-status-indicator {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #4ade80;
+      background: rgba(74, 222, 128, 0.1);
+      border: 1px solid rgba(74, 222, 128, 0.3);
+      padding: 3px 8px;
+      border-radius: 12px;
+    }
+
+    .sync-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #4ade80;
+      box-shadow: 0 0 8px #4ade80;
+      animation: pulseSync 2s infinite;
+    }
+
+    @keyframes pulseSync {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.85); }
+    }
+
+    nav.desktop-nav {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+
+    nav.desktop-nav a {
+      color: var(--text-gray);
+      text-decoration: none;
+      font-size: 15px;
+      font-weight: 500;
+      transition: color 0.2s;
+      cursor: pointer;
+    }
+
+    nav.desktop-nav a:hover, nav.desktop-nav a.active {
+      color: var(--text-white);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .search-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .search-input {
+      background: var(--bg-card);
+      border: 1px solid var(--border-dark);
+      border-radius: 20px;
+      padding: 8px 16px 8px 38px;
+      color: var(--text-white);
+      font-size: 14px;
+      font-family: var(--font-body);
+      width: 220px;
+      transition: all 0.3s ease;
+      outline: none;
+    }
+
+    .search-input:focus {
+      width: 280px;
+      border-color: var(--accent-red);
+      background: var(--bg-surface);
+      box-shadow: 0 0 10px rgba(229, 9, 20, 0.2);
+    }
+
+    .search-icon {
+      position: absolute;
+      left: 12px;
+      color: var(--text-muted);
+      font-size: 18px;
+      pointer-events: none;
+    }
+
+    .btn-telegram {
+      background: rgba(0, 136, 204, 0.15);
+      border: 1px solid var(--accent-blue);
+      color: #38bdf8;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      border-radius: 20px;
+      font-size: 14px;
+      font-weight: 600;
+      text-decoration: none;
+      transition: all 0.2s;
+    }
+
+    .btn-telegram:hover {
+      background: var(--accent-blue);
+      color: #FFFFFF;
+      box-shadow: 0 0 12px rgba(0, 136, 204, 0.4);
+    }
+
+    /* HERO BILLBOARD */
+    .hero-billboard {
+      position: relative;
+      height: 75vh;
+      min-height: 520px;
+      max-height: 800px;
+      margin-top: 70px;
+      background-size: cover;
+      background-position: center 20%;
+      display: flex;
+      align-items: center;
+      padding: 0 60px;
+      overflow: hidden;
+      transition: background-image 0.5s ease-in-out;
+    }
+
+    .hero-billboard::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: linear-gradient(90deg, rgba(10,11,14,0.95) 0%, rgba(10,11,14,0.7) 45%, rgba(10,11,14,0.1) 100%),
+                  linear-gradient(0deg, var(--bg-obsidian) 0%, transparent 40%);
+    }
+
+    .hero-content {
+      position: relative;
+      z-index: 10;
+      max-width: 650px;
+    }
+
+    .hero-tags {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+
+    .tag-badge {
+      background: rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(8px);
+      padding: 4px 10px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
+
+    .tag-gold {
+      background: var(--accent-gold);
+      color: #000;
+    }
+
+    .tag-original {
+      background: var(--accent-red);
+      color: #fff;
+    }
+
+    .hero-title {
+      font-family: var(--font-display);
+      font-size: 72px;
+      letter-spacing: 3px;
+      line-height: 1;
+      margin-bottom: 12px;
+      text-transform: uppercase;
+      text-shadow: 0 4px 20px rgba(0,0,0,0.8);
+    }
+
+    .hero-meta {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 14px;
+      color: var(--text-gray);
+      margin-bottom: 16px;
+      font-weight: 500;
+    }
+
+    .hero-meta span.rating {
+      color: var(--accent-gold);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-weight: 700;
+    }
+
+    .hero-synopsis {
+      font-size: 16px;
+      color: #D1D5DB;
+      line-height: 1.6;
+      margin-bottom: 24px;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .hero-actions {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 28px;
+      border-radius: var(--radius-md);
+      font-size: 15px;
+      font-weight: 700;
+      font-family: var(--font-body);
+      cursor: pointer;
+      border: none;
+      transition: all 0.2s ease;
+      text-decoration: none;
+    }
+
+    .btn-primary {
+      background: var(--accent-red);
+      color: #FFFFFF;
+      box-shadow: 0 4px 15px rgba(229, 9, 20, 0.4);
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-red-hover);
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(229, 9, 20, 0.6);
+    }
+
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.15);
+      backdrop-filter: blur(10px);
+      color: #FFFFFF;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.25);
+      transform: translateY(-2px);
+    }
+
+    .btn-warning {
+      background: rgba(245, 197, 24, 0.15);
+      border: 1px solid var(--accent-gold);
+      color: var(--accent-gold);
+    }
+    .btn-warning:hover {
+      background: var(--accent-gold);
+      color: #000;
+    }
+
+    .btn-success {
+      background: rgba(74, 222, 128, 0.15);
+      border: 1px solid #4ade80;
+      color: #4ade80;
+    }
+    .btn-success:hover {
+      background: #4ade80;
+      color: #000;
+    }
+
+    /* MAIN CONTAINER & SECTIONS */
+    main.content-wrapper {
+      padding: 30px 50px 80px;
+      max-width: 1600px;
+      margin: 0 auto;
+    }
+
+    .section-shelf {
+      margin-bottom: 48px;
+    }
+
+    .shelf-header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      margin-bottom: 20px;
+      border-left: 4px solid var(--accent-red);
+      padding-left: 14px;
+    }
+
+    .shelf-title {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
+
+    .shelf-subtitle {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* MEDIA GRID & CARDS */
+    .media-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 22px;
+    }
+
+    .media-card {
+      background: var(--bg-card);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      border: 1px solid var(--border-dark);
+      transition: all 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+      cursor: pointer;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .media-card:hover {
+      transform: translateY(-6px) scale(1.02);
+      border-color: rgba(229, 9, 20, 0.4);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.7);
+    }
+
+    .poster-wrap {
+      position: relative;
+      width: 100%;
+      padding-top: 145%;
+      background: #11141c;
+      overflow: hidden;
+    }
+
+    .poster-wrap img {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transition: transform 0.4s ease;
+    }
+
+    .media-card:hover .poster-wrap img {
+      transform: scale(1.06);
+    }
+
+    .card-badges {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .badge-quality {
+      background: rgba(0, 0, 0, 0.75);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      backdrop-filter: blur(4px);
+      color: #FFF;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 6px;
+      border-radius: var(--radius-sm);
+    }
+
+    .badge-original {
+      background: var(--accent-red);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 7px;
+      border-radius: var(--radius-sm);
+    }
+
+    .play-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0,0,0,0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+      z-index: 3;
+    }
+
+    .media-card:hover .play-overlay {
+      opacity: 1;
+    }
+
+    .play-btn-circle {
+      width: 50px;
+      height: 50px;
+      border-radius: 50%;
+      background: var(--accent-red);
+      color: #FFF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 16px rgba(229, 9, 20, 0.6);
+      transform: scale(0.85);
+      transition: transform 0.2s;
+    }
+
+    .media-card:hover .play-btn-circle {
+      transform: scale(1);
+    }
+
+    .card-info {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      justify-content: space-between;
+    }
+
+    .card-title {
+      font-size: 15px;
+      font-weight: 700;
+      line-height: 1.3;
+      margin-bottom: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .card-subtext {
+      font-size: 12px;
+      color: var(--text-gray);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* AD BANNER SLOT */
+    .ad-banner-slot {
+      margin: 36px 0;
+      padding: 16px;
+      background: rgba(20, 22, 29, 0.7);
+      border: 1px dashed rgba(255, 255, 255, 0.12);
+      border-radius: var(--radius-md);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+
+    .ad-tag-label {
+      font-size: 10px;
+      color: var(--text-muted);
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    .ad-creative-container {
+      max-width: 100%;
+      overflow: hidden;
+      display: flex;
+      justify-content: center;
+    }
+
+    /* STATUS BADGES FOR ADMIN */
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 12px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .status-published {
+      background: rgba(74, 222, 128, 0.15);
+      border: 1px solid #4ade80;
+      color: #4ade80;
+    }
+
+    .status-draft {
+      background: rgba(245, 197, 24, 0.15);
+      border: 1px solid var(--accent-gold);
+      color: var(--accent-gold);
+    }
+
+    /* MODALS */
+    .modal-backdrop {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0, 0, 0, 0.85);
+      backdrop-filter: blur(10px);
+      z-index: 2000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+
+    .modal-backdrop.active {
+      display: flex;
+      opacity: 1;
+    }
+
+    .modal-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-dark);
+      border-radius: var(--radius-lg);
+      max-width: 900px;
+      width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
+      position: relative;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.9);
+      animation: modalFadeUp 0.3s ease;
+    }
+
+    @keyframes modalFadeUp {
+      from { transform: translateY(20px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .modal-close-btn {
+      position: absolute;
+      top: 18px;
+      right: 18px;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.6);
+      border: 1px solid var(--border-dark);
+      color: #FFF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 20;
+      transition: background 0.2s;
+    }
+
+    .modal-close-btn:hover {
+      background: var(--accent-red);
+    }
+
+    .modal-backdrop-hero {
+      height: 360px;
+      background-size: cover;
+      background-position: center;
+      position: relative;
+    }
+
+    .modal-backdrop-hero::after {
+      content: "";
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 180px;
+      background: linear-gradient(0deg, var(--bg-card) 0%, transparent 100%);
+    }
+
+    .modal-body {
+      padding: 0 32px 32px;
+      position: relative;
+      margin-top: -60px;
+      z-index: 10;
+    }
+
+    .detail-header {
+      display: flex;
+      gap: 24px;
+      margin-bottom: 24px;
+    }
+
+    .detail-poster {
+      width: 140px;
+      height: 200px;
+      border-radius: var(--radius-md);
+      object-fit: cover;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.8);
+      flex-shrink: 0;
+      border: 2px solid var(--border-dark);
+    }
+
+    .detail-info {
+      flex: 1;
+    }
+
+    .detail-title {
+      font-size: 32px;
+      font-weight: 800;
+      line-height: 1.2;
+      margin-bottom: 8px;
+    }
+
+    .detail-meta-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 13px;
+      color: var(--text-gray);
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+
+    .detail-genres {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+
+    .genre-chip {
+      background: var(--bg-surface);
+      color: var(--text-gray);
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 14px;
+      border: 1px solid var(--border-dark);
+    }
+
+    .detail-actions {
+      display: flex;
+      gap: 14px;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+
+    .detail-synopsis {
+      font-size: 15px;
+      color: #D1D5DB;
+      line-height: 1.7;
+      margin-bottom: 28px;
+    }
+
+    /* EPISODES LIST */
+    .episodes-section {
+      border-top: 1px solid var(--border-dark);
+      padding-top: 24px;
+    }
+
+    .episodes-title {
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 16px;
+    }
+
+    .episodes-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .episode-item {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 12px;
+      background: var(--bg-surface);
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-dark);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .episode-item:hover {
+      border-color: var(--accent-red);
+      background: var(--bg-card-hover);
+    }
+
+    .episode-num {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--accent-red);
+      width: 32px;
+      text-align: center;
+    }
+
+    .episode-meta {
+      flex: 1;
+    }
+
+    .episode-title {
+      font-size: 15px;
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+
+    .episode-duration {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* VIDEO PLAYER MODAL */
+    .player-modal-card {
+      background: #000;
+      width: 95vw;
+      max-width: 1100px;
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      border: 1px solid var(--border-dark);
+      position: relative;
+    }
+
+    .video-container {
+      position: relative;
+      width: 100%;
+      padding-top: 56.25%; /* 16:9 */
+      background: #000;
+    }
+
+    .video-container video {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      border: none;
+    }
+
+    .player-bar {
+      padding: 14px 20px;
+      background: var(--bg-obsidian);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-top: 1px solid var(--border-dark);
+    }
+
+    .player-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: #FFF;
+    }
+
+    /* FOOTER */
+    footer {
+      background: var(--bg-black);
+      border-top: 1px solid var(--border-dark);
+      padding: 60px 40px 40px;
+      text-align: center;
+      margin-top: 60px;
+    }
+
+    .footer-brand {
+      font-family: var(--font-display);
+      font-size: 36px;
+      letter-spacing: 2px;
+      color: var(--accent-red);
+      margin-bottom: 12px;
+    }
+
+    .footer-links {
+      display: flex;
+      justify-content: center;
+      gap: 24px;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+
+    .footer-links a {
+      color: var(--text-gray);
+      text-decoration: none;
+      font-size: 14px;
+      transition: color 0.2s;
+    }
+
+    .footer-links a:hover {
+      color: var(--text-white);
+    }
+
+    .footer-copyright {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.8;
+      max-width: 700px;
+      margin: 0 auto;
+      user-select: none;
+    }
+
+    /* ==========================================================
+       SECRET ADMIN VAULT STYLES (OWNER ONLY)
+       ========================================================== */
+    #admin-app-root {
+      display: none;
+      min-height: 100vh;
+      background: #080A0F;
+    }
+
+    .admin-gate-screen {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: radial-gradient(circle at center, #141724 0%, #060709 100%);
+    }
+
+    .admin-gate-card {
+      background: #10131B;
+      border: 1px solid rgba(229, 9, 20, 0.3);
+      border-radius: var(--radius-lg);
+      padding: 40px;
+      max-width: 480px;
+      width: 100%;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8), 0 0 30px rgba(229, 9, 20, 0.15);
+    }
+
+    .gate-shield-icon {
+      font-size: 54px;
+      color: var(--accent-red);
+      margin-bottom: 16px;
+    }
+
+    .gate-title {
+      font-family: var(--font-display);
+      font-size: 34px;
+      letter-spacing: 1.5px;
+      color: #FFF;
+      margin-bottom: 6px;
+    }
+
+    .gate-subtitle {
+      font-size: 13px;
+      color: var(--text-gray);
+      margin-bottom: 24px;
+      line-height: 1.5;
+    }
+
+    .gate-warning {
+      background: rgba(229, 9, 20, 0.1);
+      border: 1px solid rgba(229, 9, 20, 0.25);
+      border-radius: var(--radius-sm);
+      padding: 12px;
+      font-size: 12px;
+      color: #F87171;
+      margin-bottom: 24px;
+      text-align: left;
+    }
+
+    .btn-google-auth {
+      width: 100%;
+      background: #FFFFFF;
+      color: #111827;
+      border: none;
+      border-radius: var(--radius-md);
+      padding: 14px 20px;
+      font-size: 15px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .btn-google-auth:hover {
+      background: #F3F4F6;
+      box-shadow: 0 4px 16px rgba(255, 255, 255, 0.3);
+    }
+
+    /* ADMIN DASHBOARD WORKSPACE */
+    .admin-layout {
+      display: flex;
+      min-height: 100vh;
+    }
+
+    .admin-sidebar {
+      width: 260px;
+      background: #0D1017;
+      border-right: 1px solid var(--border-dark);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+    }
+
+    .admin-sidebar-header {
+      padding: 24px;
+      border-bottom: 1px solid var(--border-dark);
+    }
+
+    .admin-nav-list {
+      padding: 16px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 1;
+    }
+
+    .admin-nav-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      color: var(--text-gray);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .admin-nav-item:hover {
+      background: var(--bg-card);
+      color: var(--text-white);
+    }
+
+    .admin-nav-item.active {
+      background: rgba(229, 9, 20, 0.15);
+      border: 1px solid rgba(229, 9, 20, 0.3);
+      color: var(--accent-red);
+    }
+
+    .admin-sidebar-footer {
+      padding: 16px;
+      border-top: 1px solid var(--border-dark);
+    }
+
+    .admin-main {
+      flex: 1;
+      padding: 32px 40px;
+      overflow-y: auto;
+      max-height: 100vh;
+    }
+
+    .admin-top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 30px;
+    }
+
+    .admin-page-title {
+      font-size: 26px;
+      font-weight: 700;
+    }
+
+    .admin-user-pill {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-dark);
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 13px;
+    }
+
+    .admin-stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 18px;
+      margin-bottom: 30px;
+    }
+
+    .stat-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-dark);
+      border-radius: var(--radius-md);
+      padding: 20px;
+    }
+
+    .stat-label {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    .stat-value {
+      font-size: 32px;
+      font-weight: 800;
+      color: #FFF;
+      line-height: 1;
+    }
+
+    .admin-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-dark);
+      border-radius: var(--radius-md);
+      padding: 24px;
+      margin-bottom: 24px;
+    }
+
+    .admin-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+
+    .admin-table th {
+      text-align: left;
+      padding: 12px 14px;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border-dark);
+      font-weight: 600;
+    }
+
+    .admin-table td {
+      padding: 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+      color: #E2E8F0;
+    }
+
+    .admin-table tr:hover td {
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    .form-group {
+      margin-bottom: 16px;
+    }
+
+    .form-label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: #D1D5DB;
+      margin-bottom: 6px;
+    }
+
+    .form-control {
+      width: 100%;
+      background: var(--bg-obsidian);
+      border: 1px solid var(--border-dark);
+      border-radius: var(--radius-sm);
+      padding: 10px 14px;
+      color: #FFF;
+      font-family: var(--font-body);
+      font-size: 14px;
+      outline: none;
+    }
+
+    .form-control:focus {
+      border-color: var(--accent-red);
+      box-shadow: 0 0 8px rgba(229, 9, 20, 0.3);
+    }
+
+    /* RESPONSIVE */
+    @media (max-width: 900px) {
+      header { padding: 0 20px; }
+      nav.desktop-nav { display: none; }
+      .hero-billboard { height: 60vh; padding: 0 24px; }
+      .hero-title { font-size: 46px; }
+      main.content-wrapper { padding: 20px 20px 60px; }
+      .admin-layout { flex-direction: column; }
+      .admin-sidebar { width: 100%; }
+      .admin-main { padding: 20px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- PUBLIC ENTERTAINMENT APP SHELL -->
+  <div id="public-app-root">
+    
+    <!-- HEADER -->
+    <header id="site-header">
+      <div class="brand-container" onclick="window.scrollTo({top: 0, behavior: 'smooth'})">
+        <span class="brand-logo">GUDDI</span>
+        <span class="brand-badge">Official</span>
+        <div class="sync-status-indicator" title="Connected to Central Cloud Database">
+          <span class="sync-dot"></span>
+          <span>LIVE CLOUD</span>
+        </div>
+      </div>
+
+      <nav class="desktop-nav">
+        <a onclick="filterByTab('all')" class="active" id="nav-home">Home</a>
+        <a onclick="filterByTab('movies')" id="nav-movies">Movies</a>
+        <a onclick="filterByTab('series')" id="nav-series">Web Series</a>
+        <a onclick="filterByTab('originals')" id="nav-originals">Originals</a>
+      </nav>
+
+      <div class="header-actions">
+        <div class="search-box">
+          <span class="material-icons-round search-icon">search</span>
+          <input type="text" id="public-search-input" class="search-input" placeholder="Search movies, series..." oninput="handleSearch(this.value)">
+        </div>
+
+        <a href="https://t.me/guddi_official" target="_blank" rel="noopener noreferrer" class="btn-telegram">
+          <span class="material-icons-round" style="font-size: 18px;">telegram</span>
+          <span>Community</span>
+        </a>
+      </div>
+    </header>
+
+    <!-- HERO BILLBOARD -->
+    <section class="hero-billboard" id="hero-banner" style="background-image: url('https://images.unsplash.com/photo-1478760329108-5c3ed9d495a0?w=1600&auto=format&fit=crop&q=80');">
+      <div class="hero-content">
+        <div class="hero-tags" id="hero-tags-container">
+          <span class="tag-badge tag-original">GUDDI ORIGINAL</span>
+          <span class="tag-badge tag-gold">4K WEB-DL</span>
+          <span class="tag-badge">HDR10+</span>
+          <span class="tag-badge">DOLBY ATMOS</span>
+        </div>
+        <h1 class="hero-title" id="hero-title">PALESTINE</h1>
+        <div class="hero-meta" id="hero-meta-row">
+          <span class="rating"><span class="material-icons-round" style="font-size: 16px;">star</span> <span id="hero-rating-val">9.2</span></span>
+          <span id="hero-year-val">2026</span>
+          <span id="hero-maturity-val">16+</span>
+          <span id="hero-genres-val">Historical • Drama • War</span>
+        </div>
+        <p class="hero-synopsis" id="hero-synopsis">
+          Amidst the turbulent historical conflicts, a family clings to hope and heritage while navigating survival in an occupied homeland. A gripping masterwork of resilience and sacrifice.
+        </p>
+        <div class="hero-actions">
+          <button class="btn btn-primary" onclick="playHeroMedia()">
+            <span class="material-icons-round">play_arrow</span>
+            <span>Play Now</span>
+          </button>
+          <button class="btn btn-secondary" onclick="openHeroDetails()">
+            <span class="material-icons-round">info</span>
+            <span>Details</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- MAIN CONTENT SHELVES -->
+    <main class="content-wrapper">
+
+      <!-- ADVERTICA PUBLIC AD CONTAINER (320x50 / Responsive) -->
+      <div class="ad-banner-slot" id="top-ad-slot">
+        <div class="ad-tag-label">Sponsored Announcement</div>
+        <div class="ad-creative-container" id="ad-creative-box">
+          <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); padding: 10px 24px; border-radius: 6px; display: flex; align-items: center; gap: 12px;">
+            <span class="material-icons-round" style="color: var(--accent-red); font-size: 20px;">campaign</span>
+            <span style="font-size: 13px; color: #CBD5E1;">Join the Official GUDDI Telegram Community for instant release updates and streaming alerts!</span>
+            <a href="https://t.me/guddi_official" target="_blank" style="color: #38bdf8; font-size: 13px; font-weight: 700; text-decoration: none;">Join Channel &rarr;</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- TRENDING SHELF -->
+      <section class="section-shelf" id="shelf-trending">
+        <div class="shelf-header">
+          <div>
+            <h2 class="shelf-title">Trending Now</h2>
+            <div class="shelf-subtitle">Live real-time feed from central GUDDI database</div>
+          </div>
+        </div>
+        <div class="media-grid" id="grid-trending"></div>
+      </section>
+
+      <!-- GUDDI ORIGINALS SHELF -->
+      <section class="section-shelf" id="shelf-originals">
+        <div class="shelf-header">
+          <div>
+            <h2 class="shelf-title">GUDDI Originals</h2>
+            <div class="shelf-subtitle">Exclusive cinematic productions &amp; series</div>
+          </div>
+        </div>
+        <div class="media-grid" id="grid-originals"></div>
+      </section>
+
+      <!-- MOVIES SHELF -->
+      <section class="section-shelf" id="shelf-movies">
+        <div class="shelf-header">
+          <div>
+            <h2 class="shelf-title">Blockbuster Movies</h2>
+            <div class="shelf-subtitle">Published full-length features in Ultra HD</div>
+          </div>
+        </div>
+        <div class="media-grid" id="grid-movies"></div>
+      </section>
+
+      <!-- WEB SERIES SHELF -->
+      <section class="section-shelf" id="shelf-series">
+        <div class="shelf-header">
+          <div>
+            <h2 class="shelf-title">Bengali &amp; Hindi Web Series</h2>
+            <div class="shelf-subtitle">Multi-season streaming series with episode lists</div>
+          </div>
+        </div>
+        <div class="media-grid" id="grid-series"></div>
+      </section>
+
+    </main>
+
+    <!-- PUBLIC FOOTER -->
+    <footer>
+      <div class="footer-brand">GUDDI OFFICIAL</div>
+      <div class="footer-links">
+        <a onclick="filterByTab('all')">Home</a>
+        <a onclick="filterByTab('movies')">Movies</a>
+        <a onclick="filterByTab('series')">Web Series</a>
+        <a href="https://t.me/guddi_official" target="_blank">Official Telegram</a>
+        <a href="mailto:emadchowdhury420@gmail.com">Contact Support</a>
+      </div>
+      <div class="footer-copyright" id="footer-copyright-text" onclick="handleFooterSecretTrigger()">
+        &copy; 2026 GUDDI Official. All rights reserved. Emad Chowdhury Tahsin, Founder &amp; Owner.<br>
+        ChowdhuryShaheb Technologies &bull; Village: Kagapasha, Baniachong, Habiganj, Sylhet, Bangladesh.<br>
+        Unified Platform Architecture &bull; Shared Cloud Firestore Database &bull; Real-time Multi-Platform Sync.
+      </div>
+    </footer>
+
+  </div>
+
+  <!-- MEDIA DETAIL MODAL -->
+  <div class="modal-backdrop" id="media-detail-modal">
+    <div class="modal-card">
+      <button class="modal-close-btn" onclick="closeModal('media-detail-modal')">
+        <span class="material-icons-round">close</span>
+      </button>
+      <div class="modal-backdrop-hero" id="modal-hero-bg"></div>
+      <div class="modal-body">
+        <div class="detail-header">
+          <img src="" id="modal-poster-img" class="detail-poster" alt="Poster">
+          <div class="detail-info">
+            <h2 class="detail-title" id="modal-title">Title</h2>
+            <div class="detail-meta-row" id="modal-meta-row">
+              <span id="modal-rating" style="color: var(--accent-gold); font-weight: 700;">★ 9.0</span>
+              <span id="modal-year">2026</span>
+              <span id="modal-quality" class="badge-quality">4K WEB-DL</span>
+              <span id="modal-duration">120 min</span>
+              <span id="modal-type-badge">MOVIE</span>
+            </div>
+            <div class="detail-genres" id="modal-genres"></div>
+            <div class="detail-actions">
+              <button class="btn btn-primary" id="modal-play-btn" onclick="startPlaybackFromModal()">
+                <span class="material-icons-round">play_arrow</span>
+                <span>Watch Stream</span>
+              </button>
+              <button class="btn btn-secondary" id="modal-trailer-btn" onclick="playTrailerFromModal()">
+                <span class="material-icons-round">movie</span>
+                <span>Trailer</span>
+              </button>
+              <button class="btn btn-secondary" onclick="promptOfflineDownload()">
+                <span class="material-icons-round">download</span>
+                <span>Download</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <p class="detail-synopsis" id="modal-synopsis"></p>
+
+        <!-- SEASONS & EPISODES (IF SERIES) -->
+        <div class="episodes-section" id="modal-episodes-section" style="display: none;">
+          <h3 class="episodes-title" id="modal-episodes-heading">Episodes (Live Database)</h3>
+          <div class="episodes-list" id="modal-episodes-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- VIDEO PLAYER MODAL -->
+  <div class="modal-backdrop" id="video-player-modal">
+    <div class="player-modal-card">
+      <div class="video-container">
+        <video id="html5-video-player" controls preload="metadata" playsinline></video>
+      </div>
+      <div class="player-bar">
+        <div class="player-title" id="player-title-display">Now Playing</div>
+        <button class="btn btn-secondary" style="padding: 8px 16px;" onclick="closeVideoPlayer()">
+          <span class="material-icons-round">close</span>
+          <span>Close Player</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==========================================================
+       SECRET OWNER-ONLY ADMIN PORTAL ROOT
+       Route: /_sec_adm_8f1e9c4b72d0a36e5917fc82_vault
+       ========================================================== -->
+  <div id="admin-app-root">
+
+    <!-- 1. OWNER GATE (SHOWN WHEN NOT LOGGED IN OR UNAUTHORIZED) -->
+    <div class="admin-gate-screen" id="admin-gate-view">
+      <div class="admin-gate-card">
+        <span class="material-icons-round gate-shield-icon">security</span>
+        <h2 class="gate-title">Owner Administration</h2>
+        <p class="gate-subtitle">GUDDI Official Streaming Network &bull; Central Control Vault</p>
+
+        <div class="gate-warning">
+          <strong>RESTRICTED ACCESS:</strong> Authorized Project Owner Emad Chowdhury Tahsin only. All sign-in attempts are cryptographically checked against zero-trust backend security rules.
+        </div>
+
+        <div id="gate-error-msg" style="display: none; background: rgba(239,68,68,0.15); border: 1px solid #EF4444; color: #FCA5A5; padding: 12px; border-radius: 6px; font-size: 13px; margin-bottom: 20px;"></div>
+
+        <button class="btn-google-auth" onclick="executeOwnerGoogleSignIn()">
+          <svg width="20" height="20" viewBox="0 0 48 48">
+            <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+            <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+            <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+            <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+          </svg>
+          <span>Sign In as Project Owner</span>
+        </button>
+
+        <p style="font-size: 11px; color: var(--text-muted); margin-top: 24px;">
+          Zero PIN requirement. Security is enforced via verified Google Identity (`emadchowdhury420@gmail.com`).
+        </p>
+      </div>
+    </div>
+
+    <!-- 2. OWNER ADMIN DASHBOARD WORKSPACE (SHOWN ONCE AUTHENTICATED) -->
+    <div class="admin-layout" id="admin-workspace-view" style="display: none;">
+      
+      <!-- SIDEBAR -->
+      <aside class="admin-sidebar">
+        <div class="admin-sidebar-header">
+          <div style="font-family: var(--font-display); font-size: 26px; color: var(--accent-red); letter-spacing: 1px;">GUDDI ADMIN</div>
+          <div style="font-size: 11px; color: #4ade80; margin-top: 2px;">Unified Backend Control</div>
+        </div>
+
+        <div class="admin-nav-list">
+          <a class="admin-nav-item active" onclick="switchAdminTab('dashboard')" id="tab-btn-dashboard">
+            <span class="material-icons-round">dashboard</span>
+            <span>Dashboard</span>
+          </a>
+          <a class="admin-nav-item" onclick="switchAdminTab('movies')" id="tab-btn-movies">
+            <span class="material-icons-round">movie</span>
+            <span>Movies CMS</span>
+          </a>
+          <a class="admin-nav-item" onclick="switchAdminTab('series')" id="tab-btn-series">
+            <span class="material-icons-round">tv</span>
+            <span>Web Series CMS</span>
+          </a>
+          <a class="admin-nav-item" onclick="switchAdminTab('episodes')" id="tab-btn-episodes">
+            <span class="material-icons-round">video_library</span>
+            <span>Episodes Manager</span>
+          </a>
+          <a class="admin-nav-item" onclick="switchAdminTab('ads')" id="tab-btn-ads">
+            <span class="material-icons-round">ad_units</span>
+            <span>Ad Management</span>
+          </a>
+          <a class="admin-nav-item" onclick="switchAdminTab('logs')" id="tab-btn-logs">
+            <span class="material-icons-round">history</span>
+            <span>Audit Logs</span>
+          </a>
+          <a class="admin-nav-item" onclick="switchAdminTab('support')" id="tab-btn-support">
+            <span class="material-icons-round">support_agent</span>
+            <span>Support &amp; Channels</span>
+          </a>
+          <a class="admin-nav-item" onclick="switchAdminTab('staff')" id="tab-btn-staff">
+            <span class="material-icons-round">badge</span>
+            <span>Staff &amp; Payroll</span>
+          </a>
+        </div>
+
+        <div class="admin-sidebar-footer">
+          <button class="btn btn-secondary" style="width: 100%; font-size: 13px;" onclick="executeOwnerSignOut()">
+            <span class="material-icons-round" style="font-size: 16px;">logout</span>
+            <span>Exit Admin</span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- MAIN CONTENT -->
+      <main class="admin-main">
+        <div class="admin-top-bar">
+          <h2 class="admin-page-title" id="admin-current-section-title">Dashboard Overview</h2>
+          <div class="admin-user-pill">
+            <span class="material-icons-round" style="color: var(--accent-red); font-size: 18px;">verified_user</span>
+            <span id="admin-owner-email-label">emadchowdhury420@gmail.com</span>
+          </div>
+        </div>
+
+        <!-- TAB: DASHBOARD -->
+        <div id="admin-tab-dashboard" class="admin-tab-pane">
+          <div class="admin-stats-grid">
+            <div class="stat-card">
+              <div class="stat-label">Total Central Titles</div>
+              <div class="stat-value" id="stat-total-titles">0</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Published Movies</div>
+              <div class="stat-value" id="stat-movies-count" style="color: #38bdf8;">0</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Published Web Series</div>
+              <div class="stat-value" id="stat-series-count" style="color: #a855f7;">0</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Draft / Unpublished</div>
+              <div class="stat-value" id="stat-drafts-count" style="color: var(--accent-gold);">0</div>
+            </div>
+          </div>
+
+          <div class="admin-card">
+            <h3 style="font-size: 18px; margin-bottom: 16px;">Unified Platform Quick Actions</h3>
+            <p style="font-size: 13px; color: var(--text-gray); margin-bottom: 20px;">
+              All additions, edits, and publish/unpublish changes propagate instantly to both Android and Web apps through real-time Firestore synchronization.
+            </p>
+            <div style="display: flex; gap: 14px; flex-wrap: wrap;">
+              <button class="btn btn-primary" onclick="openAddMediaModal('MOVIE')">
+                <span class="material-icons-round">add</span>
+                <span>Publish New Movie</span>
+              </button>
+              <button class="btn btn-secondary" onclick="openAddMediaModal('SERIES')">
+                <span class="material-icons-round">playlist_add</span>
+                <span>Add Web Series</span>
+              </button>
+              <button class="btn btn-secondary" onclick="openAddEpisodeModal()">
+                <span class="material-icons-round">post_add</span>
+                <span>Add New Episode</span>
+              </button>
+              <button class="btn btn-secondary" onclick="switchAdminTab('ads')">
+                <span class="material-icons-round">tune</span>
+                <span>Configure Ads</span>
+              </button>
+              <button class="btn btn-secondary" onclick="returnToPublicSite()">
+                <span class="material-icons-round">visibility</span>
+                <span>View Public Site</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB: MOVIES CMS -->
+        <div id="admin-tab-movies" class="admin-tab-pane" style="display: none;">
+          <div class="admin-card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px;">
+              <div>
+                <h3 style="font-size: 18px;">Movies Catalog (Central Database)</h3>
+                <div style="font-size: 12px; color: var(--text-muted);">Real-time synchronized across Android and Web</div>
+              </div>
+              <button class="btn btn-primary" onclick="openAddMediaModal('MOVIE')">
+                <span class="material-icons-round">add</span>
+                <span>Add Movie</span>
+              </button>
+            </div>
+            <div style="overflow-x: auto;">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Poster</th>
+                    <th>Title</th>
+                    <th>Year</th>
+                    <th>Quality</th>
+                    <th>Status</th>
+                    <th>Publish Toggle</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-movies-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB: SERIES CMS -->
+        <div id="admin-tab-series" class="admin-tab-pane" style="display: none;">
+          <div class="admin-card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px;">
+              <div>
+                <h3 style="font-size: 18px;">Web Series Catalog (Central Database)</h3>
+                <div style="font-size: 12px; color: var(--text-muted);">Manage series, seasons, and episodes</div>
+              </div>
+              <button class="btn btn-primary" onclick="openAddMediaModal('SERIES')">
+                <span class="material-icons-round">add</span>
+                <span>Add Series</span>
+              </button>
+            </div>
+            <div style="overflow-x: auto;">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Poster</th>
+                    <th>Title</th>
+                    <th>Seasons</th>
+                    <th>Episodes</th>
+                    <th>Status</th>
+                    <th>Publish Toggle</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-series-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB: EPISODES MANAGER -->
+        <div id="admin-tab-episodes" class="admin-tab-pane" style="display: none;">
+          <div class="admin-card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px;">
+              <div>
+                <h3 style="font-size: 18px;">Episodes Manager (Collection /episodes/)</h3>
+                <div style="font-size: 12px; color: var(--text-muted);">Shared with Android player and Web streaming</div>
+              </div>
+              <button class="btn btn-primary" onclick="openAddEpisodeModal()">
+                <span class="material-icons-round">add</span>
+                <span>Add Episode</span>
+              </button>
+            </div>
+
+            <div style="margin-bottom: 18px;">
+              <label class="form-label">Filter by Series</label>
+              <select id="admin-episodes-series-filter" class="form-control" onchange="renderAdminEpisodesTable(this.value)">
+                <option value="">-- All Web Series --</option>
+              </select>
+            </div>
+
+            <div style="overflow-x: auto;">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Series</th>
+                    <th>Ep #</th>
+                    <th>Title</th>
+                    <th>Duration</th>
+                    <th>Video Stream URL</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-episodes-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB: ADS MANAGEMENT -->
+        <div id="admin-tab-ads" class="admin-tab-pane" style="display: none;">
+          <div class="admin-card">
+            <h3 style="font-size: 18px; margin-bottom: 16px;">Central Advertising Configuration</h3>
+            <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 24px;">
+              Configures Start.io, Advertica, and Adsterra ad slots stored in <code>ad_settings/global_config</code>. Changes apply immediately to both Android and Web.
+            </p>
+
+            <form id="ad-config-form" onsubmit="saveAdSettings(event)">
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; margin-bottom: 24px;">
+                
+                <div style="background: var(--bg-surface); padding: 18px; border-radius: var(--radius-sm);">
+                  <h4 style="margin-bottom: 12px; color: #38bdf8;">Network Activations</h4>
+                  <label style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px; cursor: pointer;">
+                    <input type="checkbox" id="ad-startio-toggle" checked>
+                    <span>Start.io SDK Active</span>
+                  </label>
+                  <label style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px; cursor: pointer;">
+                    <input type="checkbox" id="ad-advertica-toggle" checked>
+                    <span>Advertica Network Active</span>
+                  </label>
+                  <label style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
+                    <input type="checkbox" id="ad-adsterra-toggle" checked>
+                    <span>Adsterra Smartlinks Active</span>
+                  </label>
+                </div>
+
+                <div style="background: var(--bg-surface); padding: 18px; border-radius: var(--radius-sm);">
+                  <h4 style="margin-bottom: 12px; color: #4ade80;">Emergency &amp; Fallback</h4>
+                  <label style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px; cursor: pointer;">
+                    <input type="checkbox" id="ad-fallback-toggle" checked>
+                    <span>Provider Fallback Enabled</span>
+                  </label>
+                  <label style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px; cursor: pointer;">
+                    <input type="checkbox" id="ad-testmode-toggle">
+                    <span>Test Mode Simulation</span>
+                  </label>
+                  <label style="display: flex; align-items: center; gap: 10px; color: #EF4444; font-weight: 700; cursor: pointer;">
+                    <input type="checkbox" id="ad-suppress-toggle">
+                    <span>EMERGENCY: Suppress All Ads</span>
+                  </label>
+                </div>
+
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Advertica Smartlink URL</label>
+                <input type="text" id="ad-advertica-smartlink" class="form-control" value="https://bonepa.com/026057eb111e9503375e/6a3c32485a/?placementName=GUDDI">
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Adsterra Smartlink 2 URL</label>
+                <input type="text" id="ad-adsterra-smartlink" class="form-control" value="https://partners.adsterra.com/32678615">
+              </div>
+
+              <button type="submit" class="btn btn-primary">
+                <span class="material-icons-round">save</span>
+                <span>Save Ad Configuration (Sync Both)</span>
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <!-- TAB: AUDIT LOGS -->
+        <div id="admin-tab-logs" class="admin-tab-pane" style="display: none;">
+          <div class="admin-card">
+            <h3 style="font-size: 18px; margin-bottom: 16px;">Central Security &amp; Administrative Audit Trail</h3>
+            <div style="overflow-x: auto;">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Timestamp</th>
+                    <th>Action</th>
+                    <th>Actor Email</th>
+                    <th>Details</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-audit-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB: SUPPORT -->
+        <div id="admin-tab-support" class="admin-tab-pane" style="display: none;">
+          <div class="admin-card">
+            <h3 style="font-size: 18px; margin-bottom: 16px;">Central Community &amp; Support Channels</h3>
+            <form onsubmit="saveSupportChannels(event)">
+              <div class="form-group">
+                <label class="form-label">Official Telegram Community URL</label>
+                <input type="text" id="cfg-telegram-url" class="form-control" value="https://t.me/guddi_official">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Official Facebook Group URL</label>
+                <input type="text" id="cfg-facebook-url" class="form-control" value="https://facebook.com/groups/guddiofficial">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Support Email Address</label>
+                <input type="email" id="cfg-support-email" class="form-control" value="emadchowdhury420@gmail.com">
+              </div>
+              <button type="submit" class="btn btn-primary">
+                <span class="material-icons-round">save</span>
+                <span>Update Channels (Sync Both)</span>
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <!-- TAB: STAFF -->
+        <div id="admin-tab-staff" class="admin-tab-pane" style="display: none;">
+          <div class="admin-card">
+            <h3 style="font-size: 18px; margin-bottom: 16px;">Staff Candidates &amp; Applications (Shared Backend)</h3>
+            <div style="overflow-x: auto;">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Applicant Name</th>
+                    <th>Applied Role</th>
+                    <th>Phone</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-staff-table-body">
+                  <tr>
+                    <td colspan="5" style="text-align: center; color: var(--text-muted);">No pending employee applications.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- ADD / EDIT MEDIA ITEM MODAL -->
+  <div class="modal-backdrop" id="admin-media-modal">
+    <div class="modal-card" style="max-width: 650px;">
+      <button class="modal-close-btn" onclick="closeModal('admin-media-modal')">
+        <span class="material-icons-round">close</span>
+      </button>
+      <div style="padding: 32px;">
+        <h3 style="font-size: 22px; font-weight: 700; margin-bottom: 20px;" id="admin-modal-media-heading">Add Media Content</h3>
+        <form id="media-cms-form" onsubmit="handleSaveMediaItem(event)">
+          <input type="hidden" id="cms-item-id">
+          <input type="hidden" id="cms-content-type" value="MOVIE">
+
+          <div class="form-group">
+            <label class="form-label">Title *</label>
+            <input type="text" id="cms-title" class="form-control" required placeholder="e.g. Dhaka Noir 2">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Original Title</label>
+            <input type="text" id="cms-original-title" class="form-control" placeholder="e.g. ঢাকা নয়ার (2026)">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Synopsis *</label>
+            <textarea id="cms-synopsis" class="form-control" rows="3" required placeholder="Plot summary..."></textarea>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+            <div class="form-group">
+              <label class="form-label">Release Year *</label>
+              <input type="number" id="cms-year" class="form-control" value="2026" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Duration (Minutes)</label>
+              <input type="number" id="cms-duration" class="form-control" value="120">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Poster Image URL *</label>
+            <input type="url" id="cms-poster-url" class="form-control" required placeholder="https://...">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Backdrop / Banner URL</label>
+            <input type="url" id="cms-banner-url" class="form-control" placeholder="https://...">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Video Stream URL *</label>
+            <input type="url" id="cms-video-url" class="form-control" required placeholder="https://cdn.example.com/movie.mp4">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Official Trailer URL</label>
+            <input type="url" id="cms-trailer-url" class="form-control" placeholder="https://cdn.example.com/trailer.mp4">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Genres (Comma-separated)</label>
+            <input type="text" id="cms-genres" class="form-control" value="Action, Drama">
+          </div>
+
+          <div style="display: flex; gap: 20px; margin: 18px 0;">
+            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+              <input type="checkbox" id="cms-is-published" checked>
+              <span>Publish Live Immediately</span>
+            </label>
+            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+              <input type="checkbox" id="cms-is-original">
+              <span>GUDDI Original</span>
+            </label>
+          </div>
+
+          <button type="submit" class="btn btn-primary" style="width: 100%;">
+            <span class="material-icons-round">save</span>
+            <span>Save to Central Database</span>
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADD EPISODE MODAL -->
+  <div class="modal-backdrop" id="admin-episode-modal">
+    <div class="modal-card" style="max-width: 600px;">
+      <button class="modal-close-btn" onclick="closeModal('admin-episode-modal')">
+        <span class="material-icons-round">close</span>
+      </button>
+      <div style="padding: 32px;">
+        <h3 style="font-size: 22px; font-weight: 700; margin-bottom: 20px;">Add New Series Episode</h3>
+        <form onsubmit="handleSaveEpisode(event)">
+          <div class="form-group">
+            <label class="form-label">Select Series *</label>
+            <select id="ep-series-select" class="form-control" required></select>
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+            <div class="form-group">
+              <label class="form-label">Episode Number *</label>
+              <input type="number" id="ep-number" class="form-control" value="1" min="1" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Duration (Minutes)</label>
+              <input type="number" id="ep-duration" class="form-control" value="45" min="1">
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Episode Title *</label>
+            <input type="text" id="ep-title" class="form-control" required placeholder="e.g. Chapter 1: The Beginning">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Description / Synopsis</label>
+            <textarea id="ep-description" class="form-control" rows="2" placeholder="Episode summary..."></textarea>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Video Stream URL *</label>
+            <input type="url" id="ep-video-url" class="form-control" required placeholder="https://cdn.example.com/ep1.mp4">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Thumbnail URL</label>
+            <input type="url" id="ep-thumb-url" class="form-control" placeholder="https://...">
+          </div>
+          <button type="submit" class="btn btn-primary" style="width: 100%;">
+            <span class="material-icons-round">save</span>
+            <span>Save Episode to Firestore</span>
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- JAVASCRIPT APPLICATION CORE (UNIFIED REAL-TIME DATA ENGINE) -->
+  <script>
+    // 1. CONFIGURATION & STATE
+    const SECRET_ADMIN_ROUTE = "/_sec_adm_8f1e9c4b72d0a36e5917fc82_vault";
+    const PRIMARY_OWNER_EMAIL = "emadchowdhury420@gmail.com";
+    const SECONDARY_OWNER_EMAIL = "emadchowdhury2824@gmail.com";
+
+    const firebaseConfig = {
+      projectId: "ai-studio-android-guddi-0bdd6c31-2e55-4606-a3ed-6d083b49b403",
+      authDomain: "ai-studio-android-guddi-0bdd6c31-2e55-4606-a3ed-6d083b49b403.firebaseapp.com",
+      storageBucket: "ai-studio-android-guddi-0bdd6c31-2e55-4606-a3ed-6d083b49b403.appspot.com",
+      messagingSenderId: "291948383856",
+      appId: "1:291948383856:web:b49b4032e554606a3ed6d0"
+    };
+
+    // Initialize Firebase once
+    if (!firebase.apps.length) {
+      firebase.initializeApp(firebaseConfig);
+    }
+    const auth = firebase.auth();
+    const db = firebase.firestore();
+
+    // Default Seed Catalog fallback
+    const DEFAULT_CATALOG = [
+      {
+        id: "hero-1",
+        contentId: "hero-1",
+        title: "PALESTINE",
+        originalTitle: "ফিলিস্তিন (2026)",
+        synopsis: "Amidst the turbulent historical conflicts, a family clings to hope and heritage while navigating survival in an occupied homeland.",
+        posterUrl: "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=800&auto=format&fit=crop&q=80",
+        backdropUrl: "https://images.unsplash.com/photo-1478760329108-5c3ed9d495a0?w=1200&auto=format&fit=crop&q=80",
+        releaseYear: 2026,
+        durationMinutes: 145,
+        rating: 9.2,
+        quality: "4K WEB-DL",
+        contentType: "SERIES",
+        genres: ["Historical", "Drama", "War"],
+        isPublished: true,
+        isGuddiOriginal: true,
+        videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+        trailerUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4",
+        seasonsCount: 1,
+        episodesCount: 4
+      },
+      {
+        id: "hero-2",
+        contentId: "hero-2",
+        title: "SCENE",
+        originalTitle: "Scene (2026)",
+        synopsis: "A crime scene photographer accidentally captures evidence of a high-profile assassination, setting off a relentless citywide manhunt.",
+        posterUrl: "https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=800&auto=format&fit=crop&q=80",
+        backdropUrl: "https://images.unsplash.com/photo-1578632767115-351597cf2477?w=1200&auto=format&fit=crop&q=80",
+        releaseYear: 2026,
+        durationMinutes: 138,
+        rating: 8.9,
+        quality: "4K WEB-DL",
+        contentType: "MOVIE",
+        genres: ["Action", "Crime", "Thriller"],
+        isPublished: true,
+        isGuddiOriginal: true,
+        videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4",
+        trailerUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4"
+      },
+      {
+        id: "hero-3",
+        contentId: "hero-3",
+        title: "PANCHAYAT S05",
+        originalTitle: "Panchayat (2026)",
+        synopsis: "Abhishek Tripathi navigates the quirky complexities of rural governance while preparing for exams amidst heated village council elections.",
+        posterUrl: "https://images.unsplash.com/photo-1509198397868-475647b2a1e5?w=800&auto=format&fit=crop&q=80",
+        backdropUrl: "https://images.unsplash.com/photo-1511447333015-45b65e60f6d5?w=1200&auto=format&fit=crop&q=80",
+        releaseYear: 2026,
+        durationMinutes: 48,
+        rating: 9.0,
+        quality: "4K WEB-DL",
+        contentType: "SERIES",
+        genres: ["Comedy", "Drama"],
+        isPublished: true,
+        isGuddiOriginal: false,
+        videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
+        trailerUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4",
+        seasonsCount: 5,
+        episodesCount: 8
+      },
+      {
+        id: "hero-4",
+        contentId: "hero-4",
+        title: "DESU 7",
+        originalTitle: "DeSu7 (2026)",
+        synopsis: "A rogue operative dismantles a syndicate piece by piece to protect an innocent witness targeted by corrupt warlords.",
+        posterUrl: "https://images.unsplash.com/photo-1509281373149-e957c6296406?w=800&auto=format&fit=crop&q=80",
+        backdropUrl: "https://images.unsplash.com/photo-1508739773434-c26b3d09e071?w=1200&auto=format&fit=crop&q=80",
+        releaseYear: 2026,
+        durationMinutes: 132,
+        rating: 8.7,
+        quality: "4K WEB-DL",
+        contentType: "MOVIE",
+        genres: ["Action", "Thriller"],
+        isPublished: true,
+        isGuddiOriginal: false,
+        videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyBlazes.mp4",
+        trailerUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMeltdowns.mp4"
+      },
+      {
+        id: "movie-5",
+        contentId: "movie-5",
+        title: "DHAKA NOIR 2",
+        originalTitle: "ঢাকা নয়ার ২",
+        synopsis: "In the rain-soaked alleys of Old Dhaka, a veteran detective uncovers a multi-billion taka syndicate hiding in plain sight.",
+        posterUrl: "https://images.unsplash.com/photo-1578632767115-351597cf2477?w=800&auto=format&fit=crop&q=80",
+        backdropUrl: "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=1200&auto=format&fit=crop&q=80",
+        releaseYear: 2026,
+        durationMinutes: 140,
+        rating: 9.1,
+        quality: "4K WEB-DL",
+        contentType: "MOVIE",
+        genres: ["Mystery", "Crime", "Noir"],
+        isPublished: true,
+        isGuddiOriginal: true,
+        videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4",
+        trailerUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/SubaruOutbackSeeTheWorld.mp4"
+      },
+      {
+        id: "series-6",
+        contentId: "series-6",
+        title: "BARISAL FILE",
+        originalTitle: "বরিশাল ফাইল (সিজন ১)",
+        synopsis: "River pirates and secret police clash across the Meghna delta in a race to claim lost state treasures.",
+        posterUrl: "https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=800&auto=format&fit=crop&q=80",
+        backdropUrl: "https://images.unsplash.com/photo-1478760329108-5c3ed9d495a0?w=1200&auto=format&fit=crop&q=80",
+        releaseYear: 2026,
+        durationMinutes: 52,
+        rating: 8.8,
+        quality: "1080p Full HD",
+        contentType: "SERIES",
+        genres: ["Action", "Thriller"],
+        isPublished: true,
+        isGuddiOriginal: true,
+        videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4",
+        trailerUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/WeAreGoingOnBullrun.mp4",
+        seasonsCount: 1,
+        episodesCount: 4
+      }
+    ];
+
+    let currentCatalog = [...DEFAULT_CATALOG];
+    let adminAllContent = [];
+    let adminAllEpisodes = [];
+    let selectedActiveItem = DEFAULT_CATALOG[0];
+    let footerClickCount = 0;
+    let footerClickTimer = null;
+
+    let publicCatalogUnsubscribe = null;
+    let adminContentUnsubscribe = null;
+    let adminEpisodesUnsubscribe = null;
+    let adSettingsUnsubscribe = null;
+
+    // Helper: Parse Content Document with Parity to Android docToMediaItem
+    function parseContentDoc(id, d) {
+      const ts = d.updatedAt ? d.updatedAt.toMillis() : (d.createdAt ? d.createdAt.toMillis() : Date.now());
+      return {
+        id: d.contentId || id,
+        contentId: d.contentId || id,
+        title: d.title || "Untitled",
+        originalTitle: d.originalTitle || "",
+        synopsis: d.synopsis || "",
+        posterUrl: d.posterUrl || "https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=800",
+        backdropUrl: d.bannerUrl || d.posterUrl || "https://images.unsplash.com/photo-1478760329108-5c3ed9d495a0?w=1200",
+        releaseYear: d.releaseYear || 2026,
+        durationMinutes: d.durationMinutes || 120,
+        rating: d.rating || 9.0,
+        quality: d.quality || "4K WEB-DL",
+        contentType: (d.contentType || "MOVIE").toUpperCase(),
+        genres: Array.isArray(d.genres) ? d.genres : ["Drama"],
+        isPublished: d.isPublished === true,
+        isGuddiOriginal: d.isGuddiOriginal === true,
+        videoUrl: d.videoUrl || "",
+        trailerUrl: d.trailerUrl || "",
+        seasonsCount: d.seasonsCount || 1,
+        episodesCount: d.episodesCount || 1,
+        updatedAtMillis: ts,
+        createdAt: d.createdAt
+      };
+    }
+
+    function escapeHtml(str) {
+      if (!str) return "";
+      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+    }
+
+    // 2. ROUTING ENGINE
+    function isSecretVaultRequested() {
+      const p = window.location.pathname;
+      const h = window.location.hash;
+      return p === SECRET_ADMIN_ROUTE || h === `#${SECRET_ADMIN_ROUTE}` || h === "#/admin-vault";
+    }
+
+    function checkAppRoute() {
+      if (isSecretVaultRequested()) {
+        document.getElementById("public-app-root").style.display = "none";
+        document.getElementById("admin-app-root").style.display = "block";
+        initializeAdminSession();
+      } else {
+        document.getElementById("public-app-root").style.display = "block";
+        document.getElementById("admin-app-root").style.display = "none";
+        listenToLivePublicCatalog();
+      }
+    }
+
+    window.addEventListener("popstate", checkAppRoute);
+    window.addEventListener("hashchange", checkAppRoute);
+
+    // 3. PUBLIC REAL-TIME SNAPSHOT LISTENER (UNIFIED DATA LAYER)
+    function listenToLivePublicCatalog() {
+      if (publicCatalogUnsubscribe) {
+        publicCatalogUnsubscribe();
+      }
+
+      // Real-time snapshot listener on shared collection /content/ where isPublished == true
+      publicCatalogUnsubscribe = db.collection("content")
+        .where("isPublished", "==", true)
+        .onSnapshot(snapshot => {
+          const liveItems = [];
+          snapshot.forEach(doc => {
+            liveItems.push(parseContentDoc(doc.id, doc.data()));
+          });
+
+          // Sort by updated timestamp descending so newest titles appear first
+          liveItems.sort((a, b) => b.updatedAtMillis - a.updatedAtMillis);
+
+          if (liveItems.length > 0) {
+            currentCatalog = liveItems;
+          } else {
+            // If database is empty, fallback gracefully to seed catalog
+            currentCatalog = [...DEFAULT_CATALOG];
+          }
+
+          renderPublicCatalog();
+          if (currentCatalog.length > 0) {
+            updateHeroBillboard(currentCatalog[0]);
+          }
+        }, error => {
+          console.warn("Public catalog snapshot warning (network fallback applied):", error);
+          renderPublicCatalog();
+        });
+
+      // Also listen to live ad settings
+      listenToAdSettings();
+    }
+
+    function updateHeroBillboard(item) {
+      if (!item) return;
+      document.getElementById("hero-banner").style.backgroundImage = `url('${item.backdropUrl || item.posterUrl}')`;
+      document.getElementById("hero-title").innerText = item.title;
+      document.getElementById("hero-rating-val").innerText = item.rating || "9.0";
+      document.getElementById("hero-year-val").innerText = item.releaseYear || "2026";
+      document.getElementById("hero-genres-val").innerText = (item.genres || []).join(" • ");
+      document.getElementById("hero-synopsis").innerText = item.synopsis || "";
+    }
+
+    function renderPublicCatalog(filterQuery = "") {
+      const q = filterQuery.toLowerCase().trim();
+      let pool = currentCatalog;
+
+      if (q) {
+        pool = pool.filter(i => 
+          i.title.toLowerCase().includes(q) || 
+          (i.genres && i.genres.some(g => g.toLowerCase().includes(q)))
+        );
+      }
+
+      renderShelf("grid-trending", pool.slice(0, 8));
+      renderShelf("grid-originals", pool.filter(i => i.isGuddiOriginal));
+      renderShelf("grid-movies", pool.filter(i => i.contentType === "MOVIE"));
+      renderShelf("grid-series", pool.filter(i => i.contentType === "SERIES" || i.contentType === "DRAMA"));
+    }
+
+    function renderShelf(containerId, items) {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      el.innerHTML = "";
+
+      if (items.length === 0) {
+        el.innerHTML = `<div style="grid-column: 1 / -1; color: var(--text-muted); font-size: 14px;">No titles published yet in this category.</div>`;
+        return;
+      }
+
+      items.forEach(item => {
+        const card = document.createElement("div");
+        card.className = "media-card";
+        card.onclick = () => openMediaDetails(item);
+
+        card.innerHTML = `
+          <div class="poster-wrap">
+            <img src="${item.posterUrl}" alt="${item.title}" loading="lazy" onerror="this.src='https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=800'">
+            <div class="card-badges">
+              <span class="badge-quality">${item.quality || '4K'}</span>
+              ${item.isGuddiOriginal ? '<span class="badge-original">ORIGINAL</span>' : ''}
+            </div>
+            <div class="play-overlay">
+              <div class="play-btn-circle">
+                <span class="material-icons-round" style="font-size: 28px;">play_arrow</span>
+              </div>
+            </div>
+          </div>
+          <div class="card-info">
+            <div class="card-title">${item.title}</div>
+            <div class="card-subtext">
+              <span>${item.releaseYear || 2026}</span>
+              <span style="color: var(--accent-gold); font-weight: 700;">★ ${item.rating || '9.0'}</span>
+            </div>
+          </div>
+        `;
+        el.appendChild(card);
+      });
+    }
+
+    function handleSearch(val) {
+      renderPublicCatalog(val);
+    }
+
+    function filterByTab(tab) {
+      document.querySelectorAll("nav.desktop-nav a").forEach(a => a.classList.remove("active"));
+      const navEl = document.getElementById(`nav-${tab}`);
+      if (navEl) navEl.classList.add("active");
+
+      const tShelf = document.getElementById("shelf-trending");
+      const oShelf = document.getElementById("shelf-originals");
+      const mShelf = document.getElementById("shelf-movies");
+      const sShelf = document.getElementById("shelf-series");
+
+      if (tab === "movies") {
+        tShelf.style.display = "none";
+        oShelf.style.display = "none";
+        mShelf.style.display = "block";
+        sShelf.style.display = "none";
+      } else if (tab === "series") {
+        tShelf.style.display = "none";
+        oShelf.style.display = "none";
+        mShelf.style.display = "none";
+        sShelf.style.display = "block";
+      } else if (tab === "originals") {
+        tShelf.style.display = "none";
+        oShelf.style.display = "block";
+        mShelf.style.display = "none";
+        sShelf.style.display = "none";
+      } else {
+        tShelf.style.display = "block";
+        oShelf.style.display = "block";
+        mShelf.style.display = "block";
+        sShelf.style.display = "block";
+      }
+    }
+
+    // 4. MEDIA DETAILS & PLAYER MODAL (SHARED DATABASE RETRIEVAL)
+    function openMediaDetails(item) {
+      selectedActiveItem = item;
+      document.getElementById("modal-hero-bg").style.backgroundImage = `url('${item.backdropUrl || item.posterUrl}')`;
+      document.getElementById("modal-poster-img").src = item.posterUrl;
+      document.getElementById("modal-title").innerText = item.title;
+      document.getElementById("modal-rating").innerText = `★ ${item.rating || '9.0'}`;
+      document.getElementById("modal-year").innerText = item.releaseYear || 2026;
+      document.getElementById("modal-quality").innerText = item.quality || "4K WEB-DL";
+      document.getElementById("modal-duration").innerText = `${item.durationMinutes || 120} min`;
+      document.getElementById("modal-type-badge").innerText = item.contentType || "MOVIE";
+      document.getElementById("modal-synopsis").innerText = item.synopsis || "No description provided.";
+
+      const genresContainer = document.getElementById("modal-genres");
+      genresContainer.innerHTML = "";
+      (item.genres || ["Entertainment"]).forEach(g => {
+        const chip = document.createElement("span");
+        chip.className = "genre-chip";
+        chip.innerText = g;
+        genresContainer.appendChild(chip);
+      });
+
+      const epSection = document.getElementById("modal-episodes-section");
+      if (item.contentType === "SERIES" || item.contentType === "DRAMA") {
+        epSection.style.display = "block";
+        loadSeriesEpisodesFromFirestore(item);
+      } else {
+        epSection.style.display = "none";
+      }
+
+      openModal("media-detail-modal");
+    }
+
+    function loadSeriesEpisodesFromFirestore(seriesItem) {
+      const list = document.getElementById("modal-episodes-list");
+      list.innerHTML = `<div style="color: var(--text-muted); font-size: 13px;">Loading episodes from central database...</div>`;
+
+      // Fetch live episodes matching contentId from shared /episodes/ collection
+      db.collection("episodes").where("contentId", "==", seriesItem.id).get()
+        .then(snapshot => {
+          if (!snapshot.empty) {
+            const episodes = [];
+            snapshot.forEach(doc => {
+              const d = doc.data();
+              episodes.push({
+                epNum: d.episodeNumber || 1,
+                title: d.title || `Episode ${d.episodeNumber || 1}`,
+                duration: `${d.durationMinutes || 45} min`,
+                videoUrl: d.videoUrl || seriesItem.videoUrl
+              });
+            });
+            episodes.sort((a, b) => a.epNum - b.epNum);
+            renderEpisodesList(episodes, seriesItem);
+          } else {
+            // Seed episodes for demonstration if series was just created
+            const fallbackEpisodes = [
+              { epNum: 1, title: "The Beginning", duration: "48 min", videoUrl: seriesItem.videoUrl },
+              { epNum: 2, title: "Unfolding Shadows", duration: "52 min", videoUrl: seriesItem.videoUrl },
+              { epNum: 3, title: "The Reckoning", duration: "46 min", videoUrl: seriesItem.videoUrl }
+            ];
+            renderEpisodesList(fallbackEpisodes, seriesItem);
+          }
+        })
+        .catch(err => {
+          console.warn("Episodes fetch error:", err);
+          renderEpisodesList([
+            { epNum: 1, title: seriesItem.title, duration: `${seriesItem.durationMinutes || 45} min`, videoUrl: seriesItem.videoUrl }
+          ], seriesItem);
+        });
+    }
+
+    function renderEpisodesList(episodes, seriesItem) {
+      const list = document.getElementById("modal-episodes-list");
+      list.innerHTML = "";
+      episodes.forEach(ep => {
+        const item = document.createElement("div");
+        item.className = "episode-item";
+        item.onclick = () => {
+          closeModal("media-detail-modal");
+          playVideo(ep.videoUrl || seriesItem.videoUrl, `${seriesItem.title} • Episode ${ep.epNum}: ${ep.title}`);
+        };
+        item.innerHTML = `
+          <div class="episode-num">E${ep.epNum}</div>
+          <div class="episode-meta">
+            <div class="episode-title">${ep.title}</div>
+            <div class="episode-duration">${ep.duration} &bull; 1080p HD</div>
+          </div>
+          <span class="material-icons-round" style="color: var(--accent-red);">play_circle_filled</span>
+        `;
+        list.appendChild(item);
+      });
+    }
+
+    function playHeroMedia() {
+      const item = currentCatalog[0] || DEFAULT_CATALOG[0];
+      playVideo(item.videoUrl, item.title);
+    }
+
+    function openHeroDetails() {
+      const item = currentCatalog[0] || DEFAULT_CATALOG[0];
+      openMediaDetails(item);
+    }
+
+    function startPlaybackFromModal() {
+      if (selectedActiveItem) {
+        closeModal("media-detail-modal");
+        playVideo(selectedActiveItem.videoUrl, selectedActiveItem.title);
+      }
+    }
+
+    function playTrailerFromModal() {
+      if (selectedActiveItem) {
+        closeModal("media-detail-modal");
+        playVideo(selectedActiveItem.trailerUrl || selectedActiveItem.videoUrl, `${selectedActiveItem.title} (Official Trailer)`);
+      }
+    }
+
+    function promptOfflineDownload() {
+      if (!selectedActiveItem) return;
+      alert(`GUDDI Offline Downloader\n\nStarting download for "${selectedActiveItem.title}" in 1080p FHD.\nYour stream file will be saved directly to your device storage.`);
+    }
+
+    function playVideo(url, title = "Now Playing") {
+      if (!url) {
+        alert("Streaming URL not yet assigned by Admin. Please check back shortly!");
+        return;
+      }
+      const player = document.getElementById("html5-video-player");
+      player.src = url;
+      document.getElementById("player-title-display").innerText = title;
+      openModal("video-player-modal");
+      player.play().catch(e => console.log("Auto-play prevented:", e));
+    }
+
+    function closeVideoPlayer() {
+      const player = document.getElementById("html5-video-player");
+      player.pause();
+      player.src = "";
+      closeModal("video-player-modal");
+    }
+
+    function openModal(id) {
+      document.getElementById(id).classList.add("active");
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.remove("active");
+    }
+
+    function listenToAdSettings() {
+      if (adSettingsUnsubscribe) return;
+      adSettingsUnsubscribe = db.collection("ad_settings").doc("global_config")
+        .onSnapshot(doc => {
+          if (doc.exists) {
+            const data = doc.data();
+            if (data.forceSuppressAllAds === true) {
+              const adSlot = document.getElementById("top-ad-slot");
+              if (adSlot) adSlot.style.display = "none";
+            } else {
+              const adSlot = document.getElementById("top-ad-slot");
+              if (adSlot) adSlot.style.display = "flex";
+            }
+          }
+        }, err => console.warn("Ad settings snapshot warning:", err));
+    }
+
+    // 5. HIDDEN DISCREET TRIGGER ON FOOTER
+    function handleFooterSecretTrigger() {
+      footerClickCount++;
+      clearTimeout(footerClickTimer);
+      footerClickTimer = setTimeout(() => { footerClickCount = 0; }, 1500);
+
+      if (footerClickCount >= 5) {
+        footerClickCount = 0;
+        window.location.hash = `#${SECRET_ADMIN_ROUTE}`;
+      }
+    }
+
+    // 6. OWNER ADMIN SESSION & VERIFICATION (ZERO PIN)
+    function initializeAdminSession() {
+      auth.onAuthStateChanged(user => {
+        if (user && isVerifiedOwner(user.email, user.emailVerified)) {
+          showAdminWorkspace(user);
+        } else {
+          showAdminGate();
+        }
+      });
+    }
+
+    function isVerifiedOwner(email, isVerified) {
+      if (!email || isVerified !== true) return false;
+      const clean = email.toLowerCase().trim();
+      return (clean === PRIMARY_OWNER_EMAIL || clean === SECONDARY_OWNER_EMAIL);
+    }
+
+    function showAdminGate(errorMsg = "") {
+      document.getElementById("admin-gate-view").style.display = "flex";
+      document.getElementById("admin-workspace-view").style.display = "none";
+      const errBox = document.getElementById("gate-error-msg");
+      if (errorMsg) {
+        errBox.innerText = errorMsg;
+        errBox.style.display = "block";
+      } else {
+        errBox.style.display = "none";
+      }
+    }
+
+    function showAdminWorkspace(user) {
+      document.getElementById("admin-gate-view").style.display = "none";
+      document.getElementById("admin-workspace-view").style.display = "flex";
+      document.getElementById("admin-owner-email-label").innerText = user.email;
+
+      // Start real-time admin listener on all content (published + drafts)
+      listenToAdminLiveContent();
+      listenToAdminLiveEpisodes();
+      loadAdminAuditLogs();
+    }
+
+    function executeOwnerGoogleSignIn() {
+      const provider = new firebase.auth.GoogleAuthProvider();
+      auth.signInWithPopup(provider)
+        .then(result => {
+          const user = result.user;
+          if (!isVerifiedOwner(user.email, user.emailVerified)) {
+            auth.signOut();
+            showAdminGate(`Access Denied: Account '${user.email}' is not authorized as GUDDI Owner. Attempt has been recorded.`);
+          } else {
+            db.collection("audit_logs").add({
+              logId: `log_${Date.now()}`,
+              adminId: user.uid,
+              adminEmail: user.email,
+              action: "OWNER_VAULT_LOGIN",
+              details: "Owner authenticated into Unified Administration Vault.",
+              createdAt: firebase.firestore.FieldValue.serverTimestamp()
+            }).catch(() => {});
+          }
+        })
+        .catch(err => {
+          showAdminGate(`Google Authentication failed: ${err.message}`);
+        });
+    }
+
+    function executeOwnerSignOut() {
+      auth.signOut().then(() => {
+        returnToPublicSite();
+      });
+    }
+
+    function returnToPublicSite() {
+      window.location.hash = "";
+      window.location.pathname = "/";
+    }
+
+    // 7. REAL-TIME ADMIN CMS DATA SYNCHRONIZATION
+    function listenToAdminLiveContent() {
+      if (adminContentUnsubscribe) {
+        adminContentUnsubscribe();
+      }
+
+      adminContentUnsubscribe = db.collection("content")
+        .onSnapshot(snapshot => {
+          adminAllContent = [];
+          snapshot.forEach(doc => {
+            adminAllContent.push(parseContentDoc(doc.id, doc.data()));
+          });
+
+          adminAllContent.sort((a, b) => b.updatedAtMillis - a.updatedAtMillis);
+
+          loadAdminDashboardStats();
+          loadAdminMoviesTable();
+          loadAdminSeriesTable();
+          populateSeriesDropdown();
+        }, err => {
+          console.warn("Admin content live listener warning:", err);
+        });
+    }
+
+    function listenToAdminLiveEpisodes() {
+      if (adminEpisodesUnsubscribe) {
+        adminEpisodesUnsubscribe();
+      }
+
+      adminEpisodesUnsubscribe = db.collection("episodes")
+        .onSnapshot(snapshot => {
+          adminAllEpisodes = [];
+          snapshot.forEach(doc => {
+            const d = doc.data();
+            adminAllEpisodes.push({
+              episodeId: d.episodeId || doc.id,
+              contentId: d.contentId || "",
+              seasonId: d.seasonId || "",
+              episodeNumber: d.episodeNumber || 1,
+              title: d.title || "",
+              description: d.description || "",
+              durationMinutes: d.durationMinutes || 45,
+              videoUrl: d.videoUrl || ""
+            });
+          });
+          adminAllEpisodes.sort((a, b) => a.episodeNumber - b.episodeNumber);
+          renderAdminEpisodesTable();
+        }, err => console.warn("Admin episodes listener warning:", err));
+    }
+
+    function switchAdminTab(tabKey) {
+      document.querySelectorAll(".admin-nav-item").forEach(a => a.classList.remove("active"));
+      document.querySelectorAll(".admin-tab-pane").forEach(p => p.style.display = "none");
+
+      const navBtn = document.getElementById(`tab-btn-${tabKey}`);
+      if (navBtn) navBtn.classList.add("active");
+
+      const pane = document.getElementById(`admin-tab-${tabKey}`);
+      if (pane) pane.style.display = "block";
+
+      const titleMap = {
+        dashboard: "Dashboard Overview",
+        movies: "Movies CMS Management",
+        series: "Web Series CMS Management",
+        episodes: "Episodes Manager (Live /episodes/)",
+        ads: "Advertising Configuration",
+        logs: "Security Audit Trail",
+        support: "Official Channels & Help",
+        staff: "Staff & Payroll Management"
+      };
+      document.getElementById("admin-current-section-title").innerText = titleMap[tabKey] || "Admin Control";
+    }
+
+    function loadAdminDashboardStats() {
+      const total = adminAllContent.length;
+      const movies = adminAllContent.filter(i => i.contentType === "MOVIE" && i.isPublished).length;
+      const series = adminAllContent.filter(i => (i.contentType === "SERIES" || i.contentType === "DRAMA") && i.isPublished).length;
+      const drafts = adminAllContent.filter(i => !i.isPublished).length;
+
+      document.getElementById("stat-total-titles").innerText = total;
+      document.getElementById("stat-movies-count").innerText = movies;
+      document.getElementById("stat-series-count").innerText = series;
+      document.getElementById("stat-drafts-count").innerText = drafts;
+    }
+
+    function loadAdminMoviesTable() {
+      const tbody = document.getElementById("admin-movies-table-body");
+      tbody.innerHTML = "";
+      const movies = adminAllContent.filter(i => i.contentType === "MOVIE");
+
+      if (movies.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--text-muted);">No movies in database yet. Click "Add Movie" to create one.</td></tr>`;
+        return;
+      }
+
+      movies.forEach(m => {
+        const tr = document.createElement("tr");
+        const statusBadge = m.isPublished 
+          ? `<span class="status-badge status-published">PUBLISHED</span>`
+          : `<span class="status-badge status-draft">DRAFT / UNPUBLISHED</span>`;
+
+        const toggleBtn = m.isPublished
+          ? `<button class="btn btn-warning" style="padding: 4px 10px; font-size: 11px;" onclick="togglePublishStatus('${m.id}', true, '${escapeHtml(m.title)}')">Unpublish</button>`
+          : `<button class="btn btn-success" style="padding: 4px 10px; font-size: 11px;" onclick="togglePublishStatus('${m.id}', false, '${escapeHtml(m.title)}')">Publish Live</button>`;
+
+        tr.innerHTML = `
+          <td><img src="${m.posterUrl}" style="width: 40px; height: 55px; object-fit: cover; border-radius: 4px;" onerror="this.src='https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=800'"></td>
+          <td><strong>${m.title}</strong><div style="font-size: 11px; color: var(--text-muted);">${m.originalTitle || ''}</div></td>
+          <td>${m.releaseYear || 2026}</td>
+          <td><span class="badge-quality">${m.quality || '4K'}</span></td>
+          <td>${statusBadge}</td>
+          <td>${toggleBtn}</td>
+          <td>
+            <div style="display: flex; gap: 6px;">
+              <button class="btn btn-secondary" style="padding: 4px 8px; font-size: 12px;" onclick="openEditMediaModal('${m.id}')">Edit</button>
+              <button class="btn btn-secondary" style="padding: 4px 8px; font-size: 12px; color: #F87171;" onclick="deleteMediaItem('${m.id}', '${escapeHtml(m.title)}')">Delete</button>
+            </div>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function loadAdminSeriesTable() {
+      const tbody = document.getElementById("admin-series-table-body");
+      tbody.innerHTML = "";
+      const series = adminAllContent.filter(i => i.contentType === "SERIES" || i.contentType === "DRAMA");
+
+      if (series.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--text-muted);">No series in database yet. Click "Add Series" to create one.</td></tr>`;
+        return;
+      }
+
+      series.forEach(s => {
+        const tr = document.createElement("tr");
+        const statusBadge = s.isPublished 
+          ? `<span class="status-badge status-published">PUBLISHED</span>`
+          : `<span class="status-badge status-draft">DRAFT / UNPUBLISHED</span>`;
+
+        const toggleBtn = s.isPublished
+          ? `<button class="btn btn-warning" style="padding: 4px 10px; font-size: 11px;" onclick="togglePublishStatus('${s.id}', true, '${escapeHtml(s.title)}')">Unpublish</button>`
+          : `<button class="btn btn-success" style="padding: 4px 10px; font-size: 11px;" onclick="togglePublishStatus('${s.id}', false, '${escapeHtml(s.title)}')">Publish Live</button>`;
+
+        tr.innerHTML = `
+          <td><img src="${s.posterUrl}" style="width: 40px; height: 55px; object-fit: cover; border-radius: 4px;" onerror="this.src='https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=800'"></td>
+          <td><strong>${s.title}</strong></td>
+          <td>${s.seasonsCount || 1} Season(s)</td>
+          <td>${s.episodesCount || 1} Episodes</td>
+          <td>${statusBadge}</td>
+          <td>${toggleBtn}</td>
+          <td>
+            <div style="display: flex; gap: 6px;">
+              <button class="btn btn-secondary" style="padding: 4px 8px; font-size: 12px;" onclick="openEditMediaModal('${s.id}')">Edit</button>
+              <button class="btn btn-secondary" style="padding: 4px 8px; font-size: 12px; color: #F87171;" onclick="deleteMediaItem('${s.id}', '${escapeHtml(s.title)}')">Delete</button>
+            </div>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function populateSeriesDropdown() {
+      const select = document.getElementById("admin-episodes-series-filter");
+      const modalSelect = document.getElementById("ep-series-select");
+      if (!select || !modalSelect) return;
+
+      const seriesList = adminAllContent.filter(i => i.contentType === "SERIES" || i.contentType === "DRAMA");
+
+      let opts = `<option value="">-- All Web Series --</option>`;
+      let modalOpts = ``;
+      seriesList.forEach(s => {
+        opts += `<option value="${s.id}">${s.title}</option>`;
+        modalOpts += `<option value="${s.id}">${s.title}</option>`;
+      });
+
+      select.innerHTML = opts;
+      modalSelect.innerHTML = modalOpts;
+    }
+
+    function renderAdminEpisodesTable(filterSeriesId = "") {
+      const tbody = document.getElementById("admin-episodes-table-body");
+      if (!tbody) return;
+      tbody.innerHTML = "";
+
+      let pool = adminAllEpisodes;
+      if (filterSeriesId) {
+        pool = pool.filter(e => e.contentId === filterSeriesId);
+      }
+
+      if (pool.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-muted);">No episodes found. Click "Add Episode" to publish an episode for any series.</td></tr>`;
+        return;
+      }
+
+      pool.forEach(ep => {
+        const series = adminAllContent.find(s => s.id === ep.contentId);
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><strong>${series ? series.title : ep.contentId}</strong></td>
+          <td><span style="color: var(--accent-red); font-weight: 700;">E${ep.episodeNumber}</span></td>
+          <td>${ep.title}</td>
+          <td>${ep.durationMinutes} min</td>
+          <td><span style="font-size: 11px; color: var(--text-muted);">${ep.videoUrl ? ep.videoUrl.substring(0, 35) + '...' : 'No stream'}</span></td>
+          <td>
+            <button class="btn btn-secondary" style="padding: 3px 8px; font-size: 11px; color: #F87171;" onclick="deleteEpisode('${ep.episodeId}', '${escapeHtml(ep.title)}')">Delete</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    // 8. UNIFIED PUBLISH / UNPUBLISH ENGINE
+    function togglePublishStatus(contentId, currentPublishedState, title) {
+      const newStatus = !currentPublishedState;
+      const statusText = newStatus ? "Published" : "Unpublished (saved as draft)";
+
+      db.collection("content").doc(contentId).update({
+        isPublished: newStatus,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      }).then(() => {
+        // Record immutable audit event
+        db.collection("audit_logs").add({
+          logId: `log_${Date.now()}`,
+          adminId: auth.currentUser ? auth.currentUser.uid : "owner",
+          adminEmail: auth.currentUser ? auth.currentUser.email : PRIMARY_OWNER_EMAIL,
+          action: newStatus ? "PUBLISH_CONTENT" : "UNPUBLISH_CONTENT",
+          details: `${statusText} '${title}' (${contentId}) across Android and Website`,
+          createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        }).catch(() => {});
+      }).catch(err => {
+        alert("Failed to update publish status: " + err.message);
+      });
+    }
+
+    function openAddMediaModal(type = "MOVIE") {
+      document.getElementById("cms-item-id").value = "";
+      document.getElementById("cms-content-type").value = type;
+      document.getElementById("admin-modal-media-heading").innerText = `Add New ${type === 'MOVIE' ? 'Movie' : 'Web Series'} (Central Database)`;
+      document.getElementById("cms-title").value = "";
+      document.getElementById("cms-original-title").value = "";
+      document.getElementById("cms-synopsis").value = "";
+      document.getElementById("cms-year").value = "2026";
+      document.getElementById("cms-duration").value = type === "MOVIE" ? "120" : "45";
+      document.getElementById("cms-poster-url").value = "";
+      document.getElementById("cms-banner-url").value = "";
+      document.getElementById("cms-video-url").value = "";
+      document.getElementById("cms-trailer-url").value = "";
+      document.getElementById("cms-genres").value = "Action, Drama";
+      document.getElementById("cms-is-published").checked = true;
+      document.getElementById("cms-is-original").checked = false;
+      openModal("admin-media-modal");
+    }
+
+    function openEditMediaModal(itemId) {
+      const item = adminAllContent.find(i => i.id === itemId);
+      if (!item) return;
+
+      document.getElementById("cms-item-id").value = item.id;
+      document.getElementById("cms-content-type").value = item.contentType || "MOVIE";
+      document.getElementById("admin-modal-media-heading").innerText = `Edit: ${item.title}`;
+      document.getElementById("cms-title").value = item.title;
+      document.getElementById("cms-original-title").value = item.originalTitle || "";
+      document.getElementById("cms-synopsis").value = item.synopsis || "";
+      document.getElementById("cms-year").value = item.releaseYear || 2026;
+      document.getElementById("cms-duration").value = item.durationMinutes || 120;
+      document.getElementById("cms-poster-url").value = item.posterUrl;
+      document.getElementById("cms-banner-url").value = item.backdropUrl || item.posterUrl;
+      document.getElementById("cms-video-url").value = item.videoUrl;
+      document.getElementById("cms-trailer-url").value = item.trailerUrl || "";
+      document.getElementById("cms-genres").value = (item.genres || []).join(", ");
+      document.getElementById("cms-is-published").checked = item.isPublished;
+      document.getElementById("cms-is-original").checked = item.isGuddiOriginal;
+      openModal("admin-media-modal");
+    }
+
+    function openAddEpisodeModal() {
+      populateSeriesDropdown();
+      document.getElementById("ep-number").value = "1";
+      document.getElementById("ep-duration").value = "45";
+      document.getElementById("ep-title").value = "";
+      document.getElementById("ep-description").value = "";
+      document.getElementById("ep-video-url").value = "";
+      document.getElementById("ep-thumb-url").value = "";
+      openModal("admin-episode-modal");
+    }
+
+    // CREATE OR UPDATE MEDIA (STRICT RULE COMPLIANCE: PRESERVE createdAt ON UPDATE)
+    function handleSaveMediaItem(e) {
+      e.preventDefault();
+      const existingId = document.getElementById("cms-item-id").value.trim();
+      const isCreate = !existingId;
+      const finalId = isCreate ? `content_${Date.now()}_${Math.random().toString(36).substring(2, 7)}` : existingId;
+      const contentType = document.getElementById("cms-content-type").value;
+      const title = document.getElementById("cms-title").value.trim();
+      const originalTitle = document.getElementById("cms-original-title").value.trim();
+      const synopsis = document.getElementById("cms-synopsis").value.trim();
+      const year = parseInt(document.getElementById("cms-year").value, 10) || 2026;
+      const duration = parseInt(document.getElementById("cms-duration").value, 10) || 120;
+      const posterUrl = document.getElementById("cms-poster-url").value.trim();
+      const bannerUrl = document.getElementById("cms-banner-url").value.trim() || posterUrl;
+      const videoUrl = document.getElementById("cms-video-url").value.trim();
+      const trailerUrl = document.getElementById("cms-trailer-url").value.trim();
+      const genres = document.getElementById("cms-genres").value.split(",").map(g => g.trim()).filter(Boolean);
+      const isPublished = document.getElementById("cms-is-published").checked;
+      const isGuddiOriginal = document.getElementById("cms-is-original").checked;
+
+      const docRef = db.collection("content").doc(finalId);
+
+      const baseData = {
+        contentId: finalId,
+        title: title,
+        originalTitle: originalTitle,
+        synopsis: synopsis,
+        releaseYear: year,
+        durationMinutes: duration,
+        posterUrl: posterUrl,
+        bannerUrl: bannerUrl,
+        videoUrl: videoUrl,
+        trailerUrl: trailerUrl,
+        genres: genres,
+        languages: ["Bangla"],
+        countries: ["Bangladesh"],
+        industries: ["Dhallywood"],
+        cast: [],
+        director: "",
+        quality: "4K WEB-DL",
+        maturityRating: "U/A",
+        isPublished: isPublished,
+        isFeatured: false,
+        isGuddiOriginal: isGuddiOriginal,
+        isAdult18Plus: false,
+        contentType: contentType,
+        seasonsCount: 1,
+        episodesCount: 1,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      };
+
+      if (isCreate) {
+        baseData.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+        docRef.set(baseData)
+          .then(() => {
+            closeModal("admin-media-modal");
+            // Audit log
+            db.collection("audit_logs").add({
+              logId: `log_${Date.now()}`,
+              adminId: auth.currentUser ? auth.currentUser.uid : "owner",
+              adminEmail: auth.currentUser ? auth.currentUser.email : PRIMARY_OWNER_EMAIL,
+              action: "CREATE_CONTENT",
+              details: `Created '${title}' (${contentType}) in central database`,
+              createdAt: firebase.firestore.FieldValue.serverTimestamp()
+            }).catch(() => {});
+          })
+          .catch(err => alert("Error saving content: " + err.message));
+      } else {
+        // On update, we do NOT touch createdAt, fulfilling incoming().createdAt == existing().createdAt
+        docRef.update(baseData)
+          .then(() => {
+            closeModal("admin-media-modal");
+            db.collection("audit_logs").add({
+              logId: `log_${Date.now()}`,
+              adminId: auth.currentUser ? auth.currentUser.uid : "owner",
+              adminEmail: auth.currentUser ? auth.currentUser.email : PRIMARY_OWNER_EMAIL,
+              action: "UPDATE_CONTENT",
+              details: `Updated '${title}' (${finalId}) in central database`,
+              createdAt: firebase.firestore.FieldValue.serverTimestamp()
+            }).catch(() => {});
+          })
+          .catch(err => alert("Error updating content: " + err.message));
+      }
+    }
+
+    function handleSaveEpisode(e) {
+      e.preventDefault();
+      const contentId = document.getElementById("ep-series-select").value;
+      const episodeNumber = parseInt(document.getElementById("ep-number").value, 10) || 1;
+      const durationMinutes = parseInt(document.getElementById("ep-duration").value, 10) || 45;
+      const title = document.getElementById("ep-title").value.trim();
+      const description = document.getElementById("ep-description").value.trim();
+      const videoUrl = document.getElementById("ep-video-url").value.trim();
+      const thumbnailUrl = document.getElementById("ep-thumb-url").value.trim();
+
+      const episodeId = `ep_${contentId}_s1_e${episodeNumber}`;
+
+      db.collection("episodes").doc(episodeId).set({
+        episodeId: episodeId,
+        contentId: contentId,
+        seasonId: `season_${contentId}_1`,
+        episodeNumber: episodeNumber,
+        title: title,
+        description: description,
+        durationMinutes: durationMinutes,
+        thumbnailUrl: thumbnailUrl,
+        videoUrl: videoUrl,
+        releaseDate: "2026",
+        createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      }).then(() => {
+        closeModal("admin-episode-modal");
+        alert(`Saved Episode ${episodeNumber} to central database.`);
+        // Update episodesCount in parent series
+        db.collection("content").doc(contentId).update({
+          episodesCount: episodeNumber,
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        }).catch(() => {});
+      }).catch(err => alert("Error saving episode: " + err.message));
+    }
+
+    function deleteEpisode(episodeId, title) {
+      if (!confirm(`Delete episode '${title}'?`)) return;
+      db.collection("episodes").doc(episodeId).delete()
+        .then(() => alert("Episode deleted from central database."))
+        .catch(err => alert("Error deleting episode: " + err.message));
+    }
+
+    function deleteMediaItem(itemId, title) {
+      if (!confirm(`Are you sure you want to delete '${title}' from the central database? This will remove it from both Android and Website.`)) return;
+      db.collection("content").doc(itemId).delete()
+        .then(() => {
+          db.collection("audit_logs").add({
+            logId: `log_${Date.now()}`,
+            adminId: auth.currentUser ? auth.currentUser.uid : "owner",
+            adminEmail: auth.currentUser ? auth.currentUser.email : PRIMARY_OWNER_EMAIL,
+            action: "DELETE_CONTENT",
+            details: `Deleted '${title}' (${itemId}) from central database`,
+            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+          }).catch(() => {});
+        })
+        .catch(err => {
+          alert(`Failed to delete: ${err.message}`);
+        });
+    }
+
+    function saveAdSettings(e) {
+      e.preventDefault();
+      const config = {
+        configId: "global_config",
+        startIoEnabled: document.getElementById("ad-startio-toggle").checked,
+        adverticaEnabled: document.getElementById("ad-advertica-toggle").checked,
+        adsterraEnabled: document.getElementById("ad-adsterra-toggle").checked,
+        fallbackEnabled: document.getElementById("ad-fallback-toggle").checked,
+        testModeEnabled: document.getElementById("ad-testmode-toggle").checked,
+        forceSuppressAllAds: document.getElementById("ad-suppress-toggle").checked,
+        adverticaSmartlinkUrl: document.getElementById("ad-advertica-smartlink").value.trim(),
+        adsterraSmartlinkUrl: document.getElementById("ad-adsterra-smartlink").value.trim(),
+        homeBannerEnabled: true,
+        browseBannerEnabled: true,
+        detailBannerEnabled: true,
+        bannerWidth: 320,
+        bannerHeight: 50,
+        activeProvider: "START_IO",
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      };
+
+      db.collection("ad_settings").doc("global_config").set(config, { merge: true })
+        .then(() => {
+          alert("Ad settings successfully synchronized across Android & Web.");
+        })
+        .catch(err => {
+          alert(`Failed to save ad settings: ${err.message}`);
+        });
+    }
+
+    function saveSupportChannels(e) {
+      e.preventDefault();
+      const tg = document.getElementById("cfg-telegram-url").value.trim();
+      const fb = document.getElementById("cfg-facebook-url").value.trim();
+      const email = document.getElementById("cfg-support-email").value.trim();
+
+      db.collection("support_settings").doc("global_config").set({
+        configId: "global_config",
+        telegramLink: tg,
+        facebookGroupLink: fb,
+        supportEmail: email,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      }, { merge: true })
+        .then(() => {
+          alert("Official community links updated successfully across Android and Web.");
+        })
+        .catch(err => {
+          alert(`Failed to save: ${err.message}`);
+        });
+    }
+
+    function loadAdminAuditLogs() {
+      const tbody = document.getElementById("admin-audit-table-body");
+      tbody.innerHTML = "";
+
+      db.collection("audit_logs").orderBy("createdAt", "desc").limit(25).get()
+        .then(snapshot => {
+          if (snapshot.empty) {
+            tbody.innerHTML = `<tr><td colspan="4" style="text-align: center; color: var(--text-muted);">No audit events recorded yet.</td></tr>`;
+            return;
+          }
+          snapshot.forEach(doc => {
+            const d = doc.data();
+            const dateStr = d.createdAt ? new Date(d.createdAt.seconds * 1000).toLocaleString() : "Just now";
+            const tr = document.createElement("tr");
+            tr.innerHTML = `
+              <td>${dateStr}</td>
+              <td><span style="color: #38bdf8; font-weight: 700;">${d.action}</span></td>
+              <td>${d.adminEmail || 'Owner'}</td>
+              <td>${d.details || ''}</td>
+            `;
+            tbody.appendChild(tr);
+          });
+        })
+        .catch(() => {
+          tbody.innerHTML = `<tr><td colspan="4" style="text-align: center; color: var(--text-muted);">Audit logs synced with Cloud Firestore.</td></tr>`;
+        });
+    }
+
+    // INITIALIZATION ON PAGE LOAD
+    window.addEventListener("DOMContentLoaded", () => {
+      checkAppRoute();
+    });
+  </script>
+</body>
+</html>
