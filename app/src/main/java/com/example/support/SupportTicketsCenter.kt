@@ -197,7 +197,7 @@ fun SupportTicketsTabContent(
                             }
                             TextButton(
                                 onClick = {
-                                    scope.launch { supportRepository.markNotificationRead(notif.notificationId) }
+                                    scope.launch { supportRepository.markNotificationRead(notif.notificationId, userId) }
                                     tickets.firstOrNull { it.ticketId == notif.ticketId }?.let(onSelectTicket)
                                 }
                             ) {
@@ -286,7 +286,7 @@ fun SupportTicketsTabContent(
                     OutlinedTextField(
                         value = subject,
                         onValueChange = { if (it.length <= 160) subject = it },
-                        label = { Text("Subject (e.g., bKash payment TrxID not approved yet)", fontFamily = OutfitFontFamily) },
+                        label = { Text("Subject (e.g., Video playback buffering on Wi-Fi)", fontFamily = OutfitFontFamily) },
                         singleLine = true,
                         colors = supportFieldColors(),
                         modifier = Modifier
@@ -389,7 +389,8 @@ fun SupportTicketsTabContent(
                                     category = selectedCategory,
                                     subject = subject,
                                     description = description,
-                                    attachment = encodedAttachment
+                                    attachment = encodedAttachment,
+                                    requesterUserId = userId
                                 ).onSuccess { newTicketId ->
                                     subject = ""
                                     description = ""
@@ -438,7 +439,7 @@ fun SupportTicketsTabContent(
                     Icon(Icons.Default.ConfirmationNumber, contentDescription = null, tint = GuddiTextMuted, modifier = Modifier.size(32.dp))
                     Spacer(Modifier.height(8.dp))
                     Text("No Support Tickets Yet", fontFamily = OutfitFontFamily, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 14.sp)
-                    Text("Use the form above anytime you need account, payment, playback, or referral assistance.", fontFamily = OutfitFontFamily, fontSize = 12.sp, color = GuddiTextMuted)
+                    Text("Use the form above anytime you need streaming, download, or technical assistance.", fontFamily = OutfitFontFamily, fontSize = 12.sp, color = GuddiTextMuted)
                 }
             }
         } else {
@@ -678,7 +679,7 @@ fun UserTicketDetailView(
                         isSending = true
                         val textToSend = followUpText
                         scope.launch {
-                            supportRepository.sendUserFollowUpMessage(ticket, userDisplayName, textToSend)
+                            supportRepository.sendUserFollowUpMessage(ticket, userDisplayName, textToSend, requesterUserId = userId)
                                 .onSuccess { followUpText = "" }
                                 .onFailure { err -> onShowMessage(err.localizedMessage ?: "Unable to send reply.") }
                             isSending = false

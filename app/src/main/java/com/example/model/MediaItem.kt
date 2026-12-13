@@ -119,3 +119,14 @@ enum class NavigationTab(val title: String, val testTag: String) {
     DOWNLOADS("Downloads", "nav_tab_downloads"),
     MY_GUDDI("My GUDDI", "nav_tab_my_guddi")
 }
+
+fun isDramaOrSeriesContent(
+    contentTypeTag: String,
+    seasonsCount: Int?,
+    episodeId: String?
+): Boolean {
+    if (!episodeId.isNullOrBlank()) return true
+    if ((seasonsCount ?: 0) > 0) return true
+    val cleanType = contentTypeTag.trim().uppercase()
+    return cleanType == "DRAMA" || cleanType == "SERIES" || cleanType == "WEB_SERIES"
+}

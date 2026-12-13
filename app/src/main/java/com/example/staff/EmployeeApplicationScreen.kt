@@ -525,7 +525,7 @@ fun EmployeeApplicationScreen(
                         OutlinedTextField(
                             value = phoneNumber,
                             onValueChange = { phoneNumber = it },
-                            label = { Text("Phone / WhatsApp (bKash payout recipient)", fontFamily = OutfitFontFamily, fontSize = 12.sp) },
+                            label = { Text("Phone / WhatsApp (Salary payout contact)", fontFamily = OutfitFontFamily, fontSize = 12.sp) },
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = GuddiRedPrimary,

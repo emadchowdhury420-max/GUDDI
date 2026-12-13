@@ -725,7 +725,6 @@ class GuddiFirestoreRepository(
                             ?: GuddiCompanyInfo.SUPPORT_EMAIL,
                         whatsappLink = doc.getString("whatsappLink") ?: "",
                         telegramLink = doc.getString("telegramLink") ?: "",
-                        facebookGroupLink = doc.getString("facebookGroupLink") ?: "",
                         availabilityInfo = doc.getString("availabilityInfo")
                             ?.ifBlank { "Daily 9:00 AM – 11:00 PM (BST / Bangladesh Standard Time)" }
                             ?: "Daily 9:00 AM – 11:00 PM (BST / Bangladesh Standard Time)",

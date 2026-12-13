@@ -92,7 +92,7 @@ fun FaqCenterSection(
                 leadingIcon = {
                     Icon(Icons.Default.Search, contentDescription = "Search FAQs", tint = GuddiTextMuted)
                 },
-                placeholder = { Text("Search FAQs (e.g., OTP, bKash, Nagad, Offline, Referral)", fontFamily = OutfitFontFamily, fontSize = 12.sp) },
+                placeholder = { Text("Search FAQs (e.g., Streaming, Quality, Offline, Playback)", fontFamily = OutfitFontFamily, fontSize = 12.sp) },
                 singleLine = true,
                 colors = supportFieldColors(),
                 modifier = Modifier

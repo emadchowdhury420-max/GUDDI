@@ -66,7 +66,7 @@ fun OwnerStaffAdminSection(
         "Roster (${state.staffList.size})",
         "Approvals (${state.submissions.size})",
         "Tasks & Tickets (${state.tasks.size + state.tickets.size})",
-        "Salaries (bKash)",
+        "Payroll & Salaries",
         "Audit Trail (${state.auditLogs.size})"
     )
 
@@ -91,7 +91,7 @@ fun OwnerStaffAdminSection(
                 )
             }
             Text(
-                text = "Supreme authority over staff accounts, content approval, support escalations, weekly bKash salaries, and audit trail.",
+                text = "Supreme authority over staff accounts, content approval, support escalations, weekly staff salaries, and audit trail.",
                 fontFamily = OutfitFontFamily,
                 fontSize = 11.sp,
                 color = GuddiTextMuted
@@ -411,13 +411,13 @@ fun OwnerStaffAdminSection(
             3 -> {
                 item {
                     Text(
-                        text = "WEEKLY SALARY DISBURSEMENT (bKash)",
+                        text = "WEEKLY SALARY DISBURSEMENT",
                         fontFamily = BebasNeueFontFamily,
                         fontSize = 16.sp,
                         color = Color.White
                     )
                     Text(
-                        text = "Owner enters bKash Transaction ID to disburse approved weekly salary.",
+                        text = "Owner enters Payment Reference ID to disburse approved weekly salary.",
                         fontFamily = OutfitFontFamily,
                         fontSize = 11.sp,
                         color = GuddiTextMuted
@@ -462,7 +462,7 @@ fun OwnerStaffAdminSection(
                                     OutlinedTextField(
                                         value = trxValue,
                                         onValueChange = { trxByStaffId[staff.staffId] = it },
-                                        label = { Text("bKash TrxID") },
+                                        label = { Text("Payment Ref ID") },
                                         singleLine = true,
                                         colors = OutlinedTextFieldDefaults.colors(
                                             focusedTextColor = Color.White,
@@ -488,12 +488,12 @@ fun OwnerStaffAdminSection(
                                             .height(48.dp)
                                             .testTag("salary_pay_btn_${staff.staffId}")
                                     ) {
-                                        Text("Pay bKash")
+                                        Text("Mark Paid")
                                     }
                                 }
                             } else {
                                 Spacer(Modifier.height(4.dp))
-                                Text(text = "Paid via bKash • TrxID: ${existingSal.transactionId}", fontFamily = OutfitFontFamily, fontSize = 11.sp, color = GuddiGreen)
+                                Text(text = "Paid via Direct Transfer • Ref: ${existingSal.transactionId}", fontFamily = OutfitFontFamily, fontSize = 11.sp, color = GuddiGreen)
                             }
                         }
                     }

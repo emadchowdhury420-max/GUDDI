@@ -40,13 +40,13 @@ class AdminRepository(
 
     suspend fun verifyAdminAccess(): Boolean {
         val user = auth.currentUser ?: return false
+        if (OwnerAccounts.isVerifiedOwner(user)) {
+            return true
+        }
         val hasAdminClaim = runCatching {
             user.getIdToken(false).await().claims["admin"] == true
         }.getOrDefault(false)
         if (hasAdminClaim) {
-            return true
-        }
-        if (OwnerAccounts.isVerifiedOwner(user)) {
             return true
         }
         return try {
@@ -731,329 +731,6 @@ class AdminRepository(
         }
     }
 
-    // --- Referral & Reward Management (Phase 11) ---
-
-    suspend fun getReferralSettings(): com.example.referral.ReferralSettingsConfig {
-        return try {
-            val doc = firestore.collection("referral_settings")
-                .document(com.example.referral.REFERRAL_SETTINGS_DOC_ID)
-                .get()
-                .await()
-            if (!doc.exists()) {
-                com.example.referral.ReferralSettingsConfig()
-            } else {
-                com.example.referral.ReferralSettingsConfig(
-                    configId = doc.getString("configId") ?: doc.id,
-                    rewardAmountBdt = (doc.get("rewardAmountBdt") as? Number)?.toInt() ?: com.example.referral.REFERRAL_REWARD_BDT,
-                    qualificationDaysRequired = (doc.get("qualificationDaysRequired") as? Number)?.toInt() ?: 2,
-                    twoDayRuleMode = com.example.referral.TwoDayQualificationRule.fromRaw(doc.getString("twoDayRuleMode")),
-                    requireLogin = doc.getBoolean("requireLogin") ?: true,
-                    requireDramaOrSeries = doc.getBoolean("requireDramaOrSeries") ?: true,
-                    updatedBy = doc.getString("updatedBy") ?: ""
-                )
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.GET, "referral_settings")
-            com.example.referral.ReferralSettingsConfig()
-        }
-    }
-
-    suspend fun getAllReferrals(): List<com.example.referral.ReferralRecord> {
-        return try {
-            val snapshot = firestore.collection("referrals").get().await()
-            val usersMap = runCatching {
-                firestore.collection("users").limit(200).get().await()
-                    .documents.associateBy({ it.id }, { it.getString("displayName") ?: "" })
-            }.getOrDefault(emptyMap())
-
-            val rawList = snapshot.documents.mapNotNull { doc ->
-                val base = com.example.referral.ReferralRepository.fromReferralDoc(doc) ?: return@mapNotNull null
-                val resolvedReferrerName = base.referrerDisplayName.ifBlank {
-                    usersMap[base.referrerUserId].orEmpty()
-                }
-                val resolvedReferredName = base.referredDisplayName.ifBlank {
-                    usersMap[base.referredUserId].orEmpty()
-                }
-                base.copy(
-                    referrerDisplayName = resolvedReferrerName,
-                    referredDisplayName = resolvedReferredName
-                )
-            }
-
-            val suspiciousMap = com.example.referral.ReferralFraudDetector.detectSuspiciousPatterns(rawList)
-            rawList.map { rec ->
-                val detected = suspiciousMap[rec.referralId].orEmpty()
-                val mergedFlags = (rec.suspiciousFlags + detected).distinct()
-                rec.copy(suspiciousFlags = mergedFlags)
-            }.sortedByDescending { it.registeredAtMillis }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.LIST, "referrals")
-            emptyList()
-        }
-    }
-
-    suspend fun getAllReferralTransactions(): List<com.example.referral.ReferralTransactionRecord> {
-        return try {
-            val snapshot = firestore.collection("referral_transactions")
-                .orderBy("createdAt", Query.Direction.DESCENDING)
-                .limit(100)
-                .get()
-                .await()
-            snapshot.documents.map { doc ->
-                val ts = doc.get("createdAt") as? Timestamp
-                com.example.referral.ReferralTransactionRecord(
-                    txId = doc.getString("txId") ?: doc.id,
-                    userId = doc.getString("userId") ?: "",
-                    referralId = doc.getString("referralId") ?: "",
-                    referredUserId = doc.getString("referredUserId") ?: "",
-                    profitRewardId = doc.getString("profitRewardId") ?: "",
-                    withdrawalId = doc.getString("withdrawalId") ?: "",
-                    type = doc.getString("type") ?: "REFERRAL_REWARD_CREDIT",
-                    amountBdt = (doc.get("amountBdt") as? Number)?.toDouble() ?: com.example.referral.REFERRAL_REWARD_BDT.toDouble(),
-                    status = doc.getString("status") ?: "APPROVED",
-                    description = doc.getString("description") ?: "Referral reward credited",
-                    createdBy = doc.getString("createdBy") ?: "",
-                    createdAtMillis = ts?.toDate()?.time ?: 0L
-                )
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.LIST, "referral_transactions")
-            emptyList()
-        }
-    }
-
-    suspend fun approveReferralReward(
-        referral: com.example.referral.ReferralRecord,
-        settings: com.example.referral.ReferralSettingsConfig
-    ): Result<Unit> {
-        val check = com.example.referral.ReferralQualificationEvaluator.evaluate(referral, settings)
-        if (settings.twoDayRuleMode == com.example.referral.TwoDayQualificationRule.UNRESOLVED) {
-            return Result.failure(
-                IllegalStateException("2-day qualification rule is UNRESOLVED. Owner clarification is required before approving ৳10 rewards.")
-            )
-        }
-        if (!check.isEligibleForReward) {
-            return Result.failure(IllegalStateException(check.statusNote))
-        }
-        if (referral.rewardGranted || referral.status == com.example.referral.ReferralStatus.APPROVED) {
-            return Result.failure(IllegalStateException("৳10 reward has already been granted for this referral."))
-        }
-
-        val adminUser = auth.currentUser
-            ?: return Result.failure(IllegalStateException("Admin session required."))
-        val adminEmail = (adminUser.email ?: adminUser.uid).take(160)
-        val referredUid = referral.referredUserId
-        val referrerUid = referral.referrerUserId
-        val txDocId = "reward_$referredUid"
-
-        val referralRef = firestore.collection("referrals").document(referredUid)
-        val rewardRef = firestore.collection("referral_rewards").document(referredUid)
-        val txRef = firestore.collection("referral_transactions").document(txDocId)
-        val walletRef = firestore.collection("referral_wallets").document(referrerUid)
-        val referralDataRef = firestore.collection("referral_data").document(referrerUid)
-
-        return try {
-            firestore.runTransaction { tx ->
-                val refSnap = tx.get(referralRef)
-                val rewardSnap = tx.get(rewardRef)
-                val txSnap = tx.get(txRef)
-                val walletSnap = tx.get(walletRef)
-                val dataSnap = tx.get(referralDataRef)
-
-                if (!refSnap.exists()) {
-                    throw IllegalStateException("Referral record not found.")
-                }
-                if (refSnap.getBoolean("rewardGranted") == true || rewardSnap.exists() || txSnap.exists()) {
-                    throw IllegalStateException("Duplicate reward blocked: ৳10 already granted for this referred user.")
-                }
-                if (refSnap.getString("status") == com.example.referral.ReferralStatus.REJECTED.name) {
-                    throw IllegalStateException("Rejected referrals cannot be approved.")
-                }
-
-                tx.update(
-                    referralRef,
-                    mapOf(
-                        "status" to com.example.referral.ReferralStatus.APPROVED.name,
-                        "twoDayConditionMet" to true,
-                        "rewardGranted" to true,
-                        "reviewedAt" to FieldValue.serverTimestamp(),
-                        "reviewedBy" to adminEmail,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                )
-
-                tx.set(
-                    rewardRef,
-                    mapOf(
-                        "rewardId" to referredUid,
-                        "userId" to referrerUid,
-                        "referralId" to referredUid,
-                        "referredUserId" to referredUid,
-                        "rewardType" to "REFERRAL_BDT_10",
-                        "amountBdt" to com.example.referral.REFERRAL_REWARD_BDT,
-                        "status" to "CREDITED",
-                        "approvedBy" to adminEmail,
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                )
-
-                tx.set(
-                    txRef,
-                    mapOf(
-                        "txId" to txDocId,
-                        "userId" to referrerUid,
-                        "referralId" to referredUid,
-                        "referredUserId" to referredUid,
-                        "type" to "REFERRAL_REWARD_CREDIT",
-                        "amountBdt" to com.example.referral.REFERRAL_REWARD_BDT,
-                        "status" to "APPROVED",
-                        "description" to "৳10 referral reward approved for ${referral.referredDisplayName.ifBlank { referredUid }}",
-                        "createdBy" to adminEmail,
-                        "createdAt" to FieldValue.serverTimestamp()
-                    )
-                )
-
-                if (!walletSnap.exists()) {
-                    tx.set(
-                        walletRef,
-                        mapOf(
-                            "userId" to referrerUid,
-                            "totalEarnedBdt" to com.example.referral.REFERRAL_REWARD_BDT.toDouble(),
-                            "pendingRewardsBdt" to 0.0,
-                            "approvedRewardsBdt" to com.example.referral.REFERRAL_REWARD_BDT.toDouble(),
-                            "pendingWithdrawalBdt" to 0.0,
-                            "withdrawnBdt" to 0.0,
-                            "totalSuccessfulReferrals" to 1,
-                            "createdAt" to FieldValue.serverTimestamp(),
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    )
-                } else {
-                    val prevTotal = (walletSnap.get("totalEarnedBdt") as? Number)?.toDouble() ?: 0.0
-                    val prevApproved = (walletSnap.get("approvedRewardsBdt") as? Number)?.toDouble() ?: 0.0
-                    val prevSuccess = (walletSnap.get("totalSuccessfulReferrals") as? Number)?.toInt() ?: 0
-                    val prevPending = (walletSnap.get("pendingRewardsBdt") as? Number)?.toDouble() ?: 0.0
-                    tx.update(
-                        walletRef,
-                        mapOf(
-                            "totalEarnedBdt" to (prevTotal + com.example.referral.REFERRAL_REWARD_BDT),
-                            "approvedRewardsBdt" to (prevApproved + com.example.referral.REFERRAL_REWARD_BDT),
-                            "pendingRewardsBdt" to (prevPending - com.example.referral.REFERRAL_REWARD_BDT).coerceAtLeast(0.0),
-                            "totalSuccessfulReferrals" to (prevSuccess + 1),
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    )
-                }
-
-                if (dataSnap.exists()) {
-                    val prevCount = (dataSnap.get("invitedCount") as? Number)?.toInt() ?: 0
-                    tx.update(
-                        referralDataRef,
-                        mapOf(
-                            "invitedCount" to (prevCount + 1),
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    )
-                }
-            }.await()
-
-            runCatching {
-                val notifId = "ref_approved_$referredUid"
-                firestore.collection("notifications").document(notifId).set(
-                    mapOf(
-                        "notificationId" to notifId,
-                        "userId" to referrerUid,
-                        "title" to "৳10 Referral Reward Credited!",
-                        "message" to "Your referral for ${referral.referredDisplayName.ifBlank { "a friend" }} was approved. ৳10 BDT has been added to your Referral Wallet.",
-                        "type" to "REFERRAL_APPROVED",
-                        "referralId" to referredUid,
-                        "status" to com.example.referral.ReferralStatus.APPROVED.name,
-                        "amountBdt" to com.example.referral.REFERRAL_REWARD_BDT,
-                        "isRead" to false,
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            }
-
-            logAdminAction(
-                "APPROVE_REFERRAL_REWARD",
-                "Approved ৳10 BDT for referrer=$referrerUid, referred=$referredUid (code=${referral.referralCode})"
-            )
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, "referrals/$referredUid")
-            Result.failure(e)
-        }
-    }
-
-    suspend fun rejectReferral(
-        referral: com.example.referral.ReferralRecord,
-        reason: String
-    ): Result<Unit> {
-        val adminUser = auth.currentUser
-            ?: return Result.failure(IllegalStateException("Admin session required."))
-        if (referral.rewardGranted || referral.status == com.example.referral.ReferralStatus.APPROVED) {
-            return Result.failure(IllegalStateException("Already approved referrals cannot be rejected."))
-        }
-
-        val adminEmail = (adminUser.email ?: adminUser.uid).take(160)
-        val cleanReason = reason.trim().ifBlank { "Invalid or ineligible referral activity" }.take(500)
-        val referredUid = referral.referredUserId
-        val path = "referrals/$referredUid"
-
-        return try {
-            firestore.collection("referrals").document(referredUid)
-                .update(
-                    mapOf(
-                        "status" to com.example.referral.ReferralStatus.REJECTED.name,
-                        "rejectionReason" to cleanReason,
-                        "reviewedAt" to FieldValue.serverTimestamp(),
-                        "reviewedBy" to adminEmail,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-
-            runCatching {
-                val notifId = "ref_rejected_$referredUid"
-                firestore.collection("notifications").document(notifId).set(
-                    mapOf(
-                        "notificationId" to notifId,
-                        "userId" to referral.referrerUserId,
-                        "title" to "Referral Not Approved",
-                        "message" to "Referral (${referral.referralCode}) was rejected: $cleanReason",
-                        "type" to "REFERRAL_REJECTED",
-                        "referralId" to referredUid,
-                        "status" to com.example.referral.ReferralStatus.REJECTED.name,
-                        "isRead" to false,
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            }
-
-            logAdminAction(
-                "REJECT_REFERRAL",
-                "Rejected referral $referredUid (referrer=${referral.referrerUserId}): $cleanReason"
-            )
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
-        }
-    }
-
     // --- Help & Support Management (Phase 13) ---
 
     suspend fun getAllSupportTickets(): List<com.example.support.SupportTicketRecord> {
@@ -1454,7 +1131,6 @@ class AdminRepository(
                 ?: com.example.profile.GuddiCompanyInfo.SUPPORT_EMAIL,
             whatsappLink = doc.getString("whatsappLink") ?: "",
             telegramLink = doc.getString("telegramLink") ?: "",
-            facebookGroupLink = doc.getString("facebookGroupLink") ?: "",
             availabilityInfo = doc.getString("availabilityInfo")
                 ?.ifBlank { "Daily 9:00 AM – 11:00 PM (BST / Bangladesh Standard Time)" }
                 ?: "Daily 9:00 AM – 11:00 PM (BST / Bangladesh Standard Time)",
@@ -1470,7 +1146,6 @@ class AdminRepository(
         return try {
             val cleanWhatsapp = config.whatsappLink.trim()
             val cleanTelegram = config.telegramLink.trim()
-            val cleanFacebook = config.facebookGroupLink.trim()
             if (cleanWhatsapp.isNotBlank()) {
                 require(com.example.profile.SupportUrlHelper.isValidOfficialUrl(cleanWhatsapp)) {
                     "WhatsApp Support URL must start with https:// (never enter a private phone number)."
@@ -1481,11 +1156,6 @@ class AdminRepository(
                     "Telegram Channel URL must start with https://."
                 }
             }
-            if (cleanFacebook.isNotBlank()) {
-                require(com.example.profile.SupportUrlHelper.isValidOfficialUrl(cleanFacebook)) {
-                    "Facebook URL must start with https://."
-                }
-            }
 
             val docRef = firestore.collection("support_settings").document(docId)
             val existing = docRef.get().await()
@@ -1494,7 +1164,6 @@ class AdminRepository(
                 "supportEmail" to config.supportEmail.trim().ifBlank { com.example.profile.GuddiCompanyInfo.SUPPORT_EMAIL }.take(160),
                 "whatsappLink" to cleanWhatsapp.take(500),
                 "telegramLink" to cleanTelegram.take(500),
-                "facebookGroupLink" to cleanFacebook.take(500),
                 "availabilityInfo" to config.availabilityInfo.trim().take(240),
                 "enabledCategories" to config.enabledCategories.ifEmpty { com.example.profile.SupportCategory.entries.map { it.title } },
                 "updatedAt" to FieldValue.serverTimestamp()
@@ -2104,7 +1773,7 @@ class AdminRepository(
         }
     }
 
-    // --- Expenses, Net Profit, Dynamic Referral Profit Share & Withdrawals ---
+    // --- Expenses & Net Profit Management ---
 
     suspend fun getBusinessExpenses(): List<BusinessExpenseRecord> {
         return try {
@@ -2210,8 +1879,6 @@ class AdminRepository(
             } else {
                 FinanceSettingsConfig(
                     configId = doc.getString("configId") ?: doc.id,
-                    referralRewardRatePercent = (doc.get("referralRewardRatePercent") as? Number)?.toDouble() ?: 20.0,
-                    minWithdrawalBdt = (doc.get("minWithdrawalBdt") as? Number)?.toDouble() ?: 500.0,
                     backendFinanceEndpointUrl = doc.getString("backendFinanceEndpointUrl") ?: "",
                     updatedBy = doc.getString("updatedBy") ?: ""
                 )
@@ -2229,9 +1896,6 @@ class AdminRepository(
         return try {
             val user = auth.currentUser ?: return Result.failure(IllegalStateException("Admin session required."))
             val adminEmail = (user.email ?: user.uid).take(160)
-            val rate = settings.referralRewardRatePercent
-            require(rate in 0.0..100.0) { "Referral profit-share rate must be between 0% and 100%." }
-            require(settings.minWithdrawalBdt >= 500.0) { "Minimum withdrawal threshold cannot be lower than ৳500 BDT." }
             val url = settings.backendFinanceEndpointUrl.trim()
             if (url.isNotEmpty()) {
                 require(RevenueSyncClient.isValidTrustedBackendUrl(url)) {
@@ -2243,8 +1907,6 @@ class AdminRepository(
             val existing = docRef.get().await()
             val payload = mutableMapOf<String, Any>(
                 "configId" to "global_finance_config",
-                "referralRewardRatePercent" to rate,
-                "minWithdrawalBdt" to settings.minWithdrawalBdt,
                 "backendFinanceEndpointUrl" to url,
                 "updatedBy" to adminEmail,
                 "updatedAt" to FieldValue.serverTimestamp()
@@ -2257,7 +1919,7 @@ class AdminRepository(
             }
             logAdminAction(
                 "UPDATE_FINANCE_SETTINGS",
-                "Updated finance config: referralRate=${rate}%, minWdr=৳${settings.minWithdrawalBdt}, endpoint=${url.ifBlank { "(none)" }}"
+                "Updated finance config: endpoint=${url.ifBlank { "(none)" }}"
             )
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -2268,471 +1930,9 @@ class AdminRepository(
         }
     }
 
-    suspend fun getReferralProfitRewards(): List<ReferralProfitRewardRecord> {
-        return try {
-            val snap = firestore.collection("referral_profit_rewards")
-                .orderBy("createdAt", Query.Direction.DESCENDING)
-                .limit(200)
-                .get()
-                .await()
-            snap.documents.map { doc ->
-                val createdTs = doc.get("createdAt") as? Timestamp
-                val reviewedTs = doc.get("reviewedAt") as? Timestamp
-                val periodStr = doc.getString("periodType") ?: "MONTHLY"
-                val periodEnum = FinancePeriod.entries.firstOrNull { it.name == periodStr } ?: FinancePeriod.MONTHLY
-                ReferralProfitRewardRecord(
-                    rewardCalcId = doc.getString("rewardCalcId")?.ifBlank { doc.id } ?: doc.id,
-                    referrerUserId = doc.getString("referrerUserId") ?: "",
-                    referrerDisplayName = doc.getString("referrerDisplayName") ?: "",
-                    periodKey = doc.getString("periodKey") ?: "",
-                    periodType = periodEnum,
-                    attributableRevenueBdt = (doc.get("attributableRevenueBdt") as? Number)?.toDouble() ?: 0.0,
-                    attributableExpensesBdt = (doc.get("attributableExpensesBdt") as? Number)?.toDouble() ?: 0.0,
-                    attributableNetProfitBdt = (doc.get("attributableNetProfitBdt") as? Number)?.toDouble() ?: 0.0,
-                    rewardRatePercent = (doc.get("rewardRatePercent") as? Number)?.toDouble() ?: 20.0,
-                    eligibleReferralsCount = (doc.get("eligibleReferralsCount") as? Number)?.toInt() ?: 0,
-                    calculatedRewardBdt = (doc.get("calculatedRewardBdt") as? Number)?.toDouble() ?: 0.0,
-                    status = ProfitRewardStatus.fromRaw(doc.getString("status")),
-                    rejectionReason = doc.getString("rejectionReason") ?: "",
-                    reviewedBy = doc.getString("reviewedBy") ?: "",
-                    reviewedAtMillis = reviewedTs?.toDate()?.time ?: 0L,
-                    createdAtMillis = createdTs?.toDate()?.time ?: 0L
-                )
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.LIST, "referral_profit_rewards")
-            emptyList()
-        }
-    }
 
-    suspend fun triggerServerProfitRewardCalculation(period: FinancePeriod): Result<ProfitRewardCalculationOutcome> {
-        return try {
-            val user = auth.currentUser ?: return Result.failure(IllegalStateException("Admin session required."))
-            val settings = getFinanceSettings()
-            val idToken = user.getIdToken(false).await()?.token.orEmpty()
-            val outcomeResult = FinanceBackendClient.triggerProfitRewardCalculation(
-                endpointUrl = settings.backendFinanceEndpointUrl,
-                firebaseIdToken = idToken,
-                period = period
-            )
-            outcomeResult.onSuccess { outcome ->
-                logAdminAction(
-                    "TRIGGER_PROFIT_REWARD_CALC",
-                    "Server computed ${outcome.periodKey}: netProfit=৳${outcome.actualNetProfitBdt}, pool=৳${outcome.totalPoolBdt}, staged=${outcome.stagedCount}, skippedDup=${outcome.skippedDuplicates}"
-                )
-            }
-            outcomeResult
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
 
-    suspend fun approveProfitReward(reward: ReferralProfitRewardRecord): Result<Unit> {
-        val adminUser = auth.currentUser ?: return Result.failure(IllegalStateException("Admin session required."))
-        val adminEmail = (adminUser.email ?: adminUser.uid).take(160)
-        val rewardRef = firestore.collection("referral_profit_rewards").document(reward.rewardCalcId)
-        val walletRef = firestore.collection("referral_wallets").document(reward.referrerUserId)
-        val txId = "profit_${reward.rewardCalcId}"
-        val txRef = firestore.collection("referral_transactions").document(txId)
 
-        return try {
-            firestore.runTransaction { tx ->
-                val rewardSnap = tx.get(rewardRef)
-                val walletSnap = tx.get(walletRef)
-                val txSnap = tx.get(txRef)
-                if (!rewardSnap.exists()) throw IllegalStateException("Profit reward record not found.")
-                if (rewardSnap.getString("status") != ProfitRewardStatus.PENDING.name) {
-                    throw IllegalStateException("Only PENDING profit rewards can be approved.")
-                }
-                if (txSnap.exists()) {
-                    throw IllegalStateException("Profit share reward has already been credited.")
-                }
-
-                val exactAmount = (rewardSnap.get("calculatedRewardBdt") as? Number)?.toDouble() ?: reward.calculatedRewardBdt
-                if (exactAmount <= 0.0) {
-                    throw IllegalStateException("Cannot credit ৳0 profit reward.")
-                }
-                val nowServerTs = FieldValue.serverTimestamp()
-
-                tx.update(
-                    rewardRef,
-                    mapOf(
-                        "status" to ProfitRewardStatus.APPROVED.name,
-                        "reviewedBy" to adminEmail,
-                        "reviewedAt" to nowServerTs,
-                        "updatedAt" to nowServerTs
-                    )
-                )
-
-                if (!walletSnap.exists()) {
-                    tx.set(
-                        walletRef,
-                        mapOf(
-                            "userId" to reward.referrerUserId,
-                            "totalEarnedBdt" to exactAmount,
-                            "pendingRewardsBdt" to 0.0,
-                            "approvedRewardsBdt" to exactAmount,
-                            "pendingWithdrawalBdt" to 0.0,
-                            "withdrawnBdt" to 0.0,
-                            "totalSuccessfulReferrals" to reward.eligibleReferralsCount.coerceAtLeast(0),
-                            "createdAt" to nowServerTs,
-                            "updatedAt" to nowServerTs
-                        )
-                    )
-                } else {
-                    val prevTotal = (walletSnap.get("totalEarnedBdt") as? Number)?.toDouble() ?: 0.0
-                    val prevApproved = (walletSnap.get("approvedRewardsBdt") as? Number)?.toDouble() ?: 0.0
-                    tx.update(
-                        walletRef,
-                        mapOf(
-                            "totalEarnedBdt" to (prevTotal + exactAmount),
-                            "approvedRewardsBdt" to (prevApproved + exactAmount),
-                            "updatedAt" to nowServerTs
-                        )
-                    )
-                }
-
-                tx.set(
-                    txRef,
-                    mapOf(
-                        "txId" to txId,
-                        "userId" to reward.referrerUserId,
-                        "profitRewardId" to reward.rewardCalcId,
-                        "type" to "PROFIT_SHARE_REWARD",
-                        "amountBdt" to exactAmount,
-                        "status" to "APPROVED",
-                        "description" to "Profit-share referral reward (${reward.periodKey}, ${reward.rewardRatePercent}% pool)",
-                        "createdBy" to adminEmail,
-                        "createdAt" to nowServerTs
-                    )
-                )
-            }.await()
-
-            runCatching {
-                val notifId = "profit_app_${reward.rewardCalcId}"
-                firestore.collection("notifications").document(notifId).set(
-                    mapOf(
-                        "notificationId" to notifId,
-                        "userId" to reward.referrerUserId,
-                        "title" to "Profit-Share Reward Credited!",
-                        "message" to "${FinanceCalculator.formatBdtExact(reward.calculatedRewardBdt)} profit-share reward for ${reward.periodKey} has been approved and added to your wallet.",
-                        "type" to "REFERRAL_PROFIT_APPROVED",
-                        "status" to "APPROVED",
-                        "amountBdt" to reward.calculatedRewardBdt,
-                        "isRead" to false,
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            }
-
-            logAdminAction(
-                "APPROVE_PROFIT_SHARE_REWARD",
-                "Approved profit reward ${reward.rewardCalcId} for ${reward.referrerUserId}: ${FinanceCalculator.formatBdtExact(reward.calculatedRewardBdt)}"
-            )
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, "referral_profit_rewards/${reward.rewardCalcId}")
-            Result.failure(e)
-        }
-    }
-
-    suspend fun rejectProfitReward(reward: ReferralProfitRewardRecord, reason: String): Result<Unit> {
-        val adminUser = auth.currentUser ?: return Result.failure(IllegalStateException("Admin session required."))
-        val cleanReason = reason.trim().take(400)
-        if (cleanReason.length < 3) {
-            return Result.failure(IllegalArgumentException("Rejection reason (min 3 chars) is required."))
-        }
-        val adminEmail = (adminUser.email ?: adminUser.uid).take(160)
-        val path = "referral_profit_rewards/${reward.rewardCalcId}"
-        return try {
-            firestore.runTransaction { tx ->
-                val ref = firestore.collection("referral_profit_rewards").document(reward.rewardCalcId)
-                val snap = tx.get(ref)
-                if (!snap.exists()) throw IllegalStateException("Profit reward record not found.")
-                if (snap.getString("status") != ProfitRewardStatus.PENDING.name) {
-                    throw IllegalStateException("Only PENDING profit rewards can be rejected.")
-                }
-                val nowTs = FieldValue.serverTimestamp()
-                tx.update(
-                    ref,
-                    mapOf(
-                        "status" to ProfitRewardStatus.REJECTED.name,
-                        "rejectionReason" to cleanReason,
-                        "reviewedBy" to adminEmail,
-                        "reviewedAt" to nowTs,
-                        "updatedAt" to nowTs
-                    )
-                )
-            }.await()
-
-            logAdminAction(
-                "REJECT_PROFIT_SHARE_REWARD",
-                "Rejected profit reward ${reward.rewardCalcId} (${reward.referrerUserId}): $cleanReason"
-            )
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
-        }
-    }
-
-    suspend fun getAllWithdrawalsAdmin(): List<com.example.referral.WithdrawalRequestRecord> {
-        return try {
-            val snap = firestore.collection("withdrawal_requests")
-                .orderBy("createdAt", Query.Direction.DESCENDING)
-                .limit(200)
-                .get()
-                .await()
-            snap.documents.map { doc ->
-                val createdTs = doc.get("createdAt") as? Timestamp
-                val reviewedTs = doc.get("reviewedAt") as? Timestamp
-                com.example.referral.WithdrawalRequestRecord(
-                    withdrawalId = doc.getString("withdrawalId")?.ifBlank { doc.id } ?: doc.id,
-                    userId = doc.getString("userId") ?: "",
-                    amountBdt = (doc.get("amountBdt") as? Number)?.toDouble() ?: 0.0,
-                    method = doc.getString("method") ?: "bKash",
-                    accountNumber = doc.getString("accountNumber") ?: "",
-                    status = com.example.referral.WithdrawalStatus.fromRaw(doc.getString("status")),
-                    payoutReference = doc.getString("payoutReference") ?: "",
-                    rejectionReason = doc.getString("rejectionReason") ?: "",
-                    reviewedBy = doc.getString("reviewedBy") ?: "",
-                    reviewedAtMillis = reviewedTs?.toDate()?.time ?: 0L,
-                    createdAtMillis = createdTs?.toDate()?.time ?: 0L
-                )
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.LIST, "withdrawal_requests")
-            emptyList()
-        }
-    }
-
-    suspend fun getAllWalletsAdmin(): List<com.example.referral.ReferralWalletRecord> {
-        return try {
-            val snap = firestore.collection("referral_wallets").limit(300).get().await()
-            snap.documents.map { doc ->
-                com.example.referral.ReferralWalletRecord(
-                    userId = doc.getString("userId")?.ifBlank { doc.id } ?: doc.id,
-                    totalEarnedBdt = (doc.get("totalEarnedBdt") as? Number)?.toDouble() ?: 0.0,
-                    pendingRewardsBdt = (doc.get("pendingRewardsBdt") as? Number)?.toDouble() ?: 0.0,
-                    approvedRewardsBdt = (doc.get("approvedRewardsBdt") as? Number)?.toDouble() ?: 0.0,
-                    pendingWithdrawalBdt = (doc.get("pendingWithdrawalBdt") as? Number)?.toDouble() ?: 0.0,
-                    withdrawnBdt = (doc.get("withdrawnBdt") as? Number)?.toDouble() ?: 0.0,
-                    totalSuccessfulReferrals = (doc.get("totalSuccessfulReferrals") as? Number)?.toInt() ?: 0
-                )
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.LIST, "referral_wallets")
-            emptyList()
-        }
-    }
-
-    suspend fun approveWithdrawalRequest(
-        req: com.example.referral.WithdrawalRequestRecord,
-        payoutReference: String
-    ): Result<Unit> {
-        val adminUser = auth.currentUser ?: return Result.failure(IllegalStateException("Admin session required."))
-        val adminEmail = (adminUser.email ?: adminUser.uid).take(160)
-        val cleanPayoutRef = payoutReference.trim().ifBlank { "PAYOUT_${System.currentTimeMillis()}" }.take(160)
-        val wdrRef = firestore.collection("withdrawal_requests").document(req.withdrawalId)
-        val walletRef = firestore.collection("referral_wallets").document(req.userId)
-        val txId = "wdr_paid_${req.withdrawalId}"
-        val txRef = firestore.collection("referral_transactions").document(txId)
-
-        return try {
-            firestore.runTransaction { tx ->
-                val wdrSnap = tx.get(wdrRef)
-                val walletSnap = tx.get(walletRef)
-                val txSnap = tx.get(txRef)
-                if (!wdrSnap.exists()) throw IllegalStateException("Withdrawal request not found.")
-                if (wdrSnap.getString("status") != com.example.referral.WithdrawalStatus.PENDING.name) {
-                    throw IllegalStateException("Only PENDING withdrawals can be marked paid.")
-                }
-                if (txSnap.exists()) throw IllegalStateException("Withdrawal payout already recorded.")
-                val amt = (wdrSnap.get("amountBdt") as? Number)?.toDouble() ?: req.amountBdt
-                val prevPendingWdr = (walletSnap.get("pendingWithdrawalBdt") as? Number)?.toDouble() ?: 0.0
-                val prevWithdrawn = (walletSnap.get("withdrawnBdt") as? Number)?.toDouble() ?: 0.0
-                val nowTs = FieldValue.serverTimestamp()
-
-                tx.update(
-                    wdrRef,
-                    mapOf(
-                        "status" to com.example.referral.WithdrawalStatus.PAID.name,
-                        "payoutReference" to cleanPayoutRef,
-                        "reviewedBy" to adminEmail,
-                        "reviewedAt" to nowTs,
-                        "updatedAt" to nowTs
-                    )
-                )
-
-                if (walletSnap.exists()) {
-                    tx.update(
-                        walletRef,
-                        mapOf(
-                            "pendingWithdrawalBdt" to (prevPendingWdr - amt).coerceAtLeast(0.0),
-                            "withdrawnBdt" to (prevWithdrawn + amt),
-                            "updatedAt" to nowTs
-                        )
-                    )
-                }
-
-                tx.set(
-                    txRef,
-                    mapOf(
-                        "txId" to txId,
-                        "userId" to req.userId,
-                        "withdrawalId" to req.withdrawalId,
-                        "type" to "WITHDRAWAL_PAID",
-                        "amountBdt" to -amt,
-                        "status" to "PAID",
-                        "description" to "Paid ${FinanceCalculator.formatBdtExact(amt)} via ${req.method} (Ref: $cleanPayoutRef)",
-                        "createdBy" to adminEmail,
-                        "createdAt" to nowTs
-                    )
-                )
-            }.await()
-
-            runCatching {
-                val notifId = "wdr_paid_${req.withdrawalId}"
-                firestore.collection("notifications").document(notifId).set(
-                    mapOf(
-                        "notificationId" to notifId,
-                        "userId" to req.userId,
-                        "title" to "Withdrawal Paid (${req.method})",
-                        "message" to "${FinanceCalculator.formatBdtExact(req.amountBdt)} sent to ${req.method} (${req.accountNumber}). Ref: $cleanPayoutRef.",
-                        "type" to "REFERRAL_WITHDRAWAL_PAID",
-                        "status" to "PAID",
-                        "amountBdt" to req.amountBdt,
-                        "isRead" to false,
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            }
-
-            logAdminAction(
-                "APPROVE_WITHDRAWAL",
-                "Paid withdrawal ${req.withdrawalId} (${req.userId}, ${req.method} ${req.accountNumber}): ৳${req.amountBdt}, Ref=$cleanPayoutRef"
-            )
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, "withdrawal_requests/${req.withdrawalId}")
-            Result.failure(e)
-        }
-    }
-
-    suspend fun rejectWithdrawalRequest(
-        req: com.example.referral.WithdrawalRequestRecord,
-        reason: String
-    ): Result<Unit> {
-        val adminUser = auth.currentUser ?: return Result.failure(IllegalStateException("Admin session required."))
-        val cleanReason = reason.trim().take(400)
-        if (cleanReason.length < 3) {
-            return Result.failure(IllegalArgumentException("Rejection reason (min 3 chars) is required."))
-        }
-        val adminEmail = (adminUser.email ?: adminUser.uid).take(160)
-        val wdrRef = firestore.collection("withdrawal_requests").document(req.withdrawalId)
-        val walletRef = firestore.collection("referral_wallets").document(req.userId)
-        val txId = "wdr_ref_${req.withdrawalId}"
-        val txRef = firestore.collection("referral_transactions").document(txId)
-
-        return try {
-            firestore.runTransaction { tx ->
-                val wdrSnap = tx.get(wdrRef)
-                val walletSnap = tx.get(walletRef)
-                val txSnap = tx.get(txRef)
-                if (!wdrSnap.exists()) throw IllegalStateException("Withdrawal request not found.")
-                if (wdrSnap.getString("status") != com.example.referral.WithdrawalStatus.PENDING.name) {
-                    throw IllegalStateException("Only PENDING withdrawals can be rejected.")
-                }
-                if (txSnap.exists()) throw IllegalStateException("Withdrawal refund already recorded.")
-                val amt = (wdrSnap.get("amountBdt") as? Number)?.toDouble() ?: req.amountBdt
-                val prevApproved = (walletSnap.get("approvedRewardsBdt") as? Number)?.toDouble() ?: 0.0
-                val prevPendingWdr = (walletSnap.get("pendingWithdrawalBdt") as? Number)?.toDouble() ?: 0.0
-                val nowTs = FieldValue.serverTimestamp()
-
-                tx.update(
-                    wdrRef,
-                    mapOf(
-                        "status" to com.example.referral.WithdrawalStatus.REJECTED.name,
-                        "rejectionReason" to cleanReason,
-                        "reviewedBy" to adminEmail,
-                        "reviewedAt" to nowTs,
-                        "updatedAt" to nowTs
-                    )
-                )
-
-                if (walletSnap.exists()) {
-                    tx.update(
-                        walletRef,
-                        mapOf(
-                            "approvedRewardsBdt" to (prevApproved + amt),
-                            "pendingWithdrawalBdt" to (prevPendingWdr - amt).coerceAtLeast(0.0),
-                            "updatedAt" to nowTs
-                        )
-                    )
-                }
-
-                tx.set(
-                    txRef,
-                    mapOf(
-                        "txId" to txId,
-                        "userId" to req.userId,
-                        "withdrawalId" to req.withdrawalId,
-                        "type" to "WITHDRAWAL_REJECTED_REFUND",
-                        "amountBdt" to amt,
-                        "status" to "REFUNDED",
-                        "description" to "Withdrawal rejected ($cleanReason) — ${FinanceCalculator.formatBdtExact(amt)} refunded to wallet",
-                        "createdBy" to adminEmail,
-                        "createdAt" to nowTs
-                    )
-                )
-            }.await()
-
-            runCatching {
-                val notifId = "wdr_rej_${req.withdrawalId}"
-                firestore.collection("notifications").document(notifId).set(
-                    mapOf(
-                        "notificationId" to notifId,
-                        "userId" to req.userId,
-                        "title" to "Withdrawal Rejected & Refunded",
-                        "message" to "Your ${req.method} withdrawal of ${FinanceCalculator.formatBdtExact(req.amountBdt)} was rejected ($cleanReason). Balance returned to wallet.",
-                        "type" to "REFERRAL_WITHDRAWAL_REJECTED",
-                        "status" to "REJECTED",
-                        "amountBdt" to req.amountBdt,
-                        "isRead" to false,
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            }
-
-            logAdminAction(
-                "REJECT_WITHDRAWAL",
-                "Rejected withdrawal ${req.withdrawalId} (${req.userId}, ৳${req.amountBdt}) & refunded to wallet | Reason: $cleanReason"
-            )
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, "withdrawal_requests/${req.withdrawalId}")
-            Result.failure(e)
-        }
-    }
 
     // --- Telegram Automation & Official Channel Management ---
 

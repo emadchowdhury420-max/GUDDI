@@ -370,7 +370,7 @@ class AuthRepository(
         val providerLabel = when {
             user == null -> "Instant Login-Free Viewer"
             hasGoogleProvider -> "Owner Gmail Auth"
-            else -> "Owner Admin PIN Auth"
+            else -> "Owner Admin Auth"
         }
         return com.example.profile.DeviceSessionInfo(
             deviceManufacturer = Build.MANUFACTURER.replaceFirstChar { it.uppercase() },
@@ -445,11 +445,10 @@ class AuthRepository(
         val clientId = if (resId != 0) {
             runCatching { appContext.getString(resId).trim() }.getOrNull()
         } else {
-            runCatching { appContext.getString(R.string.default_web_client_id).trim() }.getOrNull()
+            null
         }
 
         return clientId?.takeIf { it.isNotEmpty() && !it.startsWith("REPLACE") }
-            ?: "291948383856-default_web_client_id.apps.googleusercontent.com"
     }
 
     companion object {

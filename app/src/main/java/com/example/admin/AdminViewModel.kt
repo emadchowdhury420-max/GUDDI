@@ -4,9 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ads.AdDiagnosticEntry
 import com.example.ads.AdSettingsConfig
-import com.example.referral.ReferralRecord
-import com.example.referral.ReferralSettingsConfig
-import com.example.referral.ReferralTransactionRecord
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,7 +19,6 @@ enum class AdminSection(val label: String) {
     ADS("Ad Manager"),
     REVENUE("Ad Revenue"),
     FINANCE("Finance & Profit"),
-    REFERRALS("Referrals"),
     SUPPORT("Support"),
     NOTIFICATIONS("Notifications"),
     USERS("Users & Logs"),
@@ -52,12 +48,6 @@ data class AdminUiState(
     val financePeriod: FinancePeriod = FinancePeriod.MONTHLY,
     val businessExpenses: List<BusinessExpenseRecord> = emptyList(),
     val financeSettings: FinanceSettingsConfig = FinanceSettingsConfig(),
-    val profitRewards: List<ReferralProfitRewardRecord> = emptyList(),
-    val withdrawalRequests: List<com.example.referral.WithdrawalRequestRecord> = emptyList(),
-    val allWallets: List<com.example.referral.ReferralWalletRecord> = emptyList(),
-    val referrals: List<ReferralRecord> = emptyList(),
-    val referralSettings: ReferralSettingsConfig = ReferralSettingsConfig(),
-    val referralTransactions: List<ReferralTransactionRecord> = emptyList(),
     val supportTickets: List<com.example.support.SupportTicketRecord> = emptyList(),
     val selectedSupportTicketId: String? = null,
     val selectedTicketMessages: List<com.example.support.SupportMessageRecord> = emptyList(),
@@ -120,7 +110,6 @@ class AdminViewModel(private val repository: AdminRepository) : ViewModel() {
             AdminSection.ADS -> loadAdSettingsAndDiagnostics()
             AdminSection.REVENUE -> loadRevenueDashboardData()
             AdminSection.FINANCE -> loadFinanceDashboardData()
-            AdminSection.REFERRALS -> loadReferralsAndRewards()
             AdminSection.SUPPORT -> loadSupportManagement()
             AdminSection.NOTIFICATIONS -> loadNotificationsData()
             AdminSection.USERS -> loadUsersAndLogs()
@@ -147,14 +136,8 @@ class AdminViewModel(private val repository: AdminRepository) : ViewModel() {
             val adRevenue = repository.getAdRevenueRecords()
             val syncStatuses = repository.getNetworkSyncStatuses()
             val revenueSettings = repository.getRevenueSettings()
-            val referrals = repository.getAllReferrals()
-            val referralSettings = repository.getReferralSettings()
-            val referralTransactions = repository.getAllReferralTransactions()
             val businessExpenses = repository.getBusinessExpenses()
             val financeSettings = repository.getFinanceSettings()
-            val profitRewards = repository.getReferralProfitRewards()
-            val withdrawalRequests = repository.getAllWithdrawalsAdmin()
-            val allWallets = repository.getAllWalletsAdmin()
             val supportTickets = repository.getAllSupportTickets()
             val adminSupportNotifications = repository.getAdminSupportNotifications()
             val telegramSettings = repository.getTelegramSettings()
@@ -172,12 +155,6 @@ class AdminViewModel(private val repository: AdminRepository) : ViewModel() {
                     revenueSettings = revenueSettings,
                     businessExpenses = businessExpenses,
                     financeSettings = financeSettings,
-                    profitRewards = profitRewards,
-                    withdrawalRequests = withdrawalRequests,
-                    allWallets = allWallets,
-                    referrals = referrals,
-                    referralSettings = referralSettings,
-                    referralTransactions = referralTransactions,
                     supportTickets = supportTickets,
                     adminSupportNotifications = adminSupportNotifications,
                     telegramSettings = telegramSettings,
@@ -424,81 +401,6 @@ class AdminViewModel(private val repository: AdminRepository) : ViewModel() {
                     )
                 }
             }
-        }
-    }
-
-    // --- Referral & Reward Management (Phase 11) ---
-
-    fun loadReferralsAndRewards() {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
-            val referrals = repository.getAllReferrals()
-            val settings = repository.getReferralSettings()
-            val transactions = repository.getAllReferralTransactions()
-            _uiState.update {
-                it.copy(
-                    referrals = referrals,
-                    referralSettings = settings,
-                    referralTransactions = transactions,
-                    isLoading = false
-                )
-            }
-        }
-    }
-
-    fun approveReferralReward(referral: ReferralRecord) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
-            repository.approveReferralReward(referral, _uiState.value.referralSettings)
-                .onSuccess {
-                    val referrals = repository.getAllReferrals()
-                    val transactions = repository.getAllReferralTransactions()
-                    val logs = repository.getAuditLogs()
-                    _uiState.update {
-                        it.copy(
-                            referrals = referrals,
-                            referralTransactions = transactions,
-                            auditLogs = logs,
-                            isLoading = false,
-                            successMessage = "Approved ৳10 BDT reward for ${referral.referredDisplayName.ifBlank { referral.referredUserId }}."
-                        )
-                    }
-                }
-                .onFailure { e ->
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            errorMessage = e.localizedMessage ?: "Cannot approve referral reward."
-                        )
-                    }
-                }
-        }
-    }
-
-    fun rejectReferral(referral: ReferralRecord, reason: String) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
-            repository.rejectReferral(referral, reason)
-                .onSuccess {
-                    val referrals = repository.getAllReferrals()
-                    val logs = repository.getAuditLogs()
-                    _uiState.update {
-                        it.copy(
-                            referrals = referrals,
-                            auditLogs = logs,
-                            isLoading = false,
-                            successMessage = "Marked referral (${referral.referralCode}) as Rejected."
-                        )
-                    }
-                }
-                .onFailure { e ->
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            errorMessage = e.localizedMessage ?: "Failed to reject referral."
-                        )
-                    }
-                }
         }
     }
 
@@ -880,7 +782,7 @@ class AdminViewModel(private val repository: AdminRepository) : ViewModel() {
         }
     }
 
-    // --- Finance, Expenses, Profit-Share Rewards & Withdrawals ---
+    // --- Finance & Expenses ---
 
     fun selectFinancePeriod(period: FinancePeriod) {
         _uiState.update { it.copy(financePeriod = period) }
@@ -893,10 +795,6 @@ class AdminViewModel(private val repository: AdminRepository) : ViewModel() {
             val revSettings = repository.getRevenueSettings()
             val expenses = repository.getBusinessExpenses()
             val finSettings = repository.getFinanceSettings()
-            val profitRewards = repository.getReferralProfitRewards()
-            val withdrawals = repository.getAllWithdrawalsAdmin()
-            val wallets = repository.getAllWalletsAdmin()
-            val txns = repository.getAllReferralTransactions()
             val logs = repository.getAuditLogs()
             _uiState.update {
                 it.copy(
@@ -904,10 +802,6 @@ class AdminViewModel(private val repository: AdminRepository) : ViewModel() {
                     revenueSettings = revSettings,
                     businessExpenses = expenses,
                     financeSettings = finSettings,
-                    profitRewards = profitRewards,
-                    withdrawalRequests = withdrawals,
-                    allWallets = wallets,
-                    referralTransactions = txns,
                     auditLogs = logs,
                     isLoading = false
                 )
@@ -938,104 +832,13 @@ class AdminViewModel(private val repository: AdminRepository) : ViewModel() {
                         it.copy(
                             financeSettings = settings,
                             isLoading = false,
-                            successMessage = "Saved profit-share rate (${settings.referralRewardRatePercent}%) & finance settings."
+                            successMessage = "Saved finance settings."
                         )
                     }
                     loadFinanceDashboardData()
                 }
                 .onFailure { e ->
                     _uiState.update { it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Failed to save finance settings.") }
-                }
-        }
-    }
-
-    fun triggerServerProfitRewardCalculation(period: FinancePeriod) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
-            repository.triggerServerProfitRewardCalculation(period)
-                .onSuccess { outcome ->
-                    _uiState.update {
-                        it.copy(
-                            successMessage = "Server computed ${outcome.periodKey}: Net Profit ${FinanceCalculator.formatBdtExact(outcome.actualNetProfitBdt)}, Pool ${FinanceCalculator.formatBdtExact(outcome.totalPoolBdt)} (${outcome.stagedCount} pending rewards staged)."
-                        )
-                    }
-                    loadFinanceDashboardData()
-                }
-                .onFailure { e ->
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            errorMessage = e.localizedMessage ?: "Profit-share calculation unavailable."
-                        )
-                    }
-                }
-        }
-    }
-
-    fun approveProfitReward(reward: ReferralProfitRewardRecord) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
-            repository.approveProfitReward(reward)
-                .onSuccess {
-                    _uiState.update {
-                        it.copy(
-                            successMessage = "Approved & credited ${FinanceCalculator.formatBdtExact(reward.calculatedRewardBdt)} to ${reward.referrerUserId}."
-                        )
-                    }
-                    loadFinanceDashboardData()
-                }
-                .onFailure { e ->
-                    _uiState.update { it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Failed to approve profit reward.") }
-                }
-        }
-    }
-
-    fun rejectProfitReward(reward: ReferralProfitRewardRecord, reason: String) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
-            repository.rejectProfitReward(reward, reason)
-                .onSuccess {
-                    _uiState.update { it.copy(successMessage = "Rejected profit reward ${reward.rewardCalcId}.") }
-                    loadFinanceDashboardData()
-                }
-                .onFailure { e ->
-                    _uiState.update { it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Failed to reject profit reward.") }
-                }
-        }
-    }
-
-    fun approveWithdrawalRequest(req: com.example.referral.WithdrawalRequestRecord, payoutReference: String) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
-            repository.approveWithdrawalRequest(req, payoutReference)
-                .onSuccess {
-                    _uiState.update {
-                        it.copy(
-                            successMessage = "Marked ${req.method} payout (${FinanceCalculator.formatBdtExact(req.amountBdt)}) as PAID."
-                        )
-                    }
-                    loadFinanceDashboardData()
-                }
-                .onFailure { e ->
-                    _uiState.update { it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Failed to approve withdrawal.") }
-                }
-        }
-    }
-
-    fun rejectWithdrawalRequest(req: com.example.referral.WithdrawalRequestRecord, reason: String) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
-            repository.rejectWithdrawalRequest(req, reason)
-                .onSuccess {
-                    _uiState.update {
-                        it.copy(
-                            successMessage = "Rejected withdrawal & refunded ${FinanceCalculator.formatBdtExact(req.amountBdt)} back to wallet."
-                        )
-                    }
-                    loadFinanceDashboardData()
-                }
-                .onFailure { e ->
-                    _uiState.update { it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Failed to reject withdrawal.") }
                 }
         }
     }

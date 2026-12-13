@@ -69,8 +69,6 @@ enum class SupportCategory(val title: String, val hint: String) {
     APP_ACCESS("App Access & Streaming", "Instant login-free streaming access across movies, dramas, and web series"),
     VIDEO_PLAYBACK("Video Playback", "Streaming buffering, audio/subtitle tracks, or 4K quality selection"),
     DOWNLOAD_PROBLEMS("Download Problems", "Offline downloads, pause/resume, failed tasks, or offline playback"),
-    REFERRAL_REWARDS("Referral & Rewards", "Referral codes, deep links, ৳10 BDT reward qualification, or Referral Wallet"),
-    WITHDRAWAL_PAYOUT("Referral Withdrawal (bKash/Nagad)", "Referral Wallet cash withdrawal requests (min ৳500 BDT) via bKash or Nagad"),
     TECHNICAL_SUPPORT("Technical Support", "App crashes, device compatibility, or storage/network issues"),
     REPORT_PROBLEM("Report a Problem", "Report broken links, incorrect metadata, or security concerns"),
     GENERAL_INQUIRIES("General Inquiries", "Questions about GUDDI content, features, or ChowdhuryShaheb Technologies");
@@ -90,7 +88,6 @@ data class SupportSettingsConfig(
     val supportEmail: String = GuddiCompanyInfo.SUPPORT_EMAIL,
     val whatsappLink: String = "",
     val telegramLink: String = "",
-    val facebookGroupLink: String = "",
     val availabilityInfo: String = "Daily 9:00 AM – 11:00 PM (BST / Bangladesh Standard Time)",
     val enabledCategories: List<String> = SupportCategory.entries.map { it.title }
 )
@@ -156,11 +153,9 @@ object GuddiCompanyInfo {
             "GUDDI provides free streaming and offline playback access to published catalog titles for personal, non-commercial viewing.",
         "2. Ad-Supported Free Streaming" to
             "All movies, dramas, and web series remain free and unlocked for all viewers, supported by in-app advertisements.",
-        "3. Referral Cash Rewards" to
-            "Eligible successful referrals earn ৳10 BDT upon verified qualification and Admin review. Once available Referral Wallet rewards reach ৳500 BDT, cash withdrawals can be requested via bKash or Nagad.",
-        "4. Content & Integrity" to
-            "Users must use GUDDI strictly for personal entertainment and must not attempt to tamper with ad delivery, referral controls, or digital protections.",
-        "5. Governing Developer & Support" to
+        "3. Content & Integrity" to
+            "Users must use GUDDI strictly for personal entertainment and must not attempt to tamper with ad delivery or digital protections.",
+        "4. Governing Developer & Support" to
             "Operated by $COMPANY_NAME (Owner: $OWNER_NAME), $COMPANY_ADDRESS."
     )
 }

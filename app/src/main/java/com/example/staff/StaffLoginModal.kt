@@ -110,7 +110,7 @@ fun StaffLoginModal(
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(text = "Owner / Administrator", fontFamily = OutfitFontFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color.White)
-                        Text(text = "Full system control, salary approval & bKash payouts", fontFamily = OutfitFontFamily, fontSize = 11.sp, color = GuddiTextMuted)
+                        Text(text = "Full system control, salary approval & direct payouts", fontFamily = OutfitFontFamily, fontSize = 11.sp, color = GuddiTextMuted)
                     }
                 }
             }

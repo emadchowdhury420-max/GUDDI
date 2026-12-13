@@ -72,7 +72,6 @@ import com.example.profile.GuddiAvatarView
 import com.example.profile.GuddiCompanyInfo
 import com.example.profile.SupportCategory
 import com.example.profile.UserProfilePreferences
-import com.example.referral.ReferralDataSummary
 import com.example.ui.theme.BebasNeueFontFamily
 import com.example.ui.theme.GuddiBackground
 import com.example.ui.theme.GuddiBorder
@@ -94,11 +93,6 @@ fun MyGuddiScreen(
     userProfile: UserProfile?,
     userPreferences: UserProfilePreferences = UserProfilePreferences(),
     @Suppress("UNUSED_PARAMETER") adEligibility: AdEligibilityState = AdEligibilityState(),
-    referralSummary: ReferralDataSummary? = null,
-    referralsCount: Int = 0,
-    walletApprovedBdt: Double = 0.0,
-    walletPendingBdt: Double = 0.0,
-    unreadReferralNotifications: Int = 0,
     openSupportTicketsCount: Int = 0,
     unreadSupportNotifications: Int = 0,
     watchlistCount: Int = 0,
@@ -109,8 +103,6 @@ fun MyGuddiScreen(
     onOpenProfileManagement: () -> Unit = {},
     onOpenLibrary: () -> Unit = {},
     onOpenDownloadsTab: () -> Unit = {},
-    onOpenWalletTab: (Int) -> Unit = {},
-    onOpenReferralDashboard: () -> Unit = {},
     onOpenDevicesTab: (Int) -> Unit = {},
     onOpenSupportTab: (Int) -> Unit = {},
     onOpenNotifications: () -> Unit = {},
@@ -397,7 +389,7 @@ fun MyGuddiScreen(
                         com.example.staff.ApplicationStatus.PENDING -> "Application Status: Under Admin Review (Tap to view)"
                         com.example.staff.ApplicationStatus.APPROVED -> "Application Status: Approved! (Tap to review)"
                         com.example.staff.ApplicationStatus.REJECTED -> "Application Status: Not Approved (Tap to re-apply)"
-                        null -> "Apply for 5 available positions with weekly bKash payout"
+                        null -> "Apply for 5 available positions with weekly payout"
                     }
                     ProfileOptionRow(
                         icon = Icons.Default.Badge,

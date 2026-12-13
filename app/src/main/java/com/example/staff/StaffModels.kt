@@ -172,7 +172,7 @@ data class LeaveRequestRecord(
 
 enum class SalaryPaymentStatus(val label: String) {
     PENDING("Pending Owner Approval"),
-    PAID("Paid via bKash"),
+    PAID("Paid (Direct Transfer)"),
     FAILED("Payment Failed")
 }
 
@@ -182,7 +182,7 @@ data class WeeklySalaryRecord(
     val staffName: String = "",
     val periodLabel: String = "Week 1 (Dec 2026)",
     val approvedAmountBdt: Double = 3500.0,
-    val paymentMethod: String = "bKash",
+    val paymentMethod: String = "Direct Transfer",
     val transactionId: String = "",
     val paymentStatus: SalaryPaymentStatus = SalaryPaymentStatus.PENDING,
     val managerRecommended: Boolean = true,

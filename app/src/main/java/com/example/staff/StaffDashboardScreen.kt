@@ -458,7 +458,7 @@ fun StaffDashboardScreen(
                             }
                         }
                         Text(
-                            text = "Submit daily Telegram Channel, Facebook Page & community promo metrics.",
+                            text = "Submit daily Telegram Channel, Instagram & community promo metrics.",
                             fontFamily = OutfitFontFamily,
                             fontSize = 11.sp,
                             color = GuddiTextMuted
@@ -620,7 +620,7 @@ fun StaffDashboardScreen(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            listOf("Telegram", "Facebook", "YouTube").forEach { plat ->
+                            listOf("Telegram", "Instagram", "YouTube").forEach { plat ->
                                 FilterChip(
                                     selected = socialPlatformInput == plat,
                                     onClick = { socialPlatformInput = plat },

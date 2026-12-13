@@ -1,9 +1,16 @@
 package com.example.downloads
 
+import android.content.ContentValues
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.os.ParcelFileDescriptor
 import android.os.StatFs
+import android.provider.MediaStore
+import android.system.Os
 import android.util.Log
 import com.example.data.GuddiFirestoreRepository
 import kotlinx.coroutines.CancellationException
@@ -27,9 +34,13 @@ import kotlinx.coroutines.sync.withPermit
 import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.Closeable
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -62,12 +73,46 @@ private data class RemoteFileProbe(
 private class MultiPartRangeRejectedException(code: Int) :
     IllegalStateException("Server did not honor multi-part range (HTTP $code)")
 
+private interface DownloadByteSink : Closeable {
+    fun preallocate(totalBytes: Long)
+    fun writeAt(offset: Long, buffer: ByteArray, length: Int)
+    fun currentLength(): Long
+}
+
+private class FileChannelByteSink(
+    private val channel: FileChannel,
+    private val closeAction: () -> Unit,
+    private val preallocateAction: (Long) -> Unit,
+    private val lengthAction: () -> Long
+) : DownloadByteSink {
+    override fun preallocate(totalBytes: Long) = preallocateAction(totalBytes)
+
+    override fun writeAt(offset: Long, buffer: ByteArray, length: Int) {
+        val bb = ByteBuffer.wrap(buffer, 0, length)
+        var pos = offset
+        while (bb.hasRemaining()) {
+            val written = channel.write(bb, pos)
+            if (written <= 0) {
+                throw IOException("Failed to write bytes to phone storage at offset $pos")
+            }
+            pos += written
+        }
+    }
+
+    override fun currentLength(): Long = lengthAction()
+
+    override fun close() {
+        runCatching { channel.force(false) }
+        runCatching { channel.close() }
+        closeAction()
+    }
+}
+
 class GuddiDownloadManager private constructor(context: Context) {
 
     private val appContext = context.applicationContext
     private val dao = GuddiDatabase.getInstance(appContext).downloadDao()
     private val firestoreRepo by lazy { GuddiFirestoreRepository(appContext) }
-    private val referralRepo by lazy { com.example.referral.ReferralRepository(appContext) }
     private val prefs by lazy {
         appContext.getSharedPreferences("guddi_download_prefs", Context.MODE_PRIVATE)
     }
@@ -113,21 +158,21 @@ class GuddiDownloadManager private constructor(context: Context) {
         prefs.edit().putBoolean("smart_wifi_only", enabled).apply()
     }
 
-    fun getStorageSummary(userId: String): StorageSummary {
-        val dir = userDownloadsDir(userId)
-        val (total, avail) = runCatching {
-            val statFs = StatFs(appContext.filesDir.absolutePath)
-            statFs.totalBytes to statFs.availableBytes
-        }.getOrDefault(0L to 0L)
-        val appUsed = runCatching {
-            dir.walkTopDown()
-                .filter { it.isFile && !it.name.endsWith(CHECKPOINT_SUFFIX) }
-                .sumOf { it.length() }
+    suspend fun getStorageSummary(userId: String): StorageSummary {
+        val (total, avail) = queryPhoneStorageStats()
+        val trackedBytes = runCatching {
+            dao.getAllForUserSync(userId).sumOf { entity ->
+                when {
+                    entity.totalBytes > 0L && entity.downloadStatus == DownloadStatus.COMPLETED -> entity.totalBytes
+                    entity.downloadedBytes > 0L -> entity.downloadedBytes
+                    else -> 0L
+                }
+            }
         }.getOrDefault(0L)
         return StorageSummary(
             totalDeviceBytes = total,
             availableBytes = avail,
-            guddiDownloadsBytes = appUsed
+            guddiDownloadsBytes = trackedBytes
         )
     }
 
@@ -154,20 +199,17 @@ class GuddiDownloadManager private constructor(context: Context) {
             return EnqueueDownloadResult.Rejected("No internet connection available.")
         }
 
-        val availableBytes = runCatching {
-            StatFs(appContext.filesDir.absolutePath).availableBytes
-        }.getOrDefault(Long.MAX_VALUE)
-        if (availableBytes < 100L * 1024L * 1024L) {
-            return EnqueueDownloadResult.Rejected("Insufficient internal storage space (less than 100 MB free).")
+        val (_, availableBytes) = queryPhoneStorageStats()
+        if (availableBytes in 1L until (100L * 1024L * 1024L)) {
+            return EnqueueDownloadResult.Rejected("Insufficient phone storage space (less than 100 MB free).")
         }
 
         val existingForTitle = dao.findExisting(userId, contentId, episodeId)
         if (existingForTitle != null) {
             when (existingForTitle.downloadStatus) {
                 DownloadStatus.COMPLETED -> {
-                    val file = File(existingForTitle.localFilePath)
-                    if (file.exists() && file.length() > 0L) {
-                        return EnqueueDownloadResult.Duplicate("Already downloaded in ${existingForTitle.quality}.")
+                    if (isOfflineArtifactPresent(existingForTitle.localFilePath)) {
+                        return EnqueueDownloadResult.Duplicate("Already saved to Phone Storage in ${existingForTitle.quality}.")
                     }
                 }
                 DownloadStatus.DOWNLOADING -> {
@@ -178,23 +220,23 @@ class GuddiDownloadManager private constructor(context: Context) {
                     return EnqueueDownloadResult.Started(existingForTitle.downloadId)
                 }
                 DownloadStatus.FAILED -> {
-                    // Replace failed attempt below
+                    // Delete previous stale destination before re-enqueueing
+                    deleteOfflineArtifact(existingForTitle.localFilePath)
                 }
             }
         }
 
         val downloadId = buildDownloadId(userId, contentId, episodeId, quality)
-        val isDramaOrSeries = com.example.referral.ReferralQualificationEvaluator.isDramaOrSeriesContent(
-            contentTypeTag = contentTypeTag,
-            seasonsCount = seasonsCount,
-            episodeId = episodeId
-        )
-        prefs.edit().putBoolean("drama_$downloadId", isDramaOrSeries).apply()
-
-        val file = targetFile(userId, contentId, episodeId, quality)
-        val metaFile = checkpointFile(file)
-        if (file.exists()) file.delete()
+        val metaFile = checkpointFile(downloadId)
         if (metaFile.exists()) metaFile.delete()
+
+        val destinationPath = createNewPhoneStorageDestination(
+            userId = userId,
+            contentId = contentId,
+            episodeId = episodeId,
+            title = title,
+            quality = quality
+        ) ?: return EnqueueDownloadResult.Rejected("Unable to access Phone Storage (Downloads/GUDDI).")
 
         val entity = DownloadEntity(
             downloadId = downloadId,
@@ -206,7 +248,7 @@ class GuddiDownloadManager private constructor(context: Context) {
             posterUrl = posterUrl,
             videoUrl = trimmedUrl,
             quality = quality,
-            localFilePath = file.absolutePath,
+            localFilePath = destinationPath,
             status = DownloadStatus.DOWNLOADING.name,
             downloadedBytes = 0L,
             totalBytes = 0L,
@@ -234,7 +276,20 @@ class GuddiDownloadManager private constructor(context: Context) {
     suspend fun resumeDownload(downloadId: String) {
         val existing = dao.getById(downloadId) ?: return
         if (existing.downloadStatus == DownloadStatus.COMPLETED) return
+        val ensuredPath = if (isSupportedOfflinePath(existing.localFilePath) && isOfflineArtifactWritable(existing.localFilePath)) {
+            existing.localFilePath
+        } else {
+            checkpointFile(downloadId).delete()
+            createNewPhoneStorageDestination(
+                userId = existing.userId,
+                contentId = existing.contentId,
+                episodeId = existing.episodeId,
+                title = existing.title,
+                quality = existing.quality
+            ) ?: existing.localFilePath
+        }
         val updated = existing.copy(
+            localFilePath = ensuredPath,
             status = DownloadStatus.DOWNLOADING.name,
             errorMessage = null,
             updatedAt = System.currentTimeMillis()
@@ -246,11 +301,8 @@ class GuddiDownloadManager private constructor(context: Context) {
 
     suspend fun retryDownload(downloadId: String) {
         val existing = dao.getById(downloadId) ?: return
-        val file = File(existing.localFilePath)
-        val metaFile = checkpointFile(file)
         if (existing.downloadedBytes == 0L) {
-            if (file.exists()) file.delete()
-            if (metaFile.exists()) metaFile.delete()
+            runCatching { checkpointFile(downloadId).delete() }
         }
         resumeDownload(downloadId)
     }
@@ -260,32 +312,22 @@ class GuddiDownloadManager private constructor(context: Context) {
         removeSnapshot(downloadId)
         val existing = dao.getById(downloadId)
         if (existing != null && existing.localFilePath.isNotBlank()) {
-            val file = File(existing.localFilePath)
-            if (isWithinDownloadsRoot(file)) {
-                runCatching { file.delete() }
-                runCatching { checkpointFile(file).delete() }
-            }
+            deleteOfflineArtifact(existing.localFilePath)
         }
-        prefs.edit().remove("drama_$downloadId").apply()
+        runCatching { checkpointFile(downloadId).delete() }
         dao.deleteById(downloadId)
     }
 
     suspend fun clearAllForUser(userId: String) {
         val all = dao.getAllForUserSync(userId)
-        val editor = prefs.edit()
         all.forEach { entity ->
             activeJobs.remove(entity.downloadId)?.cancel()
             removeSnapshot(entity.downloadId)
-            editor.remove("drama_${entity.downloadId}")
             if (entity.localFilePath.isNotBlank()) {
-                val file = File(entity.localFilePath)
-                if (isWithinDownloadsRoot(file)) {
-                    runCatching { file.delete() }
-                    runCatching { checkpointFile(file).delete() }
-                }
+                deleteOfflineArtifact(entity.localFilePath)
             }
+            runCatching { checkpointFile(entity.downloadId).delete() }
         }
-        editor.apply()
         dao.clearForUser(userId)
     }
 
@@ -306,49 +348,46 @@ class GuddiDownloadManager private constructor(context: Context) {
 
     private suspend fun executeDownload(initialEntity: DownloadEntity) {
         val downloadId = initialEntity.downloadId
-        val target = File(initialEntity.localFilePath)
-        if (!isWithinDownloadsRoot(target)) {
-            dao.updateStatus(downloadId, DownloadStatus.FAILED.name, "Invalid offline storage destination.")
+        val localPath = initialEntity.localFilePath
+        if (!isSupportedOfflinePath(localPath)) {
+            dao.updateStatus(downloadId, DownloadStatus.FAILED.name, "Invalid phone storage destination.")
             return
         }
-        target.parentFile?.mkdirs()
 
         try {
             val probe = probeRemoteFile(initialEntity.videoUrl)
             if (probe.totalBytes > 0L) {
-                val metaFile = checkpointFile(target)
-                val existingCheckpoint = if (target.exists() && target.length() == probe.totalBytes && metaFile.exists()) {
+                val metaFile = checkpointFile(downloadId)
+                val existingCheckpoint = if (metaFile.exists()) {
                     MultiPartDownloadPlanner.deserializeCheckpoint(runCatching { metaFile.readText() }.getOrNull(), probe.totalBytes)
                 } else {
                     null
                 }
                 val alreadyWritten = existingCheckpoint?.totalDownloadedBytes
-                    ?: if (target.exists() && target.length() < probe.totalBytes) target.length() else 0L
+                    ?: initialEntity.downloadedBytes.coerceIn(0L, probe.totalBytes)
                 val requiredBytes = MultiPartDownloadPlanner.calculateRemainingRequiredBytes(
                     totalBytes = probe.totalBytes,
                     alreadyDownloadedBytes = alreadyWritten
                 )
-                val freeBytes = runCatching {
-                    StatFs(downloadsRootDir().absolutePath).availableBytes
-                }.getOrDefault(Long.MAX_VALUE)
-                if (freeBytes < requiredBytes) {
+                val (_, freeBytes) = queryPhoneStorageStats()
+                if (freeBytes > 0L && freeBytes < requiredBytes) {
                     throw IllegalStateException(
-                        "Not enough storage space. Need ${formatBytes(requiredBytes)} free (${formatBytes(freeBytes)} available)."
+                        "Not enough phone storage. Need ${formatBytes(requiredBytes)} free (${formatBytes(freeBytes)} available)."
                     )
                 }
             }
 
             if (MultiPartDownloadPlanner.shouldUseMultiPart(probe.totalBytes, probe.supportsByteRanges)) {
                 try {
-                    executeMultiPartDownload(initialEntity, target, probe.totalBytes)
+                    executeMultiPartDownload(initialEntity, localPath, probe.totalBytes)
                 } catch (_: MultiPartRangeRejectedException) {
-                    runCatching { target.delete() }
-                    runCatching { checkpointFile(target).delete() }
+                    runCatching { checkpointFile(downloadId).delete() }
+                    resetOfflineArtifactForFreshStream(localPath)
                     removeSnapshot(downloadId)
-                    executeSingleStreamDownload(initialEntity, target, probe.copy(supportsByteRanges = false))
+                    executeSingleStreamDownload(initialEntity, localPath, probe.copy(supportsByteRanges = false))
                 }
             } else {
-                executeSingleStreamDownload(initialEntity, target, probe)
+                executeSingleStreamDownload(initialEntity, localPath, probe)
             }
         } catch (e: CancellationException) {
             throw e
@@ -369,7 +408,6 @@ class GuddiDownloadManager private constructor(context: Context) {
     }
 
     private fun probeRemoteFile(url: String): RemoteFileProbe {
-        // 1. Try lightweight HEAD probe
         runCatching {
             val headReq = Request.Builder().url(url).head().build()
             client.newCall(headReq).execute().use { resp ->
@@ -390,7 +428,6 @@ class GuddiDownloadManager private constructor(context: Context) {
             }
         }
 
-        // 2. Fallback 1-byte Range GET probe (handles servers blocking HEAD or omitting Content-Length on HEAD)
         val rangeReq = Request.Builder()
             .url(url)
             .addHeader("Range", "bytes=0-0")
@@ -416,25 +453,25 @@ class GuddiDownloadManager private constructor(context: Context) {
 
     private suspend fun executeMultiPartDownload(
         initialEntity: DownloadEntity,
-        target: File,
+        destinationPath: String,
         totalBytes: Long
     ) = coroutineScope {
         val downloadId = initialEntity.downloadId
-        val metaFile = checkpointFile(target)
+        val metaFile = checkpointFile(downloadId)
 
-        val savedCheckpoint = if (target.exists() && target.length() == totalBytes && metaFile.exists()) {
+        val sink = openByteSink(destinationPath)
+            ?: throw IllegalStateException("Cannot open phone storage destination for writing.")
+
+        val targetPartCount = MultiPartDownloadPlanner.recommendedPartCount(totalBytes)
+        val savedCheckpoint = if (metaFile.exists()) {
             MultiPartDownloadPlanner.deserializeCheckpoint(runCatching { metaFile.readText() }.getOrNull(), totalBytes)
         } else {
             null
         }
 
-        val targetPartCount = MultiPartDownloadPlanner.recommendedPartCount(totalBytes)
         val checkpoint = savedCheckpoint ?: run {
-            if (target.exists()) target.delete()
             if (metaFile.exists()) metaFile.delete()
-            RandomAccessFile(target, "rw").use { raf ->
-                raf.setLength(totalBytes)
-            }
+            sink.preallocate(totalBytes)
             MultiPartCheckpoint(
                 totalBytes = totalBytes,
                 partCount = targetPartCount,
@@ -456,6 +493,7 @@ class GuddiDownloadManager private constructor(context: Context) {
 
         fun persistCheckpointSync() {
             runCatching {
+                metaFile.parentFile?.mkdirs()
                 metaFile.writeText(MultiPartDownloadPlanner.serializeCheckpoint(buildCurrentCheckpoint()))
             }
         }
@@ -478,7 +516,6 @@ class GuddiDownloadManager private constructor(context: Context) {
         publishProgressSnapshot()
         persistCheckpointSync()
 
-        // Background progress reporter aggregating all 4 parallel streams
         val tickerJob = launch {
             var lastTickTime = System.currentTimeMillis()
             var lastTickBytes = buildCurrentCheckpoint().totalDownloadedBytes
@@ -540,21 +577,18 @@ class GuddiDownloadManager private constructor(context: Context) {
                                 val body = response.body ?: throw IllegalStateException("Empty body for part ${part.partIndex}")
                                 val buffer = ByteArray(IO_BUFFER_SIZE)
 
-                                RandomAccessFile(target, "rw").use { raf ->
-                                    raf.seek(part.startByte + currentPartDone)
-                                    body.byteStream().use { input ->
-                                        while (isActive && currentPartDone < maxForPart) {
-                                            val status = dao.getById(downloadId)?.downloadStatus
-                                            if (status == DownloadStatus.PAUSED) {
-                                                return@use
-                                            }
-                                            val allowedToRead = minOf(buffer.size.toLong(), maxForPart - currentPartDone).toInt()
-                                            val read = input.read(buffer, 0, allowedToRead)
-                                            if (read == -1) break
-                                            raf.write(buffer, 0, read)
-                                            currentPartDone += read
-                                            partDownloaded.set(part.partIndex, currentPartDone)
+                                body.byteStream().use { input ->
+                                    while (isActive && currentPartDone < maxForPart) {
+                                        val status = dao.getById(downloadId)?.downloadStatus
+                                        if (status == DownloadStatus.PAUSED) {
+                                            return@use
                                         }
+                                        val allowedToRead = minOf(buffer.size.toLong(), maxForPart - currentPartDone).toInt()
+                                        val read = input.read(buffer, 0, allowedToRead)
+                                        if (read == -1) break
+                                        sink.writeAt(part.startByte + currentPartDone, buffer, read)
+                                        currentPartDone += read
+                                        partDownloaded.set(part.partIndex, currentPartDone)
                                     }
                                 }
                             }
@@ -563,12 +597,12 @@ class GuddiDownloadManager private constructor(context: Context) {
                             if (statusAfter == DownloadStatus.PAUSED || !isActive || currentPartDone >= maxForPart) {
                                 return@async
                             }
-                            throw java.io.IOException("Stream ended early on part ${part.partIndex} ($currentPartDone/$maxForPart bytes)")
+                            throw IOException("Stream ended early on part ${part.partIndex} ($currentPartDone/$maxForPart bytes)")
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: MultiPartRangeRejectedException) {
                             throw e
-                        } catch (e: java.io.IOException) {
+                        } catch (e: IOException) {
                             val statusNow = dao.getById(downloadId)?.downloadStatus
                             if (statusNow == DownloadStatus.PAUSED || !isActive) return@async
                             attempt++
@@ -582,6 +616,7 @@ class GuddiDownloadManager private constructor(context: Context) {
         } finally {
             tickerJob.cancel()
             persistCheckpointSync()
+            runCatching { sink.close() }
         }
 
         val currentStatus = dao.getById(downloadId)?.downloadStatus
@@ -604,6 +639,7 @@ class GuddiDownloadManager private constructor(context: Context) {
             throw IllegalStateException("Incomplete multi-part transfer (${finalCheckpoint.totalDownloadedBytes}/$totalBytes bytes)")
         }
 
+        publishPhoneStorageFile(destinationPath)
         runCatching { metaFile.delete() }
         removeSnapshot(downloadId)
 
@@ -618,83 +654,84 @@ class GuddiDownloadManager private constructor(context: Context) {
         )
         dao.upsert(completedEntity)
         syncFirestoreBestEffort(completedEntity, "COMPLETED", totalBytes / (1024.0 * 1024.0))
-        recordReferralDownloadBestEffort(completedEntity)
     }
 
     private suspend fun executeSingleStreamDownload(
         initialEntity: DownloadEntity,
-        target: File,
+        destinationPath: String,
         probe: RemoteFileProbe
     ) {
         val downloadId = initialEntity.downloadId
-        var existingBytes = if (target.exists() && probe.supportsByteRanges) target.length() else 0L
-        if (!probe.supportsByteRanges && target.exists()) {
-            target.delete()
-            existingBytes = 0L
-        }
+        val sink = openByteSink(destinationPath)
+            ?: throw IllegalStateException("Cannot open phone storage destination for writing.")
 
-        val requestBuilder = Request.Builder().url(initialEntity.videoUrl)
-        if (existingBytes > 0L && probe.supportsByteRanges) {
-            requestBuilder.addHeader("Range", "bytes=$existingBytes-")
-        }
-
-        client.newCall(requestBuilder.build()).execute().use { response ->
-            val resolvedScheme = response.request.url.scheme.lowercase(Locale.US)
-            if (resolvedScheme != "http" && resolvedScheme != "https") {
-                throw IllegalStateException("Unsupported redirect protocol.")
-            }
-            if (!response.isSuccessful && response.code != 416) {
-                throw IllegalStateException("Server returned HTTP ${response.code}")
+        sink.use {
+            var existingBytes = if (probe.supportsByteRanges) {
+                initialEntity.downloadedBytes.coerceAtLeast(0L).coerceAtMost(sink.currentLength().coerceAtLeast(0L))
+            } else {
+                0L
             }
 
-            if (response.code == 416 && existingBytes > 0L) {
-                removeSnapshot(downloadId)
-                val finalEntity = initialEntity.copy(
-                    status = DownloadStatus.COMPLETED.name,
-                    downloadedBytes = existingBytes,
-                    totalBytes = existingBytes,
-                    speedBytesPerSec = 0L,
-                    etaSeconds = 0L,
-                    errorMessage = null,
-                    updatedAt = System.currentTimeMillis()
+            val requestBuilder = Request.Builder().url(initialEntity.videoUrl)
+            if (existingBytes > 0L && probe.supportsByteRanges) {
+                requestBuilder.addHeader("Range", "bytes=$existingBytes-")
+            }
+
+            client.newCall(requestBuilder.build()).execute().use { response ->
+                val resolvedScheme = response.request.url.scheme.lowercase(Locale.US)
+                if (resolvedScheme != "http" && resolvedScheme != "https") {
+                    throw IllegalStateException("Unsupported redirect protocol.")
+                }
+                if (!response.isSuccessful && response.code != 416) {
+                    throw IllegalStateException("Server returned HTTP ${response.code}")
+                }
+
+                if (response.code == 416 && existingBytes > 0L) {
+                    publishPhoneStorageFile(destinationPath)
+                    removeSnapshot(downloadId)
+                    val finalEntity = initialEntity.copy(
+                        status = DownloadStatus.COMPLETED.name,
+                        downloadedBytes = existingBytes,
+                        totalBytes = existingBytes,
+                        speedBytesPerSec = 0L,
+                        etaSeconds = 0L,
+                        errorMessage = null,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                    dao.upsert(finalEntity)
+                    syncFirestoreBestEffort(finalEntity, "COMPLETED", existingBytes / (1024.0 * 1024.0))
+                    return
+                }
+
+                val isPartial = response.code == 206
+                if (!isPartial && existingBytes > 0L) {
+                    existingBytes = 0L
+                }
+
+                val body = response.body ?: throw IllegalStateException("Empty response body from server")
+                val contentLength = body.contentLength()
+                val totalBytes = when {
+                    contentLength > 0L -> existingBytes + contentLength
+                    probe.totalBytes > existingBytes -> probe.totalBytes
+                    initialEntity.totalBytes > existingBytes -> initialEntity.totalBytes
+                    else -> 0L
+                }
+
+                var downloaded = existingBytes
+                val buffer = ByteArray(IO_BUFFER_SIZE)
+                var lastUiUpdateMs = System.currentTimeMillis()
+                var bytesSinceLastTick = 0L
+
+                updateSnapshot(
+                    MultiPartProgressSnapshot(
+                        downloadId = downloadId,
+                        partCount = 1,
+                        isMultiPart = false,
+                        partFractions = listOf(if (totalBytes > 0L) (downloaded.toFloat() / totalBytes).coerceIn(0f, 1f) else 0f)
+                    )
                 )
-                dao.upsert(finalEntity)
-                syncFirestoreBestEffort(finalEntity, "COMPLETED", existingBytes / (1024.0 * 1024.0))
-                recordReferralDownloadBestEffort(finalEntity)
-                return
-            }
 
-            val isPartial = response.code == 206
-            if (!isPartial && existingBytes > 0L) {
-                existingBytes = 0L
-                target.delete()
-            }
-
-            val body = response.body ?: throw IllegalStateException("Empty response body from server")
-            val contentLength = body.contentLength()
-            val totalBytes = when {
-                contentLength > 0L -> existingBytes + contentLength
-                probe.totalBytes > existingBytes -> probe.totalBytes
-                initialEntity.totalBytes > existingBytes -> initialEntity.totalBytes
-                else -> 0L
-            }
-
-            var downloaded = existingBytes
-            val buffer = ByteArray(IO_BUFFER_SIZE)
-            var lastUiUpdateMs = System.currentTimeMillis()
-            var bytesSinceLastTick = 0L
-
-            updateSnapshot(
-                MultiPartProgressSnapshot(
-                    downloadId = downloadId,
-                    partCount = 1,
-                    isMultiPart = false,
-                    partFractions = listOf(if (totalBytes > 0L) (downloaded.toFloat() / totalBytes).coerceIn(0f, 1f) else 0f)
-                )
-            )
-
-            body.byteStream().use { input ->
-                FileOutputStream(target, isPartial).use { output ->
+                body.byteStream().use { input ->
                     while (true) {
                         val currentStatus = dao.getById(downloadId)?.downloadStatus
                         if (currentStatus == DownloadStatus.PAUSED) {
@@ -702,7 +739,7 @@ class GuddiDownloadManager private constructor(context: Context) {
                         }
                         val read = input.read(buffer)
                         if (read == -1) break
-                        output.write(buffer, 0, read)
+                        sink.writeAt(downloaded, buffer, read)
                         downloaded += read
                         bytesSinceLastTick += read
 
@@ -732,25 +769,168 @@ class GuddiDownloadManager private constructor(context: Context) {
                             bytesSinceLastTick = 0L
                         }
                     }
-                    output.flush()
+                }
+
+                removeSnapshot(downloadId)
+                val finalTotal = if (totalBytes > 0L) totalBytes else downloaded
+                val completedEntity = initialEntity.copy(
+                    status = DownloadStatus.COMPLETED.name,
+                    downloadedBytes = downloaded,
+                    totalBytes = finalTotal,
+                    speedBytesPerSec = 0L,
+                    etaSeconds = 0L,
+                    errorMessage = null,
+                    updatedAt = System.currentTimeMillis()
+                )
+                // Close happens right after loop/use block, so finalize MediaStore after closing
+                dao.upsert(completedEntity)
+                syncFirestoreBestEffort(completedEntity, "COMPLETED", downloaded / (1024.0 * 1024.0))
+            }
+        }
+        publishPhoneStorageFile(destinationPath)
+    }
+
+    private fun createNewPhoneStorageDestination(
+        userId: String,
+        contentId: String,
+        episodeId: String?,
+        title: String,
+        quality: String
+    ): String? {
+        val displayName = buildDisplayFilename(title, contentId, episodeId, quality)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+                put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$PUBLIC_FOLDER_NAME")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = runCatching {
+                appContext.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            }.getOrNull()
+            if (uri != null) {
+                return uri.toString()
+            }
+        }
+
+        // External app-owned phone storage fallback (Android 7–9 or OEM MediaStore fallback, zero permissions required)
+        val extRoot = appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+        val folder = if (extRoot != null) {
+            File(extRoot, PUBLIC_FOLDER_NAME).apply { mkdirs() }
+        } else {
+            userDownloadsDir(userId)
+        }
+        return File(folder, displayName).absolutePath
+    }
+
+    private fun openByteSink(destinationPath: String): DownloadByteSink? {
+        if (destinationPath.startsWith("content://")) {
+            val uri = Uri.parse(destinationPath)
+            val pfd: ParcelFileDescriptor = runCatching {
+                appContext.contentResolver.openFileDescriptor(uri, "rw")
+            }.getOrNull() ?: return null
+            val fos = FileOutputStream(pfd.fileDescriptor)
+            val channel = fos.channel
+            return FileChannelByteSink(
+                channel = channel,
+                closeAction = {
+                    runCatching { fos.close() }
+                    runCatching { pfd.close() }
+                },
+                preallocateAction = { totalBytes ->
+                    runCatching { Os.ftruncate(pfd.fileDescriptor, totalBytes) }
+                },
+                lengthAction = {
+                    pfd.statSize.takeIf { it >= 0L } ?: runCatching { channel.size() }.getOrDefault(0L)
+                }
+            )
+        }
+
+        val file = File(destinationPath)
+        if (!isWithinAllowedFileRoots(file)) return null
+        file.parentFile?.mkdirs()
+        val raf = RandomAccessFile(file, "rw")
+        val channel = raf.channel
+        return FileChannelByteSink(
+            channel = channel,
+            closeAction = { runCatching { raf.close() } },
+            preallocateAction = { totalBytes -> raf.setLength(totalBytes) },
+            lengthAction = { file.length() }
+        )
+    }
+
+    private fun publishPhoneStorageFile(destinationPath: String) {
+        if (!destinationPath.startsWith("content://")) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.IS_PENDING, 0)
+                }
+                appContext.contentResolver.update(Uri.parse(destinationPath), values, null, null)
+            }
+        }
+    }
+
+    private fun resetOfflineArtifactForFreshStream(destinationPath: String) {
+        if (destinationPath.startsWith("content://")) {
+            runCatching {
+                appContext.contentResolver.openFileDescriptor(Uri.parse(destinationPath), "rw")?.use { pfd ->
+                    Os.ftruncate(pfd.fileDescriptor, 0L)
                 }
             }
-
-            removeSnapshot(downloadId)
-            val finalTotal = if (totalBytes > 0L) totalBytes else downloaded
-            val completedEntity = initialEntity.copy(
-                status = DownloadStatus.COMPLETED.name,
-                downloadedBytes = downloaded,
-                totalBytes = finalTotal,
-                speedBytesPerSec = 0L,
-                etaSeconds = 0L,
-                errorMessage = null,
-                updatedAt = System.currentTimeMillis()
-            )
-            dao.upsert(completedEntity)
-            syncFirestoreBestEffort(completedEntity, "COMPLETED", downloaded / (1024.0 * 1024.0))
-            recordReferralDownloadBestEffort(completedEntity)
+        } else {
+            val file = File(destinationPath)
+            if (isWithinAllowedFileRoots(file)) {
+                runCatching { file.delete() }
+            }
         }
+    }
+
+    private fun deleteOfflineArtifact(destinationPath: String) {
+        if (destinationPath.startsWith("content://")) {
+            runCatching {
+                appContext.contentResolver.delete(Uri.parse(destinationPath), null, null)
+            }
+        } else {
+            val file = File(destinationPath)
+            if (isWithinAllowedFileRoots(file)) {
+                runCatching { file.delete() }
+            }
+        }
+    }
+
+    private fun isOfflineArtifactPresent(destinationPath: String): Boolean {
+        if (destinationPath.isBlank()) return false
+        if (destinationPath.startsWith("content://")) {
+            return runCatching {
+                appContext.contentResolver.openAssetFileDescriptor(Uri.parse(destinationPath), "r")?.use { afd ->
+                    afd.length > 0L || afd.parcelFileDescriptor.statSize > 0L
+                } ?: false
+            }.getOrDefault(false)
+        }
+        val file = File(destinationPath)
+        return isWithinAllowedFileRoots(file) && file.exists() && file.length() > 0L
+    }
+
+    private fun isOfflineArtifactWritable(destinationPath: String): Boolean {
+        if (destinationPath.isBlank()) return false
+        if (destinationPath.startsWith("content://")) {
+            return runCatching {
+                appContext.contentResolver.openFileDescriptor(Uri.parse(destinationPath), "rw")?.use { true } ?: false
+            }.getOrDefault(false)
+        }
+        val file = File(destinationPath)
+        return isWithinAllowedFileRoots(file)
+    }
+
+    private fun queryPhoneStorageStats(): Pair<Long, Long> {
+        val targetDir = runCatching {
+            appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: appContext.filesDir
+        }.getOrDefault(appContext.filesDir)
+        return runCatching {
+            val statFs = StatFs(targetDir.absolutePath)
+            statFs.totalBytes to statFs.availableBytes
+        }.getOrDefault(0L to 0L)
     }
 
     private fun updateSnapshot(snapshot: MultiPartProgressSnapshot) {
@@ -765,25 +945,13 @@ class GuddiDownloadManager private constructor(context: Context) {
         }
     }
 
-    private fun checkpointFile(target: File): File {
-        return File(target.parentFile, "${target.name}$CHECKPOINT_SUFFIX")
+    private fun metadataDir(): File {
+        return File(appContext.filesDir, "guddi_downloads_meta").apply { mkdirs() }
     }
 
-    private fun recordReferralDownloadBestEffort(entity: DownloadEntity) {
-        val isDramaOrSeries = prefs.getBoolean("drama_${entity.downloadId}", false) ||
-            !entity.episodeId.isNullOrBlank()
-        if (!isDramaOrSeries) return
-        scope.launch {
-            runCatching {
-                referralRepo.recordDramaOrSeriesActivity(
-                    userId = entity.userId,
-                    contentTitle = entity.title,
-                    contentTypeTag = "SERIES",
-                    seasonsCount = 1,
-                    episodeId = entity.episodeId
-                )
-            }
-        }
+    private fun checkpointFile(downloadId: String): File {
+        val safeId = downloadId.replace(Regex("[^a-zA-Z0-9_\\-]"), "_")
+        return File(metadataDir(), "$safeId$CHECKPOINT_SUFFIX")
     }
 
     private fun syncFirestoreBestEffort(entity: DownloadEntity, status: String, sizeMb: Double) {
@@ -812,12 +980,21 @@ class GuddiDownloadManager private constructor(context: Context) {
         return File(appContext.filesDir, "guddi_downloads").apply { mkdirs() }
     }
 
-    private fun isWithinDownloadsRoot(file: File): Boolean {
+    private fun isWithinAllowedFileRoots(file: File): Boolean {
         return runCatching {
-            val rootPath = downloadsRootDir().canonicalFile.path
             val targetPath = file.canonicalFile.path
-            targetPath.startsWith("$rootPath${File.separator}")
+            val internalRoot = "${downloadsRootDir().canonicalFile.path}${File.separator}"
+            val extRoot = appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.canonicalFile?.path?.let {
+                "$it${File.separator}"
+            }
+            targetPath.startsWith(internalRoot) || (extRoot != null && targetPath.startsWith(extRoot))
         }.getOrDefault(false)
+    }
+
+    private fun isSupportedOfflinePath(path: String): Boolean {
+        if (path.isBlank()) return false
+        if (com.example.player.VideoPlayerUrlValidator.isSafeMediaStoreUri(path)) return true
+        return isWithinAllowedFileRoots(File(path))
     }
 
     private fun userDownloadsDir(userId: String): File {
@@ -825,15 +1002,16 @@ class GuddiDownloadManager private constructor(context: Context) {
         return File(downloadsRootDir(), safeUser).apply { mkdirs() }
     }
 
-    private fun targetFile(userId: String, contentId: String, episodeId: String?, quality: String): File {
-        val safeContent = contentId.replace(Regex("[^a-zA-Z0-9_\\-]"), "_")
-        val safeEp = episodeId?.takeIf { it.isNotBlank() }?.replace(Regex("[^a-zA-Z0-9_\\-]"), "_") ?: "movie"
-        val safeQual = quality.replace(Regex("[^a-zA-Z0-9_\\-]"), "_")
-        return File(userDownloadsDir(userId), "${safeContent}_${safeEp}_$safeQual.mp4")
+    private fun buildDisplayFilename(title: String, contentId: String, episodeId: String?, quality: String): String {
+        val baseTitle = title.replace(Regex("[^a-zA-Z0-9._\\- ]"), "_").trim().ifBlank { contentId }
+        val safeEp = episodeId?.takeIf { it.isNotBlank() }?.replace(Regex("[^a-zA-Z0-9_\\-]"), "_")?.let { "_$it" } ?: ""
+        val safeQual = quality.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").ifBlank { "HD" }
+        return "${baseTitle}${safeEp}_${safeQual}.mp4"
     }
 
     companion object {
         private const val TAG = "GuddiDownloadManager"
+        private const val PUBLIC_FOLDER_NAME = "GUDDI"
         private const val CHECKPOINT_SUFFIX = ".parts.meta"
         private const val IO_BUFFER_SIZE = 64 * 1024
         private const val MAX_PART_RETRIES = 4

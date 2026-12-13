@@ -123,11 +123,11 @@ data class AvailableJobPosition(
                 genderRequirement = StaffGender.FEMALE,
                 workingHours = "6 PM – 10 PM",
                 weeklySalaryBdt = 3500.0,
-                description = "Drive organic user growth, viral reels/promotions across Facebook, Telegram, WhatsApp, and TikTok for GUDDI OTT releases.",
+                description = "Drive organic user growth, viral reels/promotions across Instagram, Telegram, WhatsApp, and TikTok for GUDDI OTT releases.",
                 responsibilities = listOf(
                     "Create engaging social posts for new movies, dramas, and web series",
                     "Engage with online community groups and Telegram channels",
-                    "Promote the GUDDI ৳10 Referral program and viral campaigns",
+                    "Promote new GUDDI OTT releases and viral community campaigns",
                     "Submit daily shift acquisition counts and engagement reports"
                 ),
                 requirements = listOf(

@@ -342,7 +342,7 @@ class StaffViewModel(application: Application) : AndroidViewModel(application) {
                     _uiState.update {
                         it.copy(
                             errorMessage = null,
-                            successMessage = "Salary paid for $staffName via bKash (TrxID: ${trxId.trim()})."
+                            successMessage = "Salary paid for $staffName via Direct Transfer (Ref: ${trxId.trim()})."
                         )
                     }
                 }

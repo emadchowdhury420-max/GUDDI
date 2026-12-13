@@ -89,6 +89,14 @@ service cloud.firestore {
           (data[key].size() == 0 || (data[key][0] is string && data[key][0].size() <= maxItemLen)));
     }
 
+    function isValidGuestSupportId(id) {
+      return id is string && id.size() >= 18 && id.size() <= 54 && id.matches('^guest_[A-Za-z0-9]{12,48}$');
+    }
+
+    function isSupportActor(userId) {
+      return (isSignedIn() && request.auth.uid == userId) || isValidGuestSupportId(userId);
+    }
+
     // Validation Helpers
     function isValidUser(data, docId) {
       return data.userId is string && data.userId == docId && data.userId.size() <= 128 &&
@@ -284,140 +292,6 @@ service cloud.firestore {
       return !(key in data) || data[key] == null || data[key] is timestamp;
     }
 
-    function isValidReferralData(data) {
-      return data.userId is string && data.userId.size() <= 128 &&
-        data.referralCode is string && data.referralCode.size() >= 3 && data.referralCode.size() <= 40 &&
-        isOptionalString(data, 'referralLink', 300) &&
-        isOptionalNumber(data, 'invitedCount') &&
-        isValidTimestamp(data.createdAt) &&
-        isValidTimestamp(data.updatedAt);
-    }
-
-    function isValidReferralCode(data, codeId) {
-      return data.code is string && data.code == codeId &&
-        data.code.size() >= 6 && data.code.size() <= 32 &&
-        data.code.matches('^[A-Z0-9]+$') &&
-        data.ownerUserId is string && data.ownerUserId.size() >= 1 && data.ownerUserId.size() <= 128 &&
-        data.referralLink is string && data.referralLink.size() >= 10 && data.referralLink.size() <= 300 &&
-        isValidTimestamp(data.createdAt);
-    }
-
-    function isValidReferral(data, docId) {
-      return data.keys().hasAll([
-          'referralId', 'referrerUserId', 'referredUserId', 'referralCode',
-          'status', 'hasLoggedIn', 'hasDramaOrSeriesActivity', 'twoDayConditionMet',
-          'rewardGranted', 'rewardAmountBdt', 'createdAt', 'updatedAt'
-        ]) &&
-        data.keys().hasOnly([
-          'referralId', 'referrerUserId', 'referredUserId', 'referralCode',
-          'referrerDisplayName', 'referredDisplayName', 'referredContact',
-          'status', 'hasLoggedIn', 'hasDramaOrSeriesActivity', 'qualifyingContentTitle',
-          'activeDateKeys', 'twoDayConditionMet', 'suspiciousFlags', 'rejectionReason',
-          'rewardGranted', 'rewardAmountBdt', 'registeredAt', 'qualifiedAt',
-          'reviewedAt', 'reviewedBy', 'createdAt', 'updatedAt'
-        ]) &&
-        data.referralId is string && data.referralId == docId &&
-        data.referredUserId is string && data.referredUserId == docId &&
-        data.referrerUserId is string && data.referrerUserId.size() >= 1 && data.referrerUserId.size() <= 128 &&
-        data.referrerUserId != data.referredUserId &&
-        data.referralCode is string && data.referralCode.size() >= 6 && data.referralCode.size() <= 32 &&
-        isOptionalString(data, 'referrerDisplayName', 120) &&
-        isOptionalString(data, 'referredDisplayName', 120) &&
-        isOptionalString(data, 'referredContact', 160) &&
-        data.status is string && data.status in ['PENDING', 'QUALIFIED', 'APPROVED', 'REJECTED'] &&
-        data.hasLoggedIn is bool &&
-        data.hasDramaOrSeriesActivity is bool &&
-        isOptionalString(data, 'qualifyingContentTitle', 200) &&
-        isOptionalStringList(data, 'activeDateKeys', 60, 20) &&
-        data.twoDayConditionMet is bool &&
-        isOptionalStringList(data, 'suspiciousFlags', 20, 80) &&
-        isOptionalString(data, 'rejectionReason', 500) &&
-        data.rewardGranted is bool &&
-        data.rewardAmountBdt is int && data.rewardAmountBdt == 10 &&
-        isOptionalTimestamp(data, 'registeredAt') &&
-        isOptionalTimestamp(data, 'qualifiedAt') &&
-        isOptionalTimestamp(data, 'reviewedAt') &&
-        isOptionalString(data, 'reviewedBy', 160) &&
-        isValidTimestamp(data.createdAt) &&
-        isValidTimestamp(data.updatedAt);
-    }
-
-    function isValidReferralReward(data, rewardId) {
-      return data.rewardId is string && data.rewardId == rewardId &&
-        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
-        data.referredUserId is string && data.referredUserId == rewardId &&
-        data.referralId is string && data.referralId == data.referredUserId &&
-        data.rewardType is string && data.rewardType.size() >= 1 && data.rewardType.size() <= 60 &&
-        data.amountBdt is int && data.amountBdt == 10 &&
-        data.status is string && data.status == 'CREDITED' &&
-        isOptionalString(data, 'approvedBy', 160) &&
-        isValidTimestamp(data.createdAt) &&
-        isValidTimestamp(data.updatedAt);
-    }
-
-    function isValidReferralWallet(data, walletUserId) {
-      return data.userId is string && data.userId == walletUserId &&
-        data.totalEarnedBdt is number && data.totalEarnedBdt >= 0 &&
-        data.pendingRewardsBdt is number && data.pendingRewardsBdt >= 0 &&
-        data.approvedRewardsBdt is number && data.approvedRewardsBdt >= 0 &&
-        isOptionalNumber(data, 'pendingWithdrawalBdt') &&
-        (!('pendingWithdrawalBdt' in data) || data.pendingWithdrawalBdt == null || data.pendingWithdrawalBdt >= 0) &&
-        isOptionalNumber(data, 'withdrawnBdt') &&
-        (!('withdrawnBdt' in data) || data.withdrawnBdt == null || data.withdrawnBdt >= 0) &&
-        isOptionalNumber(data, 'spentOnPremiumBdt') &&
-        (!('spentOnPremiumBdt' in data) || data.spentOnPremiumBdt == null || data.spentOnPremiumBdt >= 0) &&
-        data.totalSuccessfulReferrals is int && data.totalSuccessfulReferrals >= 0 &&
-        isValidTimestamp(data.createdAt) &&
-        isValidTimestamp(data.updatedAt);
-    }
-
-    function isValidReferralTransaction(data, txId) {
-      return data.txId is string && data.txId == txId &&
-        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
-        isOptionalString(data, 'referralId', 128) &&
-        isOptionalString(data, 'referredUserId', 128) &&
-        isOptionalString(data, 'profitRewardId', 128) &&
-        isOptionalString(data, 'withdrawalId', 128) &&
-        data.type is string &&
-        data.amountBdt is number &&
-        data.description is string && data.description.size() >= 1 && data.description.size() <= 300 &&
-        isOptionalString(data, 'createdBy', 160) &&
-        isValidTimestamp(data.createdAt) &&
-        (
-          (data.type == 'REFERRAL_REWARD_CREDIT' &&
-           ('referralId' in data) && data.referralId is string && data.referralId.size() >= 1 &&
-           ('referredUserId' in data) && data.referredUserId is string && data.referredUserId.size() >= 1 &&
-           txId == ('reward_' + data.referredUserId) &&
-           data.amountBdt == 10 &&
-           data.status == 'APPROVED') ||
-          (data.type == 'PROFIT_SHARE_REWARD' &&
-           data.amountBdt > 0 &&
-           data.status == 'APPROVED') ||
-          (data.type == 'WITHDRAWAL_REQUEST' &&
-           data.amountBdt <= -500 &&
-           data.status == 'PENDING') ||
-          (data.type == 'WITHDRAWAL_PAID' &&
-           data.amountBdt <= -500 &&
-           data.status == 'PAID') ||
-          (data.type == 'WITHDRAWAL_REJECTED_REFUND' &&
-           data.amountBdt >= 500 &&
-           data.status == 'REFUNDED')
-        );
-    }
-
-    function isValidReferralSettings(data) {
-      return data.configId is string && data.configId.size() >= 1 && data.configId.size() <= 128 &&
-        data.rewardAmountBdt is int && data.rewardAmountBdt == 10 &&
-        data.qualificationDaysRequired is int && data.qualificationDaysRequired == 2 &&
-        data.twoDayRuleMode is string &&
-        data.twoDayRuleMode in ['UNRESOLVED', 'CONSECUTIVE_ACTIVE_DAYS', 'ANY_TWO_ACTIVE_DAYS', 'FORTY_EIGHT_HOURS_ELAPSED'] &&
-        data.requireLogin is bool &&
-        data.requireDramaOrSeries is bool &&
-        isOptionalString(data, 'updatedBy', 160) &&
-        isValidTimestamp(data.createdAt) &&
-        isValidTimestamp(data.updatedAt);
-    }
-
     function isValidNotification(data) {
       return data.notificationId is string && data.notificationId.size() >= 1 && data.notificationId.size() <= 128 &&
         data.userId is string && data.userId.size() <= 128 &&
@@ -428,7 +302,6 @@ service cloud.firestore {
         isOptionalString(data, 'targetRoute', 300) &&
         isOptionalString(data, 'contentId', 128) &&
         isOptionalString(data, 'ticketId', 128) &&
-        isOptionalString(data, 'referralId', 128) &&
         isOptionalString(data, 'status', 40) &&
         isOptionalNumber(data, 'amountBdt') &&
         data.isRead is bool &&
@@ -441,7 +314,6 @@ service cloud.firestore {
         data.contentUpdates is bool &&
         data.promotionalAnnouncements is bool &&
         data.downloadUpdates is bool &&
-        data.referralUpdates is bool &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
     }
@@ -622,7 +494,6 @@ service cloud.firestore {
       return data.configId is string && data.configId.size() >= 1 && data.configId.size() <= 128 &&
         isOptionalString(data, 'supportEmail', 160) &&
         isOptionalString(data, 'telegramLink', 500) &&
-        isOptionalString(data, 'facebookGroupLink', 500) &&
         isOptionalString(data, 'whatsappLink', 500) &&
         isOptionalString(data, 'availabilityInfo', 240) &&
         isOptionalStringList(data, 'enabledCategories', 20, 80) &&
@@ -801,9 +672,6 @@ service cloud.firestore {
     function isValidFinanceSettings(data, configId) {
       return configId == 'global_finance_config' &&
         data.configId is string && data.configId == configId &&
-        data.referralRewardRatePercent is number &&
-        data.referralRewardRatePercent >= 0 && data.referralRewardRatePercent <= 100 &&
-        data.minWithdrawalBdt is number && data.minWithdrawalBdt >= 500 &&
         isOptionalNumber(data, 'walletPremiumPriceBdt') &&
         isOptionalString(data, 'backendFinanceEndpointUrl', 500) &&
         isOptionalString(data, 'updatedBy', 160) &&

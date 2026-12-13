@@ -1569,7 +1569,7 @@
           <span class="material-icons-round" style="font-size: 18px; color: #38bdf8;">bolt</span>
           <span>Telegram Multi-Part Downloader</span>
         </div>
-        <div style="font-size: 11px; color: var(--text-gray);">4–8 Part Parallel Turbo Engine • 1GB–15GB+ Disk Streaming</div>
+        <div style="font-size: 11px; color: var(--text-gray);">4–8 Part Turbo • Saves to Phone Storage (Downloads)</div>
       </div>
       <div style="display: flex; align-items: center; gap: 6px;">
         <button type="button" class="dl-mini-btn" onclick="GuddiWebDownloader.clearAll()" title="Clear all downloads">Clear</button>
@@ -1927,10 +1927,6 @@
               <div class="form-group">
                 <label class="form-label">Official Telegram Community URL</label>
                 <input type="text" id="cfg-telegram-url" class="form-control" value="https://t.me/guddi_official">
-              </div>
-              <div class="form-group">
-                <label class="form-label">Official Facebook Group URL</label>
-                <input type="text" id="cfg-facebook-url" class="form-control" value="https://facebook.com/groups/guddiofficial">
               </div>
               <div class="form-group">
                 <label class="form-label">Support Email Address</label>
@@ -2961,10 +2957,11 @@
         try {
           const probe = await this.probeRemote(rec.videoUrl, controller.signal);
           const safeFilename = `${this.sanitizeFilename(rec.title)}.mp4`;
-          const diskTarget = await this.prepareDiskTarget(downloadId, safeFilename, probe.totalBytes);
+          const hasPickedFile = this.pickedFileHandles.has(downloadId);
 
-          // Multi-GB protection: never load >= 512 MB into JS RAM if disk-streaming API isn't available
-          if (!diskTarget && (probe.totalBytes <= 0 || probe.totalBytes >= MultiPartSegmentPlanner.MAX_RAM_SAFE_BYTES)) {
+          // On mobile browsers without File System Access Picker, hand off >= 512 MB (1GB–15GB+) directly
+          // to the phone's native Download Manager so it writes once straight into Phone Storage (Downloads/).
+          if (!hasPickedFile && (probe.totalBytes <= 0 || probe.totalBytes >= MultiPartSegmentPlanner.MAX_RAM_SAFE_BYTES)) {
             this.triggerDirectBrowserSave(rec.videoUrl, safeFilename);
             rec.status = "COMPLETED";
             rec.totalBytes = probe.totalBytes || 0;
@@ -2972,12 +2969,13 @@
             rec.storageMode = "browser_native";
             rec.speedBytesPerSec = 0;
             rec.etaSeconds = 0;
-            rec.subtitle = `${rec.subtitle} • Handed off to Browser Disk Manager (${this.formatBytes(probe.totalBytes)})`;
+            rec.subtitle = `${rec.subtitle} • Saving directly to Phone Storage (Downloads${probe.totalBytes > 0 ? " • " + this.formatBytes(probe.totalBytes) : ""})`;
             await this.saveRecord(rec);
             this.render();
             return;
           }
 
+          const diskTarget = await this.prepareDiskTarget(downloadId, safeFilename, probe.totalBytes);
           rec.storageMode = diskTarget ? diskTarget.mode : "memory";
 
           if (MultiPartSegmentPlanner.shouldUseMultiPart(probe.totalBytes, probe.supportsByteRanges)) {
@@ -4035,13 +4033,11 @@
     function saveSupportChannels(e) {
       e.preventDefault();
       const tg = document.getElementById("cfg-telegram-url").value.trim();
-      const fb = document.getElementById("cfg-facebook-url").value.trim();
       const email = document.getElementById("cfg-support-email").value.trim();
 
       db.collection("support_settings").doc("global_config").set({
         configId: "global_config",
         telegramLink: tg,
-        facebookGroupLink: fb,
         supportEmail: email,
         updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
         createdAt: firebase.firestore.FieldValue.serverTimestamp()

@@ -239,10 +239,19 @@ fun VideoPlayerScreen(
         when {
             raw.isBlank() -> null
             activeConfig.isOffline -> {
-                val allowedRoot = File(context.filesDir, "guddi_downloads")
-                val candidate = File(raw)
-                if (raw.startsWith("/") && VideoPlayerUrlValidator.isSafeOfflineFile(candidate, allowedRoot)) {
-                    Uri.fromFile(candidate.canonicalFile)
+                if (VideoPlayerUrlValidator.isSafeMediaStoreUri(raw)) {
+                    Uri.parse(raw)
+                } else if (raw.startsWith("/")) {
+                    val candidate = File(raw)
+                    val allowedRoots = listOfNotNull(
+                        File(context.filesDir, "guddi_downloads"),
+                        context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)
+                    )
+                    if (allowedRoots.any { root -> VideoPlayerUrlValidator.isSafeOfflineFile(candidate, root) }) {
+                        Uri.fromFile(candidate.canonicalFile)
+                    } else {
+                        null
+                    }
                 } else {
                     null
                 }
@@ -1199,6 +1208,18 @@ object VideoPlayerUrlValidator {
             val candidatePath = candidateCanonical.path
             val insideRoot = candidatePath.startsWith("$rootPath${File.separator}")
             insideRoot && candidateCanonical.exists() && candidateCanonical.isFile && candidateCanonical.length() > 0L
+        }.getOrDefault(false)
+    }
+
+    fun isSafeMediaStoreUri(rawUri: String): Boolean {
+        val trimmed = rawUri.trim()
+        if (trimmed.isEmpty() || trimmed.length > 1024) return false
+        return runCatching {
+            val uri = java.net.URI(trimmed)
+            uri.scheme.equals("content", ignoreCase = true) &&
+                uri.host.equals("media", ignoreCase = true) &&
+                !uri.path.isNullOrBlank() &&
+                !uri.path.contains("..")
         }.getOrDefault(false)
     }
 }

@@ -1,10 +1,6 @@
 package com.example.admin
 
 import androidx.annotation.Keep
-import com.example.referral.ReferralTransactionRecord
-import com.example.referral.ReferralWalletRecord
-import com.example.referral.WithdrawalRequestRecord
-import com.example.referral.WithdrawalStatus
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -64,18 +60,6 @@ enum class FinancePeriod(val label: String, val backendKey: String) {
     }
 }
 
-enum class ProfitRewardStatus(val label: String) {
-    PENDING("Pending Approval"),
-    APPROVED("Approved & Credited"),
-    REJECTED("Rejected");
-
-    companion object {
-        fun fromRaw(raw: String?): ProfitRewardStatus {
-            return entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: PENDING
-        }
-    }
-}
-
 @Keep
 data class BusinessExpenseRecord(
     val expenseId: String = "",
@@ -96,30 +80,8 @@ data class BusinessExpenseRecord(
 @Keep
 data class FinanceSettingsConfig(
     val configId: String = "global_finance_config",
-    val referralRewardRatePercent: Double = 20.0,
-    val minWithdrawalBdt: Double = 500.0,
     val backendFinanceEndpointUrl: String = "",
     val updatedBy: String = ""
-)
-
-@Keep
-data class ReferralProfitRewardRecord(
-    val rewardCalcId: String = "",
-    val referrerUserId: String = "",
-    val referrerDisplayName: String = "",
-    val periodKey: String = "",
-    val periodType: FinancePeriod = FinancePeriod.MONTHLY,
-    val attributableRevenueBdt: Double = 0.0,
-    val attributableExpensesBdt: Double = 0.0,
-    val attributableNetProfitBdt: Double = 0.0,
-    val rewardRatePercent: Double = 20.0,
-    val eligibleReferralsCount: Int = 0,
-    val calculatedRewardBdt: Double = 0.0,
-    val status: ProfitRewardStatus = ProfitRewardStatus.PENDING,
-    val rejectionReason: String = "",
-    val reviewedBy: String = "",
-    val reviewedAtMillis: Long = 0L,
-    val createdAtMillis: Long = 0L
 )
 
 data class FinanceDashboardReport(
@@ -135,15 +97,6 @@ data class FinanceDashboardReport(
     val pendingAdjustmentExpensesBdt: Double,
     val unconvertedExpensesUsd: Double,
     val actualNetProfitBdt: Double,
-    val referralRewardRatePercent: Double,
-    val calculatedProfitPoolPreviewBdt: Double,
-    val pendingProfitRewardLiabilitiesBdt: Double,
-    val approvedAndPaidReferralRewardsBdt: Double,
-    val pendingWithdrawalRequestsCount: Int,
-    val pendingWithdrawalAmountBdt: Double,
-    val completedWithdrawalPaymentsCount: Int,
-    val completedWithdrawalAmountBdt: Double,
-    val totalWalletLiabilitiesBdt: Double,
     val usdToBdtRate: Double?
 )
 
@@ -155,12 +108,7 @@ object FinanceCalculator {
         period: FinancePeriod,
         adRecords: List<AdRevenueRecord>,
         expenses: List<BusinessExpenseRecord>,
-        profitRewards: List<ReferralProfitRewardRecord>,
-        withdrawals: List<WithdrawalRequestRecord>,
-        wallets: List<ReferralWalletRecord>,
-        referralTransactions: List<ReferralTransactionRecord>,
         revenueSettings: RevenueSettingsConfig,
-        financeSettings: FinanceSettingsConfig,
         nowMillis: Long = System.currentTimeMillis()
     ): FinanceDashboardReport {
         val revPeriod = period.toRevenuePeriod()
@@ -206,44 +154,6 @@ object FinanceCalculator {
         val totalRevenueBdt = round2(confirmedAdBdt)
         val totalExpensesBdt = round2(businessExpensesBdt + deductionsBdt)
         val actualNetProfitBdt = round2(totalRevenueBdt - totalExpensesBdt)
-        val rate = financeSettings.referralRewardRatePercent.coerceIn(0.0, 100.0)
-        val previewPool = if (actualNetProfitBdt > 0.0 && rate > 0.0) {
-            round2(actualNetProfitBdt * (rate / 100.0))
-        } else {
-            0.0
-        }
-
-        val filteredProfitRewards = profitRewards.filter {
-            period == FinancePeriod.ALL_TIME ||
-                it.periodType == period ||
-                revPeriod.includesTimestamp(it.createdAtMillis, nowMillis)
-        }
-        val pendingProfitLiabilities = filteredProfitRewards
-            .filter { it.status == ProfitRewardStatus.PENDING }
-            .sumOf { it.calculatedRewardBdt.coerceAtLeast(0.0) }
-
-        val approvedProfitRewards = filteredProfitRewards
-            .filter { it.status == ProfitRewardStatus.APPROVED }
-            .sumOf { it.calculatedRewardBdt.coerceAtLeast(0.0) }
-
-        val legacyCreditedRewards = referralTransactions
-            .filter { it.type == "REFERRAL_REWARD_CREDIT" && revPeriod.includesTimestamp(it.createdAtMillis, nowMillis) }
-            .sumOf { it.amountBdt.coerceAtLeast(0.0) }
-
-        val approvedAndPaidRewardsBdt = round2(approvedProfitRewards + legacyCreditedRewards)
-
-        val pendingWithdrawals = withdrawals.filter { it.status == WithdrawalStatus.PENDING }
-        val completedWithdrawals = withdrawals.filter {
-            (it.status == WithdrawalStatus.PAID || it.status == WithdrawalStatus.APPROVED) &&
-                revPeriod.includesTimestamp(
-                    if (it.reviewedAtMillis > 0L) it.reviewedAtMillis else it.createdAtMillis,
-                    nowMillis
-                )
-        }
-
-        val totalWalletLiabilities = wallets.sumOf {
-            (it.approvedRewardsBdt + it.pendingWithdrawalBdt).coerceAtLeast(0.0)
-        }
 
         return FinanceDashboardReport(
             period = period,
@@ -258,15 +168,6 @@ object FinanceCalculator {
             pendingAdjustmentExpensesBdt = round2(pendingAdjustmentBdt),
             unconvertedExpensesUsd = round2(unconvertedUsdExp),
             actualNetProfitBdt = actualNetProfitBdt,
-            referralRewardRatePercent = rate,
-            calculatedProfitPoolPreviewBdt = previewPool,
-            pendingProfitRewardLiabilitiesBdt = round2(pendingProfitLiabilities),
-            approvedAndPaidReferralRewardsBdt = approvedAndPaidRewardsBdt,
-            pendingWithdrawalRequestsCount = pendingWithdrawals.size,
-            pendingWithdrawalAmountBdt = round2(pendingWithdrawals.sumOf { it.amountBdt }),
-            completedWithdrawalPaymentsCount = completedWithdrawals.size,
-            completedWithdrawalAmountBdt = round2(completedWithdrawals.sumOf { it.amountBdt }),
-            totalWalletLiabilitiesBdt = round2(totalWalletLiabilities),
             usdToBdtRate = validFx
         )
     }

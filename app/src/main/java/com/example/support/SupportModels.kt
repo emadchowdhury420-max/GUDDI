@@ -222,27 +222,11 @@ object SupportDefaultFaqs {
             isPublished = true
         ),
         SupportFaqRecord(
-            faqId = "faq_06_referral_rewards",
-            category = SupportCategory.REFERRAL_REWARDS.title,
-            question = "How referral rewards work",
-            answer = "Share your unique referral code or link from My Referrals. When an invited friend meets eligibility rules and passes Admin review, ৳10 BDT is credited to your Referral Wallet.",
-            displayOrder = 6,
-            isPublished = true
-        ),
-        SupportFaqRecord(
-            faqId = "faq_07_referral_withdrawal",
-            category = SupportCategory.WITHDRAWAL_PAYOUT.title,
-            question = "How to withdraw Referral Wallet earnings via bKash or Nagad",
-            answer = "Once your available Referral Wallet balance reaches at least ৳500 BDT, open My Referral Wallet, choose bKash or Nagad, enter your 11-digit personal wallet number, and submit a withdrawal request for Admin payout.",
-            displayOrder = 7,
-            isPublished = true
-        ),
-        SupportFaqRecord(
             faqId = "faq_08_report_tech",
             category = SupportCategory.TECHNICAL_SUPPORT.title,
             question = "How to report technical problems",
             answer = "Tap Submit New Ticket under Help & Support, select Technical Support or Report a Problem, describe your device/issue, and attach a screenshot using the photo picker. You can also email ${GuddiCompanyInfo.SUPPORT_EMAIL} for urgent technical assistance.",
-            displayOrder = 8,
+            displayOrder = 6,
             isPublished = true
         )
     )

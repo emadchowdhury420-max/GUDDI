@@ -158,7 +158,7 @@ fun DownloadsScreen(
                         color = Color.White
                     )
                     Text(
-                        text = "Offline Library • Watch anytime without internet",
+                        text = "Phone Storage (Downloads/GUDDI) • Watch anytime offline",
                         fontFamily = OutfitFontFamily,
                         fontSize = 12.sp,
                         color = GuddiRedPrimary
@@ -198,7 +198,7 @@ fun DownloadsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "GUDDI Used: ${GuddiDownloadManager.formatBytes(storageSummary.guddiDownloadsBytes)} • Free: ${GuddiDownloadManager.formatBytes(storageSummary.availableBytes)}",
+                            text = "Phone Free: ${GuddiDownloadManager.formatBytes(storageSummary.availableBytes)} • GUDDI: ${GuddiDownloadManager.formatBytes(storageSummary.guddiDownloadsBytes)}",
                             fontFamily = OutfitFontFamily,
                             fontWeight = FontWeight.Medium,
                             fontSize = 12.sp,
@@ -524,7 +524,7 @@ private fun DownloadItemCard(
                         )
                     } else {
                         Text(
-                            text = "Ready for Offline Playback",
+                            text = "Saved in Phone Storage (Downloads/GUDDI)",
                             fontFamily = OutfitFontFamily,
                             fontSize = 10.sp,
                             color = GuddiGreen

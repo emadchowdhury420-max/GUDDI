@@ -451,7 +451,7 @@ fun AdminNotificationSection(
                                 value = deepLink,
                                 onValueChange = { deepLink = it },
                                 label = { Text("Deep Link (Optional)") },
-                                placeholder = { Text("e.g. guddi://content/movie_1 or guddi://wallet") },
+                                placeholder = { Text("e.g. guddi://content/movie_1 or guddi://downloads") },
                                 singleLine = true,
                                 colors = adminTextFieldColors(),
                                 shape = RoundedCornerShape(8.dp),
@@ -466,8 +466,6 @@ fun AdminNotificationSection(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 ShortcutButton("Content") { deepLink = "guddi://content/" }
-                                ShortcutButton("Wallet") { deepLink = "guddi://wallet" }
-                                ShortcutButton("Referral") { deepLink = "guddi://referral" }
                                 ShortcutButton("Downloads") { deepLink = "guddi://downloads" }
                             }
 

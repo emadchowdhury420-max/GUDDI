@@ -1,9 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const {
-  computeNetProfitSummary,
-  computeDynamicReferralRewards,
-} = require("./financeEngine");
+const { computeNetProfitSummary } = require("./financeEngine");
 
 test("financeEngine: Net Profit deducts confirmed expenses/fees/taxes from confirmed Ad Revenue only and excludes estimated records", () => {
   const now = Date.UTC(2026, 11, 6, 6, 0, 0);
@@ -89,43 +86,4 @@ test("financeEngine: Net Profit deducts confirmed expenses/fees/taxes from confi
   assert.equal(summary.confirmedBusinessExpensesBdt, 100);
   assert.equal(summary.confirmedDeductionsBdt, 100);
   assert.equal(summary.actualNetProfitBdt, 1000);
-});
-
-test("financeEngine: Dynamic referral reward is 20% of Net Profit (not gross) and 0 when Net Profit <= 0", () => {
-  const positiveSummary = {
-    periodType: "MONTHLY",
-    periodKey: "MONTHLY_2026-12",
-    totalCollectedRevenueBdt: 1200,
-    totalConfirmedExpensesBdt: 200,
-    actualNetProfitBdt: 1000,
-  };
-
-  const rewardsOut = computeDynamicReferralRewards({
-    netProfitSummary: positiveSummary,
-    rewardRatePercent: 20,
-    approvedReferrals: [
-      { referralId: "ref_1", referredUserId: "ref_1", referrerUserId: "alice", status: "APPROVED" },
-      { referralId: "ref_2", referredUserId: "ref_2", referrerUserId: "alice", status: "APPROVED" },
-      { referralId: "ref_3", referredUserId: "ref_3", referrerUserId: "bob", status: "APPROVED" },
-      // Unapproved referral ignored
-      { referralId: "ref_4", referredUserId: "ref_4", referrerUserId: "bob", status: "PENDING" },
-    ],
-  });
-
-  assert.equal(rewardsOut.totalPoolBdt, 200);
-  assert.equal(rewardsOut.rewards.length, 2);
-  const aliceReward = rewardsOut.rewards.find((r) => r.referrerUserId === "alice");
-  const bobReward = rewardsOut.rewards.find((r) => r.referrerUserId === "bob");
-  assert.equal(aliceReward.calculatedRewardBdt, 133.33);
-  assert.equal(bobReward.calculatedRewardBdt, 66.67);
-  assert.equal(aliceReward.status, "PENDING");
-
-  // Zero or negative profit protection
-  const lossOut = computeDynamicReferralRewards({
-    netProfitSummary: { ...positiveSummary, actualNetProfitBdt: -250 },
-    rewardRatePercent: 20,
-    approvedReferrals: [{ referralId: "ref_1", referredUserId: "ref_1", referrerUserId: "alice", status: "APPROVED" }],
-  });
-  assert.equal(lossOut.totalPoolBdt, 0);
-  assert.equal(lossOut.rewards.length, 0);
 });

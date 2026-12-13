@@ -249,7 +249,7 @@ class StaffRepository(
                         staffName = doc.getString("staffName") ?: "",
                         periodLabel = doc.getString("periodLabel") ?: "Week 1",
                         approvedAmountBdt = (doc.get("approvedAmountBdt") as? Number)?.toDouble() ?: 3500.0,
-                        paymentMethod = doc.getString("paymentMethod") ?: "bKash",
+                        paymentMethod = doc.getString("paymentMethod") ?: "Direct Transfer",
                         transactionId = doc.getString("transactionId") ?: "",
                         paymentStatus = runCatching { SalaryPaymentStatus.valueOf(doc.getString("paymentStatus") ?: "PENDING") }.getOrDefault(SalaryPaymentStatus.PENDING),
                         managerRecommended = doc.getBoolean("managerRecommended") ?: true,
@@ -442,7 +442,7 @@ class StaffRepository(
         return try {
             requireUserId()
             val cleanTrx = trxId.trim().take(120)
-            require(cleanTrx.isNotEmpty()) { "bKash Transaction ID is required." }
+            require(cleanTrx.isNotEmpty()) { "Payment Reference ID is required." }
             val docRef = db.collection("staff_salaries").document(cleanSalaryId)
             val now = FieldValue.serverTimestamp()
             val paidMillis = System.currentTimeMillis()
@@ -464,7 +464,7 @@ class StaffRepository(
                         "staffName" to staffName.trim().take(120),
                         "periodLabel" to "Week 1",
                         "approvedAmountBdt" to amountBdt.coerceAtLeast(0.0),
-                        "paymentMethod" to "bKash",
+                        "paymentMethod" to "Direct Transfer",
                         "transactionId" to cleanTrx,
                         "paymentStatus" to SalaryPaymentStatus.PAID.name,
                         "managerRecommended" to true,
@@ -474,7 +474,7 @@ class StaffRepository(
                     )
                 ).await()
             }
-            logAudit("PAY_SALARY", "Owner paid salary $cleanSalaryId for $staffName via bKash (TrxID: $cleanTrx)")
+            logAudit("PAY_SALARY", "Owner paid salary $cleanSalaryId for $staffName via Direct Transfer (Ref: $cleanTrx)")
             Result.success(Unit)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

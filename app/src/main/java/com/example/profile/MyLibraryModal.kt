@@ -58,7 +58,7 @@ import coil.compose.AsyncImage
 import com.example.data.GuddiCatalogRepository
 import com.example.model.ContinueWatchingEntry
 import com.example.model.MediaItem
-import com.example.referral.ReferralQualificationEvaluator
+import com.example.model.isDramaOrSeriesContent
 import com.example.ui.theme.BebasNeueFontFamily
 import com.example.ui.theme.GuddiBackground
 import com.example.ui.theme.GuddiBlack
@@ -114,7 +114,7 @@ fun MyLibraryModal(
         watchlistItems.filter { entry ->
             val media = catalogLookup[entry.contentId]
             val isDramaSeries = if (media != null) {
-                ReferralQualificationEvaluator.isDramaOrSeriesContent(
+                isDramaOrSeriesContent(
                     media.contentTypeTag,
                     media.seasonsCount,
                     null

@@ -8,7 +8,6 @@ import android.os.Build
 object GuddiNotificationChannels {
     const val CHANNEL_CONTENT = "guddi_content_updates"
     const val CHANNEL_ACCOUNT = "guddi_account_security"
-    const val CHANNEL_REFERRAL = "guddi_referral_wallet"
     const val CHANNEL_DOWNLOADS = "guddi_downloads"
     const val CHANNEL_SUPPORT = "guddi_support"
     const val CHANNEL_ANNOUNCEMENTS = "guddi_announcements"
@@ -33,13 +32,6 @@ object GuddiNotificationChannels {
                 ).apply {
                     description = "Important notifications regarding security and admin alerts."
                     enableLights(true)
-                },
-                NotificationChannel(
-                    CHANNEL_REFERRAL,
-                    "Referral & Wallet (রেফারেল ও ওয়ালেট)",
-                    NotificationManager.IMPORTANCE_DEFAULT
-                ).apply {
-                    description = "Updates when new referrals register and rewards are approved."
                 },
                 NotificationChannel(
                     CHANNEL_DOWNLOADS,
@@ -73,7 +65,6 @@ object GuddiNotificationChannels {
         return when (category) {
             NotificationCategory.CONTENT_UPDATES -> CHANNEL_CONTENT
             NotificationCategory.ACCOUNT_SECURITY -> CHANNEL_ACCOUNT
-            NotificationCategory.REFERRAL_WALLET -> CHANNEL_REFERRAL
             NotificationCategory.DOWNLOAD_UPDATES -> CHANNEL_DOWNLOADS
             NotificationCategory.SUPPORT_UPDATES -> CHANNEL_SUPPORT
         }

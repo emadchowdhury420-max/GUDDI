@@ -14,7 +14,6 @@ const {
 } = require("./revenueParsers");
 const {
   computeNetProfitSummary,
-  computeDynamicReferralRewards,
 } = require("./financeEngine");
 const {
   buildPostRecordId,
@@ -45,17 +44,12 @@ function isVerifiedOwnerToken(decoded) {
   return OWNER_ADMIN_EMAILS.has(decoded.email.trim().toLowerCase());
 }
 
-const PIN_RATE_LIMIT_MAX_ATTEMPTS = 5;
-const PIN_LOCKOUT_MS = 15 * 60 * 1000;
-
 // Server-side secrets managed via `firebase functions:secrets:set ...` (never exposed to Android APK)
 const STARTIO_PARTNER_ID = defineSecret("STARTIO_PARTNER_ID");
 const STARTIO_API_TOKEN = defineSecret("STARTIO_API_TOKEN");
 const ADVERTICA_API_TOKEN = defineSecret("ADVERTICA_API_TOKEN");
 const ADVERTICA_REPORT_ID = defineSecret("ADVERTICA_REPORT_ID");
 const ADSTERRA_API_TOKEN = defineSecret("ADSTERRA_API_TOKEN");
-const ADMIN_PIN_HASH = defineSecret("ADMIN_PIN_HASH");
-const ADMIN_PIN_SALT = defineSecret("ADMIN_PIN_SALT");
 const TELEGRAM_BOT_TOKEN = defineSecret("TELEGRAM_BOT_TOKEN");
 
 const ALLOWED_PROVIDERS = new Set(["START_IO", "ADVERTICA", "ADSTERRA"]);
@@ -88,19 +82,6 @@ function hashCallerBucket(req, prefix = "ip") {
   const rawIp = forwarded || req.ip || req.socket?.remoteAddress || "unknown";
   const digest = crypto.createHash("sha256").update(rawIp).digest("hex").slice(0, 32);
   return `${prefix}_${digest}`;
-}
-
-function timingSafeHexScryptVerify(pin, saltStr, expectedHashHex) {
-  const cleanHex = String(expectedHashHex || "").trim().toLowerCase();
-  if (!/^[a-f0-9]{128}$/.test(cleanHex)) {
-    return false;
-  }
-  const expectedBuf = Buffer.from(cleanHex, "hex");
-  const derivedBuf = crypto.scryptSync(pin, saltStr, 64);
-  if (derivedBuf.length !== expectedBuf.length) {
-    return false;
-  }
-  return crypto.timingSafeEqual(derivedBuf, expectedBuf);
 }
 
 async function verifyAuthorizedAdmin(req, db) {
@@ -209,107 +190,6 @@ async function recordNetworkStatus(db, networkId, displayName, identifierLabel, 
   }
   await ref.set(payload, { merge: true });
 }
-
-/**
- * Validates the Owner Admin PIN strictly server-side using scrypt + timingSafeEqual,
- * enforces brute-force rate limiting, and mints a short-lived Firebase Auth custom token
- * with `{ admin: true }` for Firestore Admin access without ever embedding any PIN in the APK.
- */
-exports.verifyAdminPin = onRequest(
-  {
-    region: "asia-southeast1",
-    secrets: [ADMIN_PIN_HASH, ADMIN_PIN_SALT],
-  },
-  async (req, res) => {
-    const db = getFirestore(admin.app(), DATABASE_ID);
-    try {
-      if (req.method !== "POST") {
-        res.status(405).json({ ok: false, error: "Method not allowed. Use POST." });
-        return;
-      }
-
-      const rawPin = typeof req.body?.pin === "string" ? req.body.pin.trim() : "";
-      if (rawPin.length < 4 || rawPin.length > 20) {
-        res.status(400).json({ ok: false, error: "PIN must be between 4 and 20 characters." });
-        return;
-      }
-
-      const expectedHash = (process.env.ADMIN_PIN_HASH || ADMIN_PIN_HASH.value() || "").trim();
-      const pinSalt = (process.env.ADMIN_PIN_SALT || ADMIN_PIN_SALT.value() || "").trim();
-      if (!expectedHash || !pinSalt) {
-        res.status(503).json({
-          ok: false,
-          error: "Server Admin PIN secrets (ADMIN_PIN_HASH, ADMIN_PIN_SALT) are not configured.",
-        });
-        return;
-      }
-
-      const bucketId = hashCallerBucket(req, "pin");
-      const rateRef = db.collection("admin_pin_rate_limits").doc(bucketId);
-      const nowMs = Date.now();
-      const rateSnap = await rateRef.get();
-      if (rateSnap.exists) {
-        const rateData = rateSnap.data() || {};
-        if (typeof rateData.lockedUntilMs === "number" && rateData.lockedUntilMs > nowMs) {
-          res.status(429).json({
-            ok: false,
-            error: "Too many failed Admin PIN attempts. Please wait 15 minutes before retrying.",
-          });
-          return;
-        }
-      }
-
-      const isMatch = timingSafeHexScryptVerify(rawPin, pinSalt, expectedHash);
-      if (!isMatch) {
-        const prevAttempts =
-          rateSnap.exists && typeof rateSnap.data()?.attempts === "number"
-            ? rateSnap.data().attempts
-            : 0;
-        const nextAttempts = prevAttempts + 1;
-        const lockedUntilMs = nextAttempts >= PIN_RATE_LIMIT_MAX_ATTEMPTS ? nowMs + PIN_LOCKOUT_MS : 0;
-        await rateRef.set(
-          {
-            bucketId,
-            attempts: nextAttempts,
-            lockedUntilMs,
-            updatedAt: FieldValue.serverTimestamp(),
-          },
-          { merge: true }
-        );
-        res.status(401).json({ ok: false, error: "Incorrect Admin PIN. Access denied." });
-        return;
-      }
-
-      await rateRef.delete().catch(() => {});
-
-      const customToken = await admin.auth().createCustomToken(OWNER_ADMIN_UID, {
-        admin: true,
-        email: OWNER_ADMIN_EMAIL,
-        email_verified: true,
-        role: "OWNER",
-      });
-
-      const logRef = db.collection("audit_logs").doc();
-      await logRef.set({
-        logId: logRef.id,
-        adminId: OWNER_ADMIN_UID,
-        adminEmail: OWNER_ADMIN_EMAIL,
-        action: "ADMIN_PIN_LOGIN",
-        details: "Verified Owner Admin login via server-side scrypt PIN validation.",
-        createdAt: FieldValue.serverTimestamp(),
-      });
-
-      res.status(200).json({
-        ok: true,
-        adminUid: OWNER_ADMIN_UID,
-        customToken,
-      });
-    } catch (err) {
-      const status = err.statusCode || 500;
-      res.status(status).json({ ok: false, error: String(err.message || err) });
-    }
-  }
-);
 
 /**
  * Records genuine client ad traffic events (Requests, Loads, Impressions, Clicks, Redirects, Failures)
@@ -542,98 +422,6 @@ exports.syncAdRevenue = onRequest(
       });
 
       res.status(200).json({ batchId, results });
-    } catch (err) {
-      const status = err.statusCode || 500;
-      res.status(status).json({ error: String(err.message || err) });
-    }
-  }
-);
-
-exports.calculateReferralProfitRewards = onRequest(
-  { region: "asia-southeast1" },
-  async (req, res) => {
-    const db = getFirestore(admin.app(), DATABASE_ID);
-    try {
-      if (req.method !== "POST") {
-        res.status(405).json({ error: "Method not allowed. Use POST." });
-        return;
-      }
-
-      const decodedAdmin = await verifyAuthorizedAdmin(req, db);
-      const adminEmail = decodedAdmin.email || decodedAdmin.uid;
-      const periodType = ["DAILY", "WEEKLY", "MONTHLY", "ALL_TIME"].includes(req.body?.periodType)
-        ? req.body.periodType
-        : "MONTHLY";
-
-      const [revSnap, expSnap, refSnap, finCfgSnap, revCfgSnap] = await Promise.all([
-        db.collection("ad_revenue_records").get(),
-        db.collection("business_expenses").get(),
-        db.collection("referrals").where("status", "==", "APPROVED").get(),
-        db.collection("finance_settings").doc("global_finance_config").get(),
-        db.collection("revenue_settings").doc("global_config").get(),
-      ]);
-
-      const adRevenueRecords = revSnap.docs.map((d) => ({ recordId: d.id, ...d.data() }));
-      const expenses = expSnap.docs.map((d) => ({ expenseId: d.id, ...d.data() }));
-      const approvedReferrals = refSnap.docs.map((d) => ({ referralId: d.id, ...d.data() }));
-
-      const rewardRatePercent =
-        finCfgSnap.exists && typeof finCfgSnap.data().referralRewardRatePercent === "number"
-          ? finCfgSnap.data().referralRewardRatePercent
-          : 20;
-      const usdToBdtRate =
-        revCfgSnap.exists && typeof revCfgSnap.data().usdToBdtRate === "number"
-          ? revCfgSnap.data().usdToBdtRate
-          : null;
-
-      const summary = computeNetProfitSummary({
-        periodType,
-        adRevenueRecords,
-        expenses,
-        usdToBdtRate,
-      });
-
-      const rewardPlan = computeDynamicReferralRewards({
-        netProfitSummary: summary,
-        approvedReferrals,
-        rewardRatePercent,
-      });
-
-      const now = FieldValue.serverTimestamp();
-      let createdCount = 0;
-      let skippedDuplicates = 0;
-
-      for (const reward of rewardPlan.rewards) {
-        const ref = db.collection("referral_profit_rewards").doc(reward.rewardCalcId);
-        const existing = await ref.get();
-        if (existing.exists) {
-          skippedDuplicates += 1;
-          continue;
-        }
-        await ref.set({
-          ...reward,
-          createdAt: now,
-          updatedAt: now,
-        });
-        createdCount += 1;
-      }
-
-      const logRef = db.collection("audit_logs").doc();
-      await logRef.set({
-        logId: logRef.id,
-        adminId: decodedAdmin.uid,
-        adminEmail,
-        action: "CALCULATE_PROFIT_REWARDS",
-        details: `Period=${summary.periodKey} NetProfit=${summary.actualNetProfitBdt} BDT Rate=${rewardRatePercent}% Pool=${rewardPlan.totalPoolBdt} Staged=${createdCount} SkippedDup=${skippedDuplicates}`,
-        createdAt: now,
-      });
-
-      res.status(200).json({
-        summary,
-        totalPoolBdt: rewardPlan.totalPoolBdt,
-        stagedCount: createdCount,
-        skippedDuplicates,
-      });
     } catch (err) {
       const status = err.statusCode || 500;
       res.status(status).json({ error: String(err.message || err) });

@@ -102,9 +102,6 @@ import com.example.profile.MyLibraryModal
 import com.example.profile.ProfileManagementModal
 import com.example.profile.SupportSettingsConfig
 import com.example.profile.UserProfilePreferences
-import com.example.referral.PendingReferralStore
-import com.example.referral.ReferralRepository
-import com.example.referral.ReferralSettingsConfig
 import com.example.ui.components.GuddiBottomNavigation
 import com.example.ui.components.MediaDetailModal
 import com.example.ui.screens.BrandHubScreen
@@ -122,6 +119,7 @@ import com.example.ui.theme.GuddiTextSecondary
 import com.example.ui.theme.GuddiTheme
 import com.example.ui.theme.OutfitFontFamily
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -133,10 +131,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        captureReferralIntent(intent)
+        captureDeepLinkIntent(intent)
         setContent {
             GuddiTheme {
-                GuddiApp(incomingReferralUri = latestDeepLinkUri.value)
+                GuddiApp(incomingDeepLinkUri = latestDeepLinkUri.value)
             }
         }
     }
@@ -144,26 +142,23 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        captureReferralIntent(intent)
+        captureDeepLinkIntent(intent)
     }
 
-    private fun captureReferralIntent(intent: Intent?) {
+    private fun captureDeepLinkIntent(intent: Intent?) {
         val extraDeepLink = intent?.getStringExtra("EXTRA_DEEP_LINK")
         val dataUri = intent?.dataString
         val effectiveUri = extraDeepLink ?: dataUri
         if (!effectiveUri.isNullOrBlank()) {
-            PendingReferralStore(this).savePendingCode(effectiveUri)
             latestDeepLinkUri.value = effectiveUri
         }
     }
 }
 
 @Composable
-fun GuddiApp(incomingReferralUri: String? = null) {
-    val context = LocalContext.current
+fun GuddiApp(incomingDeepLinkUri: String? = null) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val pendingReferralStore = remember { PendingReferralStore(context) }
 
     val auth = remember { FirebaseAuth.getInstance() }
     var firebaseUser by remember { mutableStateOf(auth.currentUser) }
@@ -174,12 +169,6 @@ fun GuddiApp(incomingReferralUri: String? = null) {
         }
         auth.addAuthStateListener(listener)
         onDispose { auth.removeAuthStateListener(listener) }
-    }
-
-    LaunchedEffect(incomingReferralUri) {
-        if (!incomingReferralUri.isNullOrBlank()) {
-            pendingReferralStore.savePendingCode(incomingReferralUri)
-        }
     }
 
     val effectiveUserId = firebaseUser?.uid ?: "guest_viewer"
@@ -213,8 +202,9 @@ fun GuddiApp(incomingReferralUri: String? = null) {
         GuddiMainShell(
             userId = effectiveUserId,
             userProfile = effectiveProfile,
+            firebaseUser = firebaseUser,
             snackbarHostState = snackbarHostState,
-            incomingDeepLink = incomingReferralUri,
+            incomingDeepLink = incomingDeepLinkUri,
             onRefreshProfile = {
                 scope.launch {
                     snackbarHostState.showSnackbar("GUDDI content catalog synced.")
@@ -236,13 +226,6 @@ private data class AuthenticatedUserData(
     val adEligibility: AdEligibilityState = AdEligibilityState(),
     val adSettings: AdSettingsConfig = AdSettingsConfig(),
     val downloads: List<DownloadEntity> = emptyList(),
-    val referralData: com.example.referral.ReferralDataSummary? = null,
-    val myReferrals: List<com.example.referral.ReferralRecord> = emptyList(),
-    val myWallet: com.example.referral.ReferralWalletRecord = com.example.referral.ReferralWalletRecord(),
-    val myReferralTransactions: List<com.example.referral.ReferralTransactionRecord> = emptyList(),
-    val myWithdrawals: List<com.example.referral.WithdrawalRequestRecord> = emptyList(),
-    val myReferralNotifications: List<com.example.referral.ReferralNotificationItem> = emptyList(),
-    val referralSettings: ReferralSettingsConfig = ReferralSettingsConfig(),
     val userPreferences: UserProfilePreferences = UserProfilePreferences(),
     val watchlistEntries: List<com.example.profile.WatchlistEntryItem> = emptyList(),
     val watchHistoryEntries: List<com.example.profile.WatchHistoryEntryItem> = emptyList(),
@@ -256,9 +239,9 @@ private data class AuthenticatedUserData(
 @Composable
 private fun rememberAuthenticatedUserData(
     userId: String?,
+    supportUserId: String,
     isAccountSurfaceActive: Boolean,
     firestoreRepo: GuddiFirestoreRepository,
-    referralRepo: ReferralRepository,
     supportRepo: com.example.support.SupportRepository,
     downloadManager: GuddiDownloadManager,
     notificationRepo: NotificationRepository
@@ -281,8 +264,6 @@ private fun rememberAuthenticatedUserData(
                         deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}"
                     )
                 }
-                referralRepo.ensureUserReferralCode(userId)
-                referralRepo.recordDailyLoginActivity(userId)
             }
         }
 
@@ -303,69 +284,21 @@ private fun rememberAuthenticatedUserData(
             .collectAsStateWithLifecycle(initialValue = UserProfilePreferences(userId = userId))
         val userNotifications by notificationRepo.observeUserNotifications(userId)
             .collectAsStateWithLifecycle(initialValue = emptyList())
-        val myReferralNotifications = remember(userNotifications) {
-            userNotifications.filter { it.type.startsWith("REFERRAL") }.map { item ->
-                com.example.referral.ReferralNotificationItem(
-                    notificationId = item.id,
-                    userId = item.userId,
-                    title = item.title,
-                    message = item.message,
-                    type = item.type,
-                    referralId = item.referralId.orEmpty(),
-                    status = item.status,
-                    amountBdt = item.amountBdt,
-                    isRead = item.isRead,
-                    createdAtMillis = item.createdAt
-                )
-            }
-        }
         val notificationPreferences by notificationRepo.observeNotificationPreferences(userId)
             .collectAsStateWithLifecycle(initialValue = NotificationPreferenceRecord(userId = userId))
 
-        // Account, wallet, history & support detail streams attach lazily when My GUDDI or an account modal is open
-        val referralData by if (isAccountSurfaceActive) {
-            referralRepo.observeMyReferralData(userId).collectAsStateWithLifecycle(initialValue = null)
-        } else {
-            remember { mutableStateOf(null) }
-        }
-        val myReferrals by if (isAccountSurfaceActive) {
-            referralRepo.observeMyReferrals(userId).collectAsStateWithLifecycle(initialValue = emptyList())
-        } else {
-            remember { mutableStateOf(emptyList()) }
-        }
-        val myWallet by if (isAccountSurfaceActive) {
-            referralRepo.observeMyWallet(userId)
-                .collectAsStateWithLifecycle(initialValue = com.example.referral.ReferralWalletRecord(userId = userId))
-        } else {
-            remember(userId) { mutableStateOf(com.example.referral.ReferralWalletRecord(userId = userId)) }
-        }
-        val myReferralTransactions by if (isAccountSurfaceActive) {
-            referralRepo.observeMyTransactions(userId).collectAsStateWithLifecycle(initialValue = emptyList())
-        } else {
-            remember { mutableStateOf(emptyList()) }
-        }
-        val myWithdrawals by if (isAccountSurfaceActive) {
-            referralRepo.observeMyWithdrawals(userId).collectAsStateWithLifecycle(initialValue = emptyList())
-        } else {
-            remember { mutableStateOf(emptyList()) }
-        }
-        val referralSettings by if (isAccountSurfaceActive) {
-            referralRepo.observeReferralSettings().collectAsStateWithLifecycle(initialValue = ReferralSettingsConfig())
-        } else {
-            remember { mutableStateOf(ReferralSettingsConfig()) }
-        }
         val watchHistoryEntries by if (isAccountSurfaceActive) {
             firestoreRepo.observeWatchHistory(userId).collectAsStateWithLifecycle(initialValue = emptyList())
         } else {
             remember { mutableStateOf(emptyList()) }
         }
         val supportTickets by if (isAccountSurfaceActive) {
-            supportRepo.observeMyTickets(userId).collectAsStateWithLifecycle(initialValue = emptyList())
+            supportRepo.observeMyTickets(supportUserId).collectAsStateWithLifecycle(initialValue = emptyList())
         } else {
             remember { mutableStateOf(emptyList()) }
         }
         val supportNotifications by if (isAccountSurfaceActive) {
-            supportRepo.observeUserSupportNotifications(userId).collectAsStateWithLifecycle(initialValue = emptyList())
+            supportRepo.observeUserSupportNotifications(supportUserId).collectAsStateWithLifecycle(initialValue = emptyList())
         } else {
             remember { mutableStateOf(emptyList()) }
         }
@@ -394,13 +327,6 @@ private fun rememberAuthenticatedUserData(
             adEligibility = adEligibility,
             adSettings = adSettings,
             downloads = downloads,
-            referralData = referralData,
-            myReferrals = myReferrals,
-            myWallet = myWallet,
-            myReferralTransactions = myReferralTransactions,
-            myWithdrawals = myWithdrawals,
-            myReferralNotifications = myReferralNotifications,
-            referralSettings = referralSettings,
             userPreferences = userPreferences,
             watchlistEntries = watchlistEntries,
             watchHistoryEntries = watchHistoryEntries,
@@ -418,6 +344,7 @@ private fun rememberAuthenticatedUserData(
 private fun GuddiMainShell(
     userId: String?,
     userProfile: UserProfile?,
+    firebaseUser: FirebaseUser? = null,
     snackbarHostState: SnackbarHostState,
     incomingDeepLink: String? = null,
     onRefreshProfile: () -> Unit,
@@ -426,7 +353,6 @@ private fun GuddiMainShell(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val firestoreRepo = remember { GuddiFirestoreRepository(context) }
-    val referralRepo = remember { ReferralRepository(context) }
     val supportRepo = remember { com.example.support.SupportRepository(context) }
     val downloadManager = remember { GuddiDownloadManager.getInstance(context) }
     val notificationRepo = remember { NotificationRepository(context) }
@@ -450,11 +376,9 @@ private fun GuddiMainShell(
     var selectedMediaDetail by remember { mutableStateOf<MediaItem?>(null) }
     var showCastDialog by remember { mutableStateOf(false) }
     var showBrandHubModal by remember { mutableStateOf(false) }
-    var showReferralModal by remember { mutableStateOf(false) }
     var showAdminPanel by remember { mutableStateOf(false) }
     var showProfileModal by remember { mutableStateOf(false) }
     var showLibraryModal by remember { mutableStateOf(false) }
-    var walletModalTab by remember { mutableStateOf<Int?>(null) }
     var devicesSettingsModalTab by remember { mutableStateOf<Int?>(null) }
     var supportLegalModalTab by remember { mutableStateOf<Int?>(null) }
     var showNotificationsModal by remember { mutableStateOf(false) }
@@ -473,13 +397,26 @@ private fun GuddiMainShell(
     var showEmployeeApplicationModal by remember { mutableStateOf(false) }
 
     val adminRepo = remember { com.example.admin.AdminRepository(context) }
-    val firebaseCurrentUser = FirebaseAuth.getInstance().currentUser
-    val currentEmail = userProfile?.email ?: firebaseCurrentUser?.email ?: ""
-    var isVerifiedAdminUser by remember(userId, firebaseCurrentUser?.uid, currentEmail) { mutableStateOf(false) }
-    LaunchedEffect(userId, firebaseCurrentUser?.uid, currentEmail, firebaseCurrentUser?.isEmailVerified) {
-        isVerifiedAdminUser = if (firebaseCurrentUser != null) adminRepo.verifyAdminAccess() else false
-    }
+    val currentEmail = userProfile?.email ?: firebaseUser?.email ?: ""
+    val supportGuestId = remember(context) { com.example.support.SupportClientIdStore(context).getOrCreateClientId() }
+    val supportUserId = firebaseUser?.uid ?: supportGuestId
 
+    var isVerifiedAdminUser by remember(firebaseUser?.uid) { mutableStateOf(OwnerAccounts.isVerifiedOwner(firebaseUser)) }
+    var isVerifyingAdminAccess by remember(firebaseUser?.uid) { mutableStateOf(false) }
+    LaunchedEffect(firebaseUser?.uid, currentEmail, firebaseUser?.isEmailVerified) {
+        if (firebaseUser == null) {
+            isVerifiedAdminUser = false
+            isVerifyingAdminAccess = false
+        } else if (OwnerAccounts.isVerifiedOwner(firebaseUser)) {
+            isVerifiedAdminUser = true
+            isVerifyingAdminAccess = false
+            adminRepo.verifyAdminAccess()
+        } else {
+            isVerifyingAdminAccess = true
+            isVerifiedAdminUser = adminRepo.verifyAdminAccess()
+            isVerifyingAdminAccess = false
+        }
+    }
 
     val isCurrentUserAdmin = isVerifiedAdminUser
 
@@ -496,8 +433,8 @@ private fun GuddiMainShell(
     }
     val isCurrentStaff = currentStaffMember != null && !isCurrentUserAdmin
 
-    LaunchedEffect(isCurrentUserAdmin, showAdminPanel) {
-        if (!isCurrentUserAdmin && showAdminPanel) {
+    LaunchedEffect(isCurrentUserAdmin, isVerifyingAdminAccess, showAdminPanel) {
+        if (!isVerifyingAdminAccess && !isCurrentUserAdmin && showAdminPanel) {
             showAdminPanel = false
         }
     }
@@ -508,33 +445,20 @@ private fun GuddiMainShell(
         }
     }
 
-    LaunchedEffect(userId) {
-        if (userId == null) {
+    LaunchedEffect(firebaseUser?.uid) {
+        if (firebaseUser == null) {
             showAdminPanel = false
             showStaffPortalModal = false
             activeStaffRole = null
             activeStaffId = ""
-            showProfileModal = false
-            showLibraryModal = false
-            walletModalTab = null
-            devicesSettingsModalTab = null
-            supportLegalModalTab = null
-            showReferralModal = false
-            showNotificationsModal = false
-            showEmployeeApplicationModal = false
-            if (currentTab == NavigationTab.MY_GUDDI) {
-                currentTab = NavigationTab.HOME
-            }
         }
     }
 
     val isAccountSurfaceActive = currentTab == NavigationTab.MY_GUDDI ||
         showProfileModal ||
         showLibraryModal ||
-        walletModalTab != null ||
         devicesSettingsModalTab != null ||
         supportLegalModalTab != null ||
-        showReferralModal ||
         showNotificationsModal
 
     // Public catalog observers (safe for unauthenticated guest browsing)
@@ -546,7 +470,7 @@ private fun GuddiMainShell(
         .collectAsStateWithLifecycle(initialValue = emptyList())
 
     // Support config attaches for public community channels & Help/Support modal
-    val supportSettings by if (currentTab == NavigationTab.HOME || supportLegalModalTab != null) {
+    val supportSettings by if (currentTab == NavigationTab.HOME || currentTab == NavigationTab.MY_GUDDI || supportLegalModalTab != null) {
         firestoreRepo.observeSupportSettings()
             .collectAsStateWithLifecycle(initialValue = SupportSettingsConfig())
     } else {
@@ -559,12 +483,12 @@ private fun GuddiMainShell(
         remember { mutableStateOf(com.example.support.SupportDefaultFaqs.INITIAL_FAQS) }
     }
 
-    // UID-scoped personal observers (only active when userId != null)
+    // UID-scoped personal observers + login-free support observer
     val authData = rememberAuthenticatedUserData(
         userId = userId,
+        supportUserId = supportUserId,
         isAccountSurfaceActive = isAccountSurfaceActive,
         firestoreRepo = firestoreRepo,
-        referralRepo = referralRepo,
         supportRepo = supportRepo,
         downloadManager = downloadManager,
         notificationRepo = notificationRepo
@@ -595,11 +519,9 @@ private fun GuddiMainShell(
             if (currentTab == NavigationTab.MY_GUDDI) {
                 currentTab = NavigationTab.HOME
             }
-            showReferralModal = false
             showAdminPanel = false
             showProfileModal = false
             showLibraryModal = false
-            walletModalTab = null
             devicesSettingsModalTab = null
             supportLegalModalTab = null
             showNotificationsModal = false
@@ -612,15 +534,6 @@ private fun GuddiMainShell(
     val detailSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     fun startOnlinePlaybackNow(playback: PendingPreWatchPlayback) {
-        scope.launch {
-            referralRepo.recordDramaOrSeriesActivity(
-                userId = playback.activeUid,
-                contentTitle = playback.item.title,
-                contentTypeTag = playback.item.contentTypeTag,
-                seasonsCount = playback.item.seasonsCount,
-                episodeId = playback.episode?.episodeId
-            )
-        }
         val resumeMs = authData.continueWatchingMap[playback.item.id]?.positionMs ?: playback.item.resumePositionMs
         val nextUrl = playback.nextEpisode?.videoUrl?.takeIf { VideoPlayerUrlValidator.isValidRemoteStreamUrl(it) }
         val intent = VideoPlayerActivity.createIntent(
@@ -782,11 +695,6 @@ private fun GuddiMainShell(
                     scope.launch { snackbarHostState.showSnackbar("Content '${target.contentId}' not found.") }
                 }
             }
-            is DeepLinkTarget.Wallet,
-            is DeepLinkTarget.ReferralDashboard -> {
-                // Obsolete referral/wallet deep link; route cleanly to Home without opening removed screens
-                currentTab = NavigationTab.HOME
-            }
             is DeepLinkTarget.SupportTicket -> {
                 currentTab = NavigationTab.MY_GUDDI
                 supportLegalModalTab = 0
@@ -808,11 +716,32 @@ private fun GuddiMainShell(
     }
 
     fun launchOfflinePlayback(entity: DownloadEntity) {
-        val file = File(entity.localFilePath)
-        val allowedRoot = File(context.filesDir, "guddi_downloads")
-        if (!VideoPlayerUrlValidator.isSafeOfflineFile(file, allowedRoot)) {
+        val path = entity.localFilePath.trim()
+        val resolvedPlaybackTarget: String? = when {
+            VideoPlayerUrlValidator.isSafeMediaStoreUri(path) -> {
+                val exists = runCatching {
+                    context.contentResolver.openAssetFileDescriptor(android.net.Uri.parse(path), "r")?.use {
+                        it.length > 0L || it.parcelFileDescriptor.statSize > 0L
+                    } ?: false
+                }.getOrDefault(false)
+                if (exists) path else null
+            }
+            else -> {
+                val file = File(path)
+                val allowedRoots = listOfNotNull(
+                    File(context.filesDir, "guddi_downloads"),
+                    context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)
+                )
+                if (allowedRoots.any { root -> VideoPlayerUrlValidator.isSafeOfflineFile(file, root) }) {
+                    file.canonicalPath
+                } else {
+                    null
+                }
+            }
+        }
+        if (resolvedPlaybackTarget == null) {
             scope.launch {
-                snackbarHostState.showSnackbar("Offline video file not found. Please retry the download.")
+                snackbarHostState.showSnackbar("Offline video file not found in Phone Storage. Please retry the download.")
             }
             return
         }
@@ -820,7 +749,7 @@ private fun GuddiMainShell(
             context = context,
             contentId = entity.contentId,
             title = if (entity.subtitle.isNotBlank()) "${entity.title} • ${entity.subtitle}" else entity.title,
-            videoUrl = file.canonicalPath,
+            videoUrl = resolvedPlaybackTarget,
             posterUrl = entity.posterUrl,
             episodeId = entity.episodeId,
             downloadId = entity.downloadId,
@@ -852,10 +781,8 @@ private fun GuddiMainShell(
         showAdminPanel ||
         showProfileModal ||
         showLibraryModal ||
-        walletModalTab != null ||
         devicesSettingsModalTab != null ||
         supportLegalModalTab != null ||
-        showReferralModal ||
         showBrandHubModal ||
         showCastDialog ||
         showNotificationsModal ||
@@ -880,10 +807,8 @@ private fun GuddiMainShell(
             showAdminPanel -> showAdminPanel = false
             showProfileModal -> showProfileModal = false
             showLibraryModal -> showLibraryModal = false
-            walletModalTab != null -> walletModalTab = null
             devicesSettingsModalTab != null -> devicesSettingsModalTab = null
             supportLegalModalTab != null -> supportLegalModalTab = null
-            showReferralModal -> showReferralModal = false
             showBrandHubModal -> showBrandHubModal = false
             showCastDialog -> showCastDialog = false
             showNotificationsModal -> showNotificationsModal = false
@@ -911,21 +836,31 @@ private fun GuddiMainShell(
                     val signInRes = authRepo.signInWithGoogleInteractive(activity)
                     signInRes.onSuccess { result ->
                         val signedInUser = result.user
-                        val verifiedEmailRes = authRepo.ensureEmailVerifiedOrSendLink(signedInUser)
-                        val isEmailVerified = verifiedEmailRes.getOrNull() ?: signedInUser.isEmailVerified
+                        val hasGoogleProvider = signedInUser.providerData.any {
+                            it.providerId == com.google.firebase.auth.GoogleAuthProvider.PROVIDER_ID
+                        }
+                        val isEmailVerified = if (signedInUser.isEmailVerified || hasGoogleProvider) {
+                            true
+                        } else {
+                            authRepo.ensureEmailVerifiedOrSendLink(signedInUser).getOrNull() ?: false
+                        }
                         if (!isEmailVerified) {
                             authRepo.signOut()
                             snackbarHostState.showSnackbar("Email verification required before accessing Owner Admin.")
                             return@onSuccess
                         }
-                        val authorized = adminRepo.verifyAdminAccess()
-                        if (authorized && OwnerAccounts.isVerifiedOwner(signedInUser)) {
-                            authRepo.loadOrCreateUserProfile(signedInUser)
+                        if (OwnerAccounts.isVerifiedOwner(signedInUser)) {
+                            isVerifyingAdminAccess = false
                             isVerifiedAdminUser = true
                             showAdminPanel = true
+                            scope.launch {
+                                runCatching { adminRepo.verifyAdminAccess() }
+                                runCatching { authRepo.loadOrCreateUserProfile(signedInUser) }
+                            }
                             snackbarHostState.showSnackbar("Owner authentication verified. Welcome, Emad Chowdhury.")
                         } else {
                             authRepo.signOut()
+                            isVerifyingAdminAccess = false
                             isVerifiedAdminUser = false
                             snackbarHostState.showSnackbar("Access denied: Account is not an authorized GUDDI Owner.")
                         }
@@ -1019,11 +954,6 @@ private fun GuddiMainShell(
                             userProfile = userProfile,
                             userPreferences = authData.userPreferences,
                             adEligibility = authData.adEligibility,
-                            referralSummary = authData.referralData,
-                            referralsCount = authData.myReferrals.size,
-                            walletApprovedBdt = authData.myWallet.approvedRewardsBdt,
-                            walletPendingBdt = authData.myWallet.pendingRewardsBdt,
-                            unreadReferralNotifications = authData.myReferralNotifications.count { !it.isRead },
                             openSupportTicketsCount = authData.supportTickets.count {
                                 it.status != com.example.support.SupportTicketStatus.CLOSED &&
                                     it.status != com.example.support.SupportTicketStatus.REJECTED
@@ -1037,8 +967,6 @@ private fun GuddiMainShell(
                             onOpenProfileManagement = { showProfileModal = true },
                             onOpenLibrary = { showLibraryModal = true },
                             onOpenDownloadsTab = { currentTab = NavigationTab.DOWNLOADS },
-                            onOpenWalletTab = { tabIdx -> walletModalTab = tabIdx },
-                            onOpenReferralDashboard = { showReferralModal = true },
                             onOpenDevicesTab = { tabIdx -> devicesSettingsModalTab = tabIdx },
                             onOpenSupportTab = { tabIdx -> supportLegalModalTab = tabIdx },
                             onOpenNotifications = { showNotificationsModal = true },
@@ -1255,42 +1183,58 @@ private fun GuddiMainShell(
     }
 
     supportLegalModalTab?.let { initialSupportTab ->
-        if (userId != null) {
-            val resolvedContact = userProfile?.email?.ifBlank { userProfile.phoneNumber } ?: ""
-            HelpSupportAndLegalModal(
-                initialTab = initialSupportTab,
-                userId = userId,
-                userDisplayName = userProfile?.displayName?.ifBlank { "GUDDI User" } ?: "GUDDI User",
-                userContact = resolvedContact,
-                supportSettings = supportSettings,
-                supportTickets = authData.supportTickets,
-                supportNotifications = authData.supportNotifications,
-                publishedFaqs = publishedFaqs,
-                supportRepository = supportRepo,
-                onShowMessage = { msg ->
-                    scope.launch { snackbarHostState.showSnackbar(msg) }
-                },
-                onClose = { supportLegalModalTab = null }
-            )
-        }
+        val resolvedContact = userProfile?.email?.ifBlank { userProfile.phoneNumber } ?: ""
+        HelpSupportAndLegalModal(
+            initialTab = initialSupportTab,
+            userId = supportUserId,
+            userDisplayName = userProfile?.displayName?.ifBlank { "GUDDI Viewer" } ?: "GUDDI Viewer",
+            userContact = resolvedContact,
+            supportSettings = supportSettings,
+            supportTickets = authData.supportTickets,
+            supportNotifications = authData.supportNotifications,
+            publishedFaqs = publishedFaqs,
+            supportRepository = supportRepo,
+            onShowMessage = { msg ->
+                scope.launch { snackbarHostState.showSnackbar(msg) }
+            },
+            onClose = { supportLegalModalTab = null }
+        )
     }
 
     if (showAdminPanel && userId != null) {
-        if (isCurrentUserAdmin) {
-            AdminPanelScreen(
-                currentUserId = userId,
-                onClose = { showAdminPanel = false },
-                onExitAdmin = {
-                    FirebaseAuth.getInstance().signOut()
-                    isVerifiedAdminUser = false
-                    showAdminPanel = false
-                    scope.launch {
-                        snackbarHostState.showSnackbar("Exited Owner Admin session.")
+        when {
+            isCurrentUserAdmin -> {
+                AdminPanelScreen(
+                    currentUserId = userId,
+                    onClose = { showAdminPanel = false },
+                    onExitAdmin = {
+                        FirebaseAuth.getInstance().signOut()
+                        isVerifiedAdminUser = false
+                        isVerifyingAdminAccess = false
+                        showAdminPanel = false
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Exited Owner Admin session.")
+                        }
                     }
+                )
+            }
+            isVerifyingAdminAccess -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(GuddiBlack),
+                    contentAlignment = Alignment.Center
+                ) {
+                    androidx.compose.material3.CircularProgressIndicator(color = GuddiRedPrimary)
                 }
-            )
-        } else {
-            showAdminPanel = false
+            }
+            else -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(GuddiBlack)
+                )
+            }
         }
     }
 

@@ -57,7 +57,6 @@ class NotificationRepository(
                         val targetRoute = doc.getString("targetRoute")
                         val contentId = doc.getString("contentId")
                         val ticketId = doc.getString("ticketId")
-                        val referralId = doc.getString("referralId")
                         val status = doc.getString("status").orEmpty()
                         val amountBdt = (doc.get("amountBdt") as? Number)?.toInt()
                         val isRead = doc.getBoolean("isRead") ?: false
@@ -74,7 +73,6 @@ class NotificationRepository(
                             targetRoute = targetRoute,
                             contentId = contentId,
                             ticketId = ticketId,
-                            referralId = referralId,
                             status = status,
                             amountBdt = amountBdt,
                             isRead = isRead,
@@ -117,7 +115,6 @@ class NotificationRepository(
                         contentUpdates = doc.getBoolean("contentUpdates") ?: true,
                         promotionalAnnouncements = doc.getBoolean("promotionalAnnouncements") ?: true,
                         downloadUpdates = doc.getBoolean("downloadUpdates") ?: true,
-                        referralUpdates = doc.getBoolean("referralUpdates") ?: true,
                         updatedAt = doc.getTimestamp("updatedAt")?.toDate()?.time ?: System.currentTimeMillis()
                     )
                     trySend(record)
@@ -148,7 +145,6 @@ class NotificationRepository(
                 "contentUpdates" to prefs.contentUpdates,
                 "promotionalAnnouncements" to prefs.promotionalAnnouncements,
                 "downloadUpdates" to prefs.downloadUpdates,
-                "referralUpdates" to prefs.referralUpdates,
                 "updatedAt" to now
             )
             if (!snap.exists()) {
@@ -304,7 +300,6 @@ class NotificationRepository(
             if (!notification.targetRoute.isNullOrBlank()) data["targetRoute"] = notification.targetRoute.take(300)
             if (!notification.contentId.isNullOrBlank()) data["contentId"] = notification.contentId.take(128)
             if (!notification.ticketId.isNullOrBlank()) data["ticketId"] = notification.ticketId.take(128)
-            if (!notification.referralId.isNullOrBlank()) data["referralId"] = notification.referralId.take(128)
 
             firestore.collection("notifications").document(docId).set(data).await()
             Result.success(Unit)

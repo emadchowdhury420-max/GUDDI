@@ -517,8 +517,8 @@ private fun NotificationCardItem(
                 lineHeight = 18.sp
             )
 
-            // Deep link action affordance pill (suppress for removed features)
-            if (target != null && target !is DeepLinkTarget.Wallet && target !is DeepLinkTarget.ReferralDashboard) {
+            // Deep link action affordance pill
+            if (target != null && target !is DeepLinkTarget.Unknown) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(
                     modifier = Modifier

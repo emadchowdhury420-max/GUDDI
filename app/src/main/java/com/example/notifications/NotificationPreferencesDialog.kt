@@ -59,7 +59,6 @@ fun NotificationPreferencesDialog(
     var contentUpdates by remember { mutableStateOf(initialPreferences.contentUpdates) }
     var promoAnnouncements by remember { mutableStateOf(initialPreferences.promotionalAnnouncements) }
     var downloadUpdates by remember { mutableStateOf(initialPreferences.downloadUpdates) }
-    var referralUpdates by remember { mutableStateOf(initialPreferences.referralUpdates) }
 
     Dialog(onDismissRequest = onDismiss) {
         Box(
@@ -172,17 +171,6 @@ fun NotificationPreferencesDialog(
                     tag = "toggle_download_updates"
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Toggle 4: Referral & Wallet Updates
-                PreferenceToggleRow(
-                    title = "Referral & Rewards",
-                    subtitle = "Alerts when new users sign up with your code and ৳10 rewards are credited.",
-                    checked = referralUpdates,
-                    onCheckedChange = { referralUpdates = it },
-                    tag = "toggle_referral_updates"
-                )
-
                 Spacer(modifier = Modifier.height(20.dp))
 
                 // Save button
@@ -192,7 +180,6 @@ fun NotificationPreferencesDialog(
                             contentUpdates = contentUpdates,
                             promotionalAnnouncements = promoAnnouncements,
                             downloadUpdates = downloadUpdates,
-                            referralUpdates = referralUpdates,
                             updatedAt = System.currentTimeMillis()
                         )
                         onSave(updated)

@@ -1,7 +1,7 @@
 /**
  * Pure deterministic Financial Engine shared by Cloud Functions & tests.
  * Enforces strict separation of collected vs estimated/pending, gross vs net profit,
- * currency explicitness, and dynamic net-profit-based referral reward computation.
+ * currency explicitness, and business expenses ledger.
  */
 
 const DAY_MS = 86_400_000;
@@ -147,76 +147,7 @@ function computeNetProfitSummary({
   };
 }
 
-/**
- * Dynamically calculates referral cash rewards strictly from Actual Net Profit.
- * Zero or negative net profit always yields ৳0 and stages NO rewards.
- * Deterministic doc ID (`profit_${periodKey}_${referrerUserId}`) prevents duplicate calculations.
- */
-function computeDynamicReferralRewards({
-  netProfitSummary,
-  approvedReferrals = [],
-  rewardRatePercent = 20,
-}) {
-  const rate = Math.max(0, Math.min(100, Number(rewardRatePercent) || 0));
-  if (!netProfitSummary || netProfitSummary.actualNetProfitBdt <= 0 || rate <= 0) {
-    return {
-      totalPoolBdt: 0,
-      rewardRatePercent: rate,
-      rewards: [],
-    };
-  }
-
-  const uniqueApproved = dedupeBy(approvedReferrals, (r) => r.referredUserId || r.referralId)
-    .filter((r) => r.status === "APPROVED" && r.referrerUserId);
-
-  if (uniqueApproved.length === 0) {
-    return {
-      totalPoolBdt: 0,
-      rewardRatePercent: rate,
-      rewards: [],
-    };
-  }
-
-  const totalPoolBdt = round2(netProfitSummary.actualNetProfitBdt * (rate / 100));
-  if (totalPoolBdt <= 0) {
-    return { totalPoolBdt: 0, rewardRatePercent: rate, rewards: [] };
-  }
-
-  const countsByReferrer = new Map();
-  for (const ref of uniqueApproved) {
-    countsByReferrer.set(ref.referrerUserId, (countsByReferrer.get(ref.referrerUserId) || 0) + 1);
-  }
-  const totalEligibleReferrals = uniqueApproved.length;
-
-  const rewards = [];
-  for (const [referrerUserId, count] of countsByReferrer.entries()) {
-    const share = round2((totalPoolBdt * count) / totalEligibleReferrals);
-    if (share <= 0) continue;
-    const safePeriodKey = String(netProfitSummary.periodKey).replace(/[^a-zA-Z0-9_-]/g, "_");
-    rewards.push({
-      rewardCalcId: `profit_${safePeriodKey}_${referrerUserId}`.slice(0, 128),
-      referrerUserId,
-      periodKey: netProfitSummary.periodKey,
-      periodType: netProfitSummary.periodType,
-      attributableRevenueBdt: netProfitSummary.totalCollectedRevenueBdt,
-      attributableExpensesBdt: netProfitSummary.totalConfirmedExpensesBdt,
-      attributableNetProfitBdt: netProfitSummary.actualNetProfitBdt,
-      rewardRatePercent: rate,
-      eligibleReferralsCount: count,
-      calculatedRewardBdt: share,
-      status: "PENDING",
-    });
-  }
-
-  return {
-    totalPoolBdt,
-    rewardRatePercent: rate,
-    rewards,
-  };
-}
-
 module.exports = {
   getPeriodDateBounds,
   computeNetProfitSummary,
-  computeDynamicReferralRewards,
 };

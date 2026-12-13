@@ -331,20 +331,7 @@ fun AdminPanelScreen(
                             onSelectPeriod = viewModel::selectFinancePeriod,
                             onRefresh = viewModel::loadFinanceDashboardData,
                             onSaveExpense = viewModel::saveBusinessExpense,
-                            onSaveFinanceSettings = viewModel::saveFinanceSettings,
-                            onTriggerProfitRewardCalc = viewModel::triggerServerProfitRewardCalculation,
-                            onApproveProfitReward = viewModel::approveProfitReward,
-                            onRejectProfitReward = viewModel::rejectProfitReward,
-                            onApproveWithdrawal = viewModel::approveWithdrawalRequest,
-                            onRejectWithdrawal = viewModel::rejectWithdrawalRequest
-                        )
-                        AdminSection.REFERRALS -> AdminReferralSection(
-                            referrals = state.referrals,
-                            settings = state.referralSettings,
-                            transactions = state.referralTransactions,
-                            onApproveReward = viewModel::approveReferralReward,
-                            onRejectReferral = viewModel::rejectReferral,
-                            onRefresh = viewModel::loadReferralsAndRewards
+                            onSaveFinanceSettings = viewModel::saveFinanceSettings
                         )
                         AdminSection.SUPPORT -> AdminSupportSection(
                             state = state,
@@ -555,9 +542,6 @@ private fun DashboardSection(state: AdminUiState, onNavigate: (AdminSection) -> 
             val confirmedAdUsd = state.adRevenueRecords
                 .filter { it.verificationStatus != RevenueVerificationStatus.ESTIMATED }
                 .sumOf { it.revenueUsd }
-            val pendingWithdrawalsCount = state.withdrawalRequests.count {
-                it.status == com.example.referral.WithdrawalStatus.PENDING
-            }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StatCard(
                     "Ad Revenue (USD)",
@@ -565,8 +549,8 @@ private fun DashboardSection(state: AdminUiState, onNavigate: (AdminSection) -> 
                     Modifier.weight(1f)
                 ) { onNavigate(AdminSection.REVENUE) }
                 StatCard(
-                    "Pending Withdrawals",
-                    "$pendingWithdrawalsCount",
+                    "Expenses",
+                    "${state.businessExpenses.size}",
                     Modifier.weight(1f)
                 ) { onNavigate(AdminSection.FINANCE) }
             }

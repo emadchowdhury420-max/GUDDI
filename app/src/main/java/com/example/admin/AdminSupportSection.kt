@@ -578,7 +578,7 @@ private fun AdminFaqsManagerPane(
                     Text("ADD FAQ", fontFamily = BebasNeueFontFamily, fontSize = 14.sp)
                 }
                 OutlinedButton(onClick = onSeedOfficialFaqs, border = BorderStroke(1.dp, GuddiGreen), modifier = Modifier.weight(1f)) {
-                    Text("SEED 11 OFFICIAL FAQS", fontFamily = BebasNeueFontFamily, fontSize = 13.sp, color = GuddiGreen)
+                    Text("SEED OFFICIAL FAQS", fontFamily = BebasNeueFontFamily, fontSize = 13.sp, color = GuddiGreen)
                 }
             }
         }

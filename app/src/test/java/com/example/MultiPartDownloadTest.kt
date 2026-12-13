@@ -164,4 +164,15 @@ class MultiPartDownloadTest {
         assertEquals((sevenGb - twoGb) + buffer, MultiPartDownloadPlanner.calculateRemainingRequiredBytes(sevenGb, twoGb, buffer))
         assertEquals(buffer, MultiPartDownloadPlanner.calculateRemainingRequiredBytes(sevenGb, sevenGb, buffer))
     }
+
+    @Test
+    fun `VideoPlayerUrlValidator allows MediaStore Phone Storage URIs for offline playback and blocks traversal`() {
+        assertTrue(com.example.player.VideoPlayerUrlValidator.isSafeMediaStoreUri("content://media/external/downloads/1042"))
+        assertTrue(com.example.player.VideoPlayerUrlValidator.isSafeMediaStoreUri("content://media/external_primary/downloads/999"))
+        assertFalse(com.example.player.VideoPlayerUrlValidator.isSafeMediaStoreUri("content://media/external/../secret/1"))
+        assertFalse(com.example.player.VideoPlayerUrlValidator.isSafeMediaStoreUri("file:///sdcard/Download/movie.mp4"))
+        assertFalse(com.example.player.VideoPlayerUrlValidator.isSafeMediaStoreUri("content://other.provider/file/1"))
+        // Remote stream validator continues rejecting content:// schemes
+        assertFalse(com.example.player.VideoPlayerUrlValidator.isValidRemoteStreamUrl("content://media/external/downloads/1042"))
+    }
 }

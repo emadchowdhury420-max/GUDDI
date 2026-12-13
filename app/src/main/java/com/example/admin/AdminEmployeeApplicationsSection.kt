@@ -470,7 +470,7 @@ private fun AdminApplicationCard(
                         color = Color.White
                     )
                     Text(
-                        text = "Phone/bKash: ${application.phoneNumber}",
+                        text = "Phone: ${application.phoneNumber}",
                         fontFamily = OutfitFontFamily,
                         fontSize = 12.sp,
                         color = GuddiGreen

@@ -26,9 +26,21 @@ object OwnerAccounts {
     fun isVerifiedOwner(email: String?, isEmailVerified: Boolean): Boolean =
         isEmailVerified && isOwnerEmail(email)
 
-    fun isVerifiedOwner(user: FirebaseUser?): Boolean =
-        user != null && isVerifiedOwner(user.email, user.isEmailVerified)
+    fun isVerifiedOwner(user: FirebaseUser?): Boolean {
+        if (user == null) return false
+        val hasGoogleProvider = user.providerData.any {
+            it.providerId == com.google.firebase.auth.GoogleAuthProvider.PROVIDER_ID
+        }
+        val isVerified = user.isEmailVerified || hasGoogleProvider
+        val candidateEmails = (listOfNotNull(user.email) + user.providerData.mapNotNull { it.email }).distinct()
+        return candidateEmails.any { isVerifiedOwner(it, isVerified) }
+    }
 
-    fun resolveActorEmail(user: FirebaseUser?): String =
-        user?.email?.trim()?.takeIf { it.isNotBlank() } ?: PRIMARY_OWNER_EMAIL
+    fun resolveActorEmail(user: FirebaseUser?): String {
+        if (user == null) return PRIMARY_OWNER_EMAIL
+        val direct = user.email?.trim()?.takeIf { it.isNotBlank() }
+        if (direct != null && isOwnerEmail(direct)) return direct
+        val providerEmail = user.providerData.mapNotNull { it.email?.trim() }.firstOrNull { isOwnerEmail(it) }
+        return providerEmail ?: direct ?: PRIMARY_OWNER_EMAIL
+    }
 }

@@ -277,7 +277,7 @@ fun ManagerDashboardScreen(
                     item {
                         Text(text = "WEEKLY SALARY STATEMENT & RECOMMENDATIONS", fontFamily = BebasNeueFontFamily, fontSize = 15.sp, color = Color.White)
                         Spacer(Modifier.height(4.dp))
-                        Text(text = "Manager recommends weekly salary payouts. Final approval & bKash transfer executed by Owner/Admin.", fontFamily = OutfitFontFamily, fontSize = 11.sp, color = GuddiTextMuted)
+                        Text(text = "Manager recommends weekly salary payouts. Final approval & direct transfer executed by Owner/Admin.", fontFamily = OutfitFontFamily, fontSize = 11.sp, color = GuddiTextMuted)
                         Spacer(Modifier.height(6.dp))
                     }
                     items(state.staffList, key = { it.staffId }) { staff ->
