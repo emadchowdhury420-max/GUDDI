@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -486,7 +487,7 @@ private fun AdverticaScriptWebView(
             popupWebViews.forEach { child ->
                 runCatching {
                     child.stopLoading()
-                    child.loadUrl("about:blank")
+                    (child.parent as? ViewGroup)?.removeView(child)
                     child.removeAllViews()
                     child.destroy()
                 }
@@ -496,7 +497,7 @@ private fun AdverticaScriptWebView(
                 webViewRef?.apply {
                     stopLoading()
                     removeJavascriptInterface("GuddiAdBridge")
-                    loadUrl("about:blank")
+                    (parent as? ViewGroup)?.removeView(this)
                     removeAllViews()
                     destroy()
                 }
@@ -637,7 +638,22 @@ private fun AdverticaScriptWebView(
                                         }
                                     }
                                     popupWebViews.remove(v)
-                                    runCatching { v?.destroy() }
+                                    runCatching {
+                                        (v?.parent as? ViewGroup)?.removeView(v)
+                                        v?.destroy()
+                                    }
+                                    return true
+                                }
+
+                                override fun onRenderProcessGone(
+                                    view: WebView?,
+                                    detail: RenderProcessGoneDetail?
+                                ): Boolean {
+                                    popupWebViews.remove(view)
+                                    runCatching {
+                                        (view?.parent as? ViewGroup)?.removeView(view)
+                                        view?.destroy()
+                                    }
                                     return true
                                 }
                             }
@@ -737,6 +753,26 @@ private fun AdverticaScriptWebView(
                                     onFailed(reason)
                                 }
                             }
+                        }
+
+                        override fun onRenderProcessGone(
+                            view: WebView?,
+                            detail: RenderProcessGoneDetail?
+                        ): Boolean {
+                            runCatching {
+                                (view?.parent as? ViewGroup)?.removeView(view)
+                                view?.destroy()
+                            }
+                            if (view === webViewRef) {
+                                webViewRef = null
+                            }
+                            mainHandler.post {
+                                if (!reportedTerminalState) {
+                                    reportedTerminalState = true
+                                    onFailed("Advertica ${format.label} WebView renderer exited unexpectedly")
+                                }
+                            }
+                            return true
                         }
                     }
 

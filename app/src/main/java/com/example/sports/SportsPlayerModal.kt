@@ -6,6 +6,7 @@ import android.net.Uri
 import android.net.http.SslError
 import android.view.ViewGroup
 import android.webkit.SslErrorHandler
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -402,6 +403,15 @@ private fun HardenedAuthorizedEmbedWebView(
                         handler?.cancel()
                         onError("SSL certificate error — embedded playback halted for security.")
                     }
+
+                    override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                        runCatching {
+                            (view?.parent as? ViewGroup)?.removeView(view)
+                            view?.destroy()
+                        }
+                        onError("Embedded player process stopped unexpectedly. Try another server or open the official source.")
+                        return true
+                    }
                 }
                 loadUrl(url)
             }
@@ -412,9 +422,12 @@ private fun HardenedAuthorizedEmbedWebView(
             }
         },
         onRelease = { webView ->
-            webView.stopLoading()
-            webView.loadUrl("about:blank")
-            webView.destroy()
+            runCatching {
+                webView.stopLoading()
+                (webView.parent as? ViewGroup)?.removeView(webView)
+                webView.removeAllViews()
+                webView.destroy()
+            }
         }
     )
 }

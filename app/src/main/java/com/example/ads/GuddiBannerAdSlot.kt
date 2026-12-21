@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -432,11 +433,12 @@ private fun StartIoBannerView(
 
     var bannerInstance by remember { mutableStateOf<Banner?>(null) }
     var settled by remember(placement.key, testModeEnabled, appId) { mutableStateOf(false) }
+    var isDisposed by remember(placement.key, testModeEnabled, appId) { mutableStateOf(false) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     DisposableEffect(placement.key, testModeEnabled, appId) {
         val timeoutRunnable = Runnable {
-            if (!settled) {
+            if (!settled && !isDisposed) {
                 settled = true
                 AdController.trackTrafficEvent(
                     context = context,
@@ -452,8 +454,14 @@ private fun StartIoBannerView(
         }
         mainHandler.postDelayed(timeoutRunnable, 12_000L)
         onDispose {
+            isDisposed = true
             mainHandler.removeCallbacksAndMessages(null)
-            runCatching { bannerInstance?.hideBanner() }
+            runCatching {
+                bannerInstance?.let { banner ->
+                    banner.hideBanner()
+                    (banner.parent as? ViewGroup)?.removeView(banner)
+                }
+            }
             bannerInstance = null
         }
     }
@@ -461,11 +469,13 @@ private fun StartIoBannerView(
     AndroidView(
         factory = { ctx ->
             val density = ctx.resources.displayMetrics.density
-            val widthPx = (AdController.BANNER_WIDTH_DP * density).toInt()
-            val heightPx = (AdController.BANNER_HEIGHT_DP * density).toInt()
+            val widthPx = (AdController.BANNER_WIDTH_DP * density).toInt().coerceAtLeast(1)
+            val heightPx = (AdController.BANNER_HEIGHT_DP * density).toInt().coerceAtLeast(1)
 
             val container = FrameLayout(ctx).apply {
                 layoutParams = ViewGroup.LayoutParams(widthPx, heightPx)
+                minimumWidth = widthPx
+                minimumHeight = heightPx
             }
 
             AdController.trackTrafficEvent(
@@ -482,7 +492,12 @@ private fun StartIoBannerView(
             val listener = object : BannerListener {
                 override fun onReceiveAd(view: View) {
                     mainHandler.post {
-                        runCatching { bannerRef.showBanner() }
+                        if (isDisposed) return@post
+                        bannerRef.post {
+                            if (!isDisposed && bannerRef.isAttachedToWindow && bannerRef.width > 0 && bannerRef.height > 0) {
+                                runCatching { bannerRef.showBanner() }
+                            }
+                        }
                         if (!settled) {
                             settled = true
                             AdController.trackTrafficEvent(
@@ -501,6 +516,7 @@ private fun StartIoBannerView(
 
                 override fun onFailedToReceiveAd(view: View) {
                     mainHandler.post {
+                        if (isDisposed) return@post
                         if (!settled) {
                             settled = true
                             val msg = "Start.io onFailedToReceiveAd (${placement.key})"
@@ -542,21 +558,43 @@ private fun StartIoBannerView(
                     )
                 }
             }
-            bannerRef = Banner(ctx, listener)
+            bannerRef = Banner(ctx, listener).apply {
+                minimumWidth = widthPx
+                minimumHeight = heightPx
+            }
             bannerInstance = bannerRef
             container.addView(
                 bannerRef,
                 FrameLayout.LayoutParams(widthPx, heightPx, Gravity.CENTER)
             )
-            runCatching {
-                bannerRef.loadAd(AdController.BANNER_WIDTH_DP, AdController.BANNER_HEIGHT_DP)
-            }.onFailure { e ->
-                if (!settled) {
-                    settled = true
-                    onFailed("Start.io loadAd error: ${e.localizedMessage ?: "unknown"}")
+            // Defer loadAd until the container is attached and laid out with valid 320x50 dimensions
+            // so StartAppSDK does not drop impressions with VIEW_INVALID_SIZE.
+            container.post {
+                if (isDisposed || !container.isAttachedToWindow) return@post
+                val measuredW = container.width.takeIf { it > 0 } ?: widthPx
+                val measuredH = container.height.takeIf { it > 0 } ?: heightPx
+                if (measuredW <= 0 || measuredH <= 0) return@post
+                runCatching {
+                    bannerRef.loadAd(AdController.BANNER_WIDTH_DP, AdController.BANNER_HEIGHT_DP)
+                }.onFailure { e ->
+                    if (!settled && !isDisposed) {
+                        settled = true
+                        onFailed("Start.io loadAd error: ${e.localizedMessage ?: "unknown"}")
+                    }
                 }
             }
             container
+        },
+        onRelease = { container ->
+            isDisposed = true
+            runCatching {
+                bannerInstance?.let { banner ->
+                    banner.hideBanner()
+                    (banner.parent as? ViewGroup)?.removeView(banner)
+                }
+                container.removeAllViews()
+            }
+            bannerInstance = null
         },
         modifier = Modifier
             .width(AdController.BANNER_WIDTH_DP.dp)
@@ -613,7 +651,7 @@ private fun AdverticaBannerWebView(
             popupWebViews.forEach { child ->
                 runCatching {
                     child.stopLoading()
-                    child.loadUrl("about:blank")
+                    (child.parent as? ViewGroup)?.removeView(child)
                     child.removeAllViews()
                     child.destroy()
                 }
@@ -623,7 +661,7 @@ private fun AdverticaBannerWebView(
                 webViewRef?.apply {
                     stopLoading()
                     removeJavascriptInterface("GuddiAdBridge")
-                    loadUrl("about:blank")
+                    (parent as? ViewGroup)?.removeView(this)
                     removeAllViews()
                     destroy()
                 }
@@ -759,7 +797,22 @@ private fun AdverticaBannerWebView(
                                     }
                                 }
                                 popupWebViews.remove(v)
-                                runCatching { v?.destroy() }
+                                runCatching {
+                                    (v?.parent as? ViewGroup)?.removeView(v)
+                                    v?.destroy()
+                                }
+                                return true
+                            }
+
+                            override fun onRenderProcessGone(
+                                view: WebView?,
+                                detail: RenderProcessGoneDetail?
+                            ): Boolean {
+                                popupWebViews.remove(view)
+                                runCatching {
+                                    (view?.parent as? ViewGroup)?.removeView(view)
+                                    view?.destroy()
+                                }
                                 return true
                             }
                         }
@@ -855,6 +908,26 @@ private fun AdverticaBannerWebView(
                                 onFailed(reason)
                             }
                         }
+                    }
+
+                    override fun onRenderProcessGone(
+                        view: WebView?,
+                        detail: RenderProcessGoneDetail?
+                    ): Boolean {
+                        runCatching {
+                            (view?.parent as? ViewGroup)?.removeView(view)
+                            view?.destroy()
+                        }
+                        if (view === webViewRef) {
+                            webViewRef = null
+                        }
+                        mainHandler.post {
+                            if (!reportedTerminalState) {
+                                reportedTerminalState = true
+                                onFailed("Advertica WebView renderer exited unexpectedly")
+                            }
+                        }
+                        return true
                     }
                 }
 

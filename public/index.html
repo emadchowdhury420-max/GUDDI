@@ -2030,27 +2030,57 @@
     <div class="admin-gate-screen" id="admin-gate-view">
       <div class="admin-gate-card">
         <span class="material-icons-round gate-shield-icon">security</span>
-        <h2 class="gate-title">Owner Administration</h2>
-        <p class="gate-subtitle">GUDDI Official Streaming Network &bull; Central Control Vault</p>
+        <h2 class="gate-title">Owner Admin Vault</h2>
+        <p class="gate-subtitle">GUDDI Official Streaming Network &bull; Private Control Access</p>
 
         <div class="gate-warning">
-          <strong>RESTRICTED ACCESS:</strong> Authorized Project Owner Emad Chowdhury Tahsin only. All sign-in attempts are cryptographically checked against zero-trust backend security rules.
+          <strong>RESTRICTED ACCESS:</strong> Authorized Project Owner only. Passwords are verified on the backend with rate limiting and expiring sessions.
         </div>
 
-        <div id="gate-error-msg" style="display: none; background: rgba(239,68,68,0.15); border: 1px solid #EF4444; color: #FCA5A5; padding: 12px; border-radius: 6px; font-size: 13px; margin-bottom: 20px;"></div>
+        <div id="gate-notice-msg" style="display: none; background: rgba(34,197,94,0.14); border: 1px solid rgba(74,222,128,0.5); color: #DCFCE7; padding: 12px; border-radius: 6px; font-size: 13px; margin-bottom: 16px;"></div>
+        <div id="gate-error-msg" style="display: none; background: rgba(239,68,68,0.15); border: 1px solid #EF4444; color: #FCA5A5; padding: 12px; border-radius: 6px; font-size: 13px; margin-bottom: 16px;"></div>
 
-        <button class="btn-google-auth" onclick="executeOwnerGoogleSignIn()">
-          <svg width="20" height="20" viewBox="0 0 48 48">
-            <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
-            <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
-            <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
-            <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
-          </svg>
-          <span>Sign In as Project Owner</span>
+        <form id="admin-password-login-form" onsubmit="executeOwnerPasswordSignIn(event)" style="text-align: left;">
+          <div class="form-group" style="margin-bottom: 16px;">
+            <label class="form-label" for="admin-login-password-input">Administrator Password</label>
+            <div style="position: relative; display: flex; align-items: center;">
+              <input
+                type="password"
+                id="admin-login-password-input"
+                class="form-control"
+                placeholder="Enter admin password"
+                autocomplete="current-password"
+                style="padding-right: 48px;"
+                required
+              >
+              <button
+                type="button"
+                onclick="togglePasswordVisibility('admin-login-password-input', this)"
+                aria-label="Show password"
+                style="position: absolute; right: 4px; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; background: transparent; border: none; color: #a3a3a3; cursor: pointer;"
+              >
+                <span class="material-icons-round" style="font-size: 20px;">visibility</span>
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" id="admin-login-submit-btn" class="btn btn-primary" style="width: 100%; justify-content: center; min-height: 46px; font-size: 15px;">
+            <span class="material-icons-round" style="font-size: 18px;">lock_open</span>
+            <span>Unlock Admin Panel</span>
+          </button>
+        </form>
+
+        <button type="button" class="btn btn-secondary" onclick="openAdminReadOnlyPreview()" id="admin-login-preview-btn" style="width: 100%; justify-content: center; margin-top: 10px; min-height: 42px; font-size: 13px; border-color: rgba(251,191,36,0.45); color: #FEF3C7;">
+          <span class="material-icons-round" style="font-size: 18px;">visibility</span>
+          <span>View Read-Only Preview</span>
         </button>
 
-        <p style="font-size: 11px; color: var(--text-muted); margin-top: 24px;">
-          Zero PIN requirement. Security is enforced via verified Google Identity (`emadchowdhury420@gmail.com`).
+        <button type="button" class="btn btn-secondary" onclick="returnToPublicSite()" style="width: 100%; justify-content: center; margin-top: 10px; min-height: 42px; font-size: 13px;">
+          <span>Return to GUDDI</span>
+        </button>
+
+        <p style="font-size: 11px; color: var(--text-muted); margin-top: 20px; text-align: center;">
+          Normal viewers remain completely login-free. This password applies across both Android and Web.
         </p>
       </div>
     </div>
@@ -2106,23 +2136,32 @@
             <span class="material-icons-round">badge</span>
             <span>Staff &amp; Payroll</span>
           </a>
+          <a class="admin-nav-item" onclick="switchAdminTab('security')" id="tab-btn-security">
+            <span class="material-icons-round">lock_reset</span>
+            <span>Security &amp; Password</span>
+          </a>
         </div>
 
         <div class="admin-sidebar-footer">
-          <button class="btn btn-secondary" style="width: 100%; font-size: 13px;" onclick="executeOwnerSignOut()">
+          <button class="btn btn-secondary" id="admin-exit-btn" style="width: 100%; font-size: 13px;" onclick="executeOwnerSignOut()">
             <span class="material-icons-round" style="font-size: 16px;">logout</span>
-            <span>Exit Admin</span>
+            <span id="admin-exit-btn-label">Exit Admin</span>
           </button>
         </div>
       </aside>
 
       <!-- MAIN CONTENT -->
       <main class="admin-main">
+        <div id="admin-readonly-preview-banner" style="display: none; align-items: center; gap: 8px; background: rgba(120,53,15,0.35); border: 1px solid rgba(251,191,36,0.5); color: #FEF3C7; padding: 10px 14px; border-radius: 8px; font-size: 12px; margin-bottom: 16px;">
+          <span class="material-icons-round" style="color: #FBBF24; font-size: 18px;">visibility</span>
+          <span><strong>READ-ONLY PREVIEW:</strong> Viewing Admin Panel UI only. Uploads, edits, password changes, and deletes are disabled.</span>
+        </div>
+
         <div class="admin-top-bar">
           <h2 class="admin-page-title" id="admin-current-section-title">Dashboard Overview</h2>
           <div class="admin-user-pill">
             <span class="material-icons-round" style="color: var(--accent-red); font-size: 18px;">verified_user</span>
-            <span id="admin-owner-email-label">emadchowdhury420@gmail.com</span>
+            <span id="admin-owner-email-label">Owner Password Session</span>
           </div>
         </div>
 
@@ -2379,6 +2418,66 @@
               <button type="submit" class="btn btn-primary">
                 <span class="material-icons-round">save</span>
                 <span>Update Channels (Sync Both)</span>
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <!-- TAB: SECURITY & CHANGE ADMIN PASSWORD -->
+        <div id="admin-tab-security" class="admin-tab-pane" style="display: none;">
+          <div class="admin-card" style="max-width: 560px;">
+            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
+              <span class="material-icons-round" style="color: var(--accent-red);">security</span>
+              <h3 style="font-size: 18px; margin: 0;">Change Admin Password</h3>
+            </div>
+            <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 18px;">
+              Updates apply immediately across both Android and Website. Saving a new password signs out all active admin sessions.
+            </p>
+
+            <div id="admin-initial-pw-warning" style="display: none; background: rgba(245,158,11,0.14); border: 1px solid rgba(251,191,36,0.5); color: #FEF3C7; padding: 12px; border-radius: 6px; font-size: 13px; margin-bottom: 16px;">
+              You are currently using the initial setup password. Please set a new private password now.
+            </div>
+
+            <div id="admin-pw-feedback" style="display: none; padding: 12px; border-radius: 6px; font-size: 13px; margin-bottom: 16px;"></div>
+
+            <form id="admin-change-password-form" onsubmit="submitAdminPasswordChange(event)">
+              <div class="form-group">
+                <label class="form-label" for="admin-current-password-input">Current Password</label>
+                <div style="position: relative; display: flex; align-items: center;">
+                  <input type="password" id="admin-current-password-input" class="form-control" autocomplete="current-password" style="padding-right: 48px;" required>
+                  <button type="button" onclick="togglePasswordVisibility('admin-current-password-input', this)" aria-label="Show current password" style="position: absolute; right: 4px; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; background: transparent; border: none; color: #a3a3a3; cursor: pointer;">
+                    <span class="material-icons-round" style="font-size: 20px;">visibility</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="admin-new-password-input">New Password (min 8 characters)</label>
+                <div style="position: relative; display: flex; align-items: center;">
+                  <input type="password" id="admin-new-password-input" class="form-control" autocomplete="new-password" minlength="8" maxlength="128" style="padding-right: 48px;" required>
+                  <button type="button" onclick="togglePasswordVisibility('admin-new-password-input', this)" aria-label="Show new password" style="position: absolute; right: 4px; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; background: transparent; border: none; color: #a3a3a3; cursor: pointer;">
+                    <span class="material-icons-round" style="font-size: 20px;">visibility</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="admin-confirm-password-input">Confirm New Password</label>
+                <div style="position: relative; display: flex; align-items: center;">
+                  <input type="password" id="admin-confirm-password-input" class="form-control" autocomplete="new-password" minlength="8" maxlength="128" style="padding-right: 48px;" required>
+                  <button type="button" onclick="togglePasswordVisibility('admin-confirm-password-input', this)" aria-label="Show confirm password" style="position: absolute; right: 4px; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; background: transparent; border: none; color: #a3a3a3; cursor: pointer;">
+                    <span class="material-icons-round" style="font-size: 20px;">visibility</span>
+                  </button>
+                </div>
+              </div>
+
+              <p style="font-size: 11px; color: var(--text-muted); margin-bottom: 16px;">
+                Passwords are stored strictly as salted cryptographic hashes on the backend and are never logged or kept in source code.
+              </p>
+
+              <button type="submit" id="admin-save-password-btn" class="btn btn-primary" style="min-height: 44px;">
+                <span class="material-icons-round">save</span>
+                <span>Save New Password</span>
               </button>
             </form>
           </div>
@@ -2847,8 +2946,16 @@
   <script>
     // 1. CONFIGURATION & STATE
     const SECRET_ADMIN_ROUTE = "/_sec_adm_8f1e9c4b72d0a36e5917fc82_vault";
+    const ADMIN_AUTH_ENDPOINT_URL = "https://asia-southeast1-ai-studio-android-guddi-0bdd6c31-2e55-4606-a3ed-6d083b49b403.cloudfunctions.net/adminAuth";
     const PRIMARY_OWNER_EMAIL = "emadchowdhury420@gmail.com";
     const SECONDARY_OWNER_EMAIL = "emadchowdhury2824@gmail.com";
+
+    // In-memory admin session state only (never written to localStorage/sessionStorage).
+    let adminSessionToken = null;
+    let adminSessionExpiresAtMs = 0;
+    let adminRequiresPasswordChange = false;
+    let adminSessionCheckTimer = null;
+    let isAdminPreviewMode = false;
 
     const firebaseConfig = {
       projectId: "ai-studio-android-guddi-0bdd6c31-2e55-4606-a3ed-6d083b49b403",
@@ -4272,74 +4379,332 @@
       }
     }
 
-    // 6. OWNER ADMIN SESSION & VERIFICATION (ZERO PIN)
-    function initializeAdminSession() {
-      auth.onAuthStateChanged(user => {
-        if (user && isVerifiedOwner(user.email, user.emailVerified)) {
-          showAdminWorkspace(user);
-        } else {
-          showAdminGate();
-        }
+    // 6. CENTRALIZED PASSWORD-BASED OWNER ADMIN SESSION
+    function togglePasswordVisibility(inputId, btn) {
+      const input = document.getElementById(inputId);
+      if (!input) return;
+      const showing = input.type === "text";
+      input.type = showing ? "password" : "text";
+      const icon = btn ? btn.querySelector(".material-icons-round") : null;
+      if (icon) icon.innerText = showing ? "visibility" : "visibility_off";
+      if (btn) btn.setAttribute("aria-label", showing ? "Show password" : "Hide password");
+    }
+
+    function clearAdminSessionMemory() {
+      adminSessionToken = null;
+      adminSessionExpiresAtMs = 0;
+      adminRequiresPasswordChange = false;
+      if (adminSessionCheckTimer) {
+        clearInterval(adminSessionCheckTimer);
+        adminSessionCheckTimer = null;
+      }
+    }
+
+    function stopAdminLiveListeners() {
+      if (adminContentUnsubscribe) { adminContentUnsubscribe(); adminContentUnsubscribe = null; }
+      if (adminEpisodesUnsubscribe) { adminEpisodesUnsubscribe(); adminEpisodesUnsubscribe = null; }
+      if (adminBhootStoriesUnsub) { adminBhootStoriesUnsub(); adminBhootStoriesUnsub = null; }
+      if (adminBhootArtistsUnsub) { adminBhootArtistsUnsub(); adminBhootArtistsUnsub = null; }
+      if (adminSportsMatchesUnsub) { adminSportsMatchesUnsub(); adminSportsMatchesUnsub = null; }
+      if (adminSportsHighlightsUnsub) { adminSportsHighlightsUnsub(); adminSportsHighlightsUnsub = null; }
+    }
+
+    async function callAdminAuthBackend(action, body = {}, bearerToken = "") {
+      const headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      };
+      if (bearerToken) {
+        headers["Authorization"] = `Bearer ${bearerToken}`;
+      }
+      const res = await fetch(ADMIN_AUTH_ENDPOINT_URL, {
+        method: "POST",
+        headers,
+        cache: "no-store",
+        body: JSON.stringify({ action, platform: "WEB", ...body })
       });
+      let data = {};
+      try {
+        data = await res.json();
+      } catch (_) {}
+      return { ok: res.ok && data.ok !== false, status: res.status, data };
     }
 
-    function isVerifiedOwner(email, isVerified) {
-      if (!email || isVerified !== true) return false;
-      const clean = email.toLowerCase().trim();
-      return (clean === PRIMARY_OWNER_EMAIL || clean === SECONDARY_OWNER_EMAIL);
+    function initializeAdminSession() {
+      if (adminSessionToken && adminSessionExpiresAtMs > Date.now() && auth.currentUser) {
+        callAdminAuthBackend("VERIFY_SESSION", {}, adminSessionToken)
+          .then(result => {
+            if (result.ok && result.data.valid) {
+              adminSessionExpiresAtMs = Number(result.data.expiresAtMs || adminSessionExpiresAtMs);
+              showAdminWorkspace();
+            } else {
+              forceLockAdminGate("Your admin session expired or the password was changed. Please sign in again.");
+            }
+          })
+          .catch(() => {
+            forceLockAdminGate("Could not verify admin session. Please sign in again.");
+          });
+      } else {
+        clearAdminSessionMemory();
+        stopAdminLiveListeners();
+        showAdminGate();
+      }
     }
 
-    function showAdminGate(errorMsg = "") {
+    function openAdminReadOnlyPreview() {
+      clearAdminSessionMemory();
+      stopAdminLiveListeners();
+      isAdminPreviewMode = true;
+      document.getElementById("admin-gate-view").style.display = "none";
+      document.getElementById("admin-workspace-view").style.display = "flex";
+      const banner = document.getElementById("admin-readonly-preview-banner");
+      if (banner) banner.style.display = "flex";
+      const label = document.getElementById("admin-owner-email-label");
+      if (label) label.innerText = "Read-Only Preview";
+      const exitLabel = document.getElementById("admin-exit-btn-label");
+      if (exitLabel) exitLabel.innerText = "Exit Preview";
+      const initialWarn = document.getElementById("admin-initial-pw-warning");
+      if (initialWarn) initialWarn.style.display = "none";
+      const savePwBtn = document.getElementById("admin-save-password-btn");
+      if (savePwBtn) savePwBtn.disabled = true;
+
+      // Populate read-only preview tables from already-loaded public catalog only.
+      adminAllContent = Array.isArray(currentCatalog) && currentCatalog.length
+        ? [...currentCatalog]
+        : [...DEFAULT_CATALOG];
+      loadAdminDashboardStats();
+      loadAdminMoviesTable();
+      loadAdminSeriesTable();
+      populateSeriesDropdown();
+      setAdminPasswordFeedback("Read-Only Preview Mode: sign in with the Admin Password to change credentials.", true);
+    }
+
+    function forceLockAdminGate(errorMsg = "", noticeMsg = "") {
+      isAdminPreviewMode = false;
+      clearAdminSessionMemory();
+      stopAdminLiveListeners();
+      auth.signOut().catch(() => {});
+      const banner = document.getElementById("admin-readonly-preview-banner");
+      if (banner) banner.style.display = "none";
+      const exitLabel = document.getElementById("admin-exit-btn-label");
+      if (exitLabel) exitLabel.innerText = "Exit Admin";
+      const savePwBtn = document.getElementById("admin-save-password-btn");
+      if (savePwBtn) savePwBtn.disabled = false;
+      showAdminGate(errorMsg, noticeMsg);
+    }
+
+    function startAdminSessionMonitor() {
+      if (adminSessionCheckTimer) {
+        clearInterval(adminSessionCheckTimer);
+      }
+      adminSessionCheckTimer = setInterval(() => {
+        if (!adminSessionToken || adminSessionExpiresAtMs <= Date.now()) {
+          forceLockAdminGate("Your admin session has expired. Please enter your password again.");
+          return;
+        }
+        callAdminAuthBackend("VERIFY_SESSION", {}, adminSessionToken)
+          .then(result => {
+            if (!result.ok || !result.data.valid) {
+              forceLockAdminGate(result.data.error || "Admin session ended. Please sign in again.");
+            } else if (result.data.expiresAtMs) {
+              adminSessionExpiresAtMs = Number(result.data.expiresAtMs);
+            }
+          })
+          .catch(() => {});
+      }, 60000);
+    }
+
+    function showAdminGate(errorMsg = "", noticeMsg = "") {
       document.getElementById("admin-gate-view").style.display = "flex";
       document.getElementById("admin-workspace-view").style.display = "none";
       const errBox = document.getElementById("gate-error-msg");
+      const noticeBox = document.getElementById("gate-notice-msg");
       if (errorMsg) {
         errBox.innerText = errorMsg;
         errBox.style.display = "block";
       } else {
         errBox.style.display = "none";
       }
+      if (noticeMsg) {
+        noticeBox.innerText = noticeMsg;
+        noticeBox.style.display = "block";
+      } else {
+        noticeBox.style.display = "none";
+      }
     }
 
-    function showAdminWorkspace(user) {
+    function showAdminWorkspace() {
+      isAdminPreviewMode = false;
       document.getElementById("admin-gate-view").style.display = "none";
       document.getElementById("admin-workspace-view").style.display = "flex";
-      document.getElementById("admin-owner-email-label").innerText = user.email;
+      const banner = document.getElementById("admin-readonly-preview-banner");
+      if (banner) banner.style.display = "none";
+      const exitLabel = document.getElementById("admin-exit-btn-label");
+      if (exitLabel) exitLabel.innerText = "Exit Admin";
+      const savePwBtn = document.getElementById("admin-save-password-btn");
+      if (savePwBtn) savePwBtn.disabled = false;
+      document.getElementById("admin-owner-email-label").innerText = "Owner Password Session";
+      const initialWarn = document.getElementById("admin-initial-pw-warning");
+      if (initialWarn) {
+        initialWarn.style.display = adminRequiresPasswordChange ? "block" : "none";
+      }
 
-      // Start real-time admin listener on all content (published + drafts)
       listenToAdminLiveContent();
       listenToAdminLiveEpisodes();
       listenToAdminBhootAudio();
       listenToAdminSportsZone();
       loadAdminAuditLogs();
+      startAdminSessionMonitor();
     }
 
-    function executeOwnerGoogleSignIn() {
-      const provider = new firebase.auth.GoogleAuthProvider();
-      auth.signInWithPopup(provider)
-        .then(result => {
-          const user = result.user;
-          if (!isVerifiedOwner(user.email, user.emailVerified)) {
-            auth.signOut();
-            showAdminGate(`Access Denied: Account '${user.email}' is not authorized as GUDDI Owner. Attempt has been recorded.`);
-          } else {
-            db.collection("audit_logs").add({
-              logId: `log_${Date.now()}`,
-              adminId: user.uid,
-              adminEmail: user.email,
-              action: "OWNER_VAULT_LOGIN",
-              details: "Owner authenticated into Unified Administration Vault.",
-              createdAt: firebase.firestore.FieldValue.serverTimestamp()
-            }).catch(() => {});
+    async function executeOwnerPasswordSignIn(event) {
+      if (event) event.preventDefault();
+      const input = document.getElementById("admin-login-password-input");
+      const btn = document.getElementById("admin-login-submit-btn");
+      const password = input ? input.value : "";
+
+      if (!password) {
+        showAdminGate("Please enter the admin password.");
+        return;
+      }
+
+      if (btn) btn.disabled = true;
+      showAdminGate("", "");
+
+      try {
+        const result = await callAdminAuthBackend("LOGIN", { password });
+        if (!result.ok) {
+          showAdminGate(result.data.error || "Incorrect admin password. Access denied.");
+          return;
+        }
+        const customToken = result.data.firebaseCustomToken;
+        if (!result.data.sessionToken || !customToken) {
+          showAdminGate("Invalid authentication response from backend.");
+          return;
+        }
+
+        await auth.signInWithCustomToken(customToken);
+        adminSessionToken = result.data.sessionToken;
+        adminSessionExpiresAtMs = Number(result.data.expiresAtMs || 0);
+        adminRequiresPasswordChange = Boolean(result.data.requiresPasswordChange);
+        if (input) input.value = "";
+        showAdminWorkspace();
+      } catch (_) {
+        clearAdminSessionMemory();
+        showAdminGate("Unable to connect to the admin authentication server. Please try again.");
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    function setAdminPasswordFeedback(message, isError = false) {
+      const box = document.getElementById("admin-pw-feedback");
+      if (!box) return;
+      if (!message) {
+        box.style.display = "none";
+        return;
+      }
+      box.innerText = message;
+      box.style.display = "block";
+      if (isError) {
+        box.style.background = "rgba(239,68,68,0.15)";
+        box.style.border = "1px solid #EF4444";
+        box.style.color = "#FCA5A5";
+      } else {
+        box.style.background = "rgba(34,197,94,0.14)";
+        box.style.border = "1px solid rgba(74,222,128,0.5)";
+        box.style.color = "#DCFCE7";
+      }
+    }
+
+    async function submitAdminPasswordChange(event) {
+      if (event) event.preventDefault();
+      if (isAdminPreviewMode) {
+        setAdminPasswordFeedback("Read-Only Preview Mode: password changes are disabled.", true);
+        return;
+      }
+      const curInput = document.getElementById("admin-current-password-input");
+      const newInput = document.getElementById("admin-new-password-input");
+      const confInput = document.getElementById("admin-confirm-password-input");
+      const btn = document.getElementById("admin-save-password-btn");
+
+      const currentPassword = curInput ? curInput.value : "";
+      const newPassword = newInput ? newInput.value : "";
+      const confirmPassword = confInput ? confInput.value : "";
+
+      if (!currentPassword) {
+        setAdminPasswordFeedback("Current password is required.", true);
+        return;
+      }
+      if (newPassword.length < 8) {
+        setAdminPasswordFeedback("New password must be at least 8 characters long.", true);
+        return;
+      }
+      if (newPassword.length > 128) {
+        setAdminPasswordFeedback("New password must be 128 characters or fewer.", true);
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        setAdminPasswordFeedback("New password and confirmation do not match.", true);
+        return;
+      }
+      if (newPassword === currentPassword) {
+        setAdminPasswordFeedback("New password must be different from the current password.", true);
+        return;
+      }
+      if (!adminSessionToken) {
+        forceLockAdminGate("Your admin session has expired. Please sign in again.");
+        return;
+      }
+
+      if (btn) btn.disabled = true;
+      setAdminPasswordFeedback("", false);
+
+      try {
+        const result = await callAdminAuthBackend(
+          "CHANGE_PASSWORD",
+          { currentPassword, newPassword, confirmPassword },
+          adminSessionToken
+        );
+        if (!result.ok) {
+          if (result.status === 401 && String(result.data.error || "").toLowerCase().includes("session")) {
+            forceLockAdminGate(result.data.error);
+            return;
           }
-        })
-        .catch(err => {
-          showAdminGate(`Google Authentication failed: ${err.message}`);
-        });
+          setAdminPasswordFeedback(result.data.error || "Could not update admin password.", true);
+          return;
+        }
+        if (curInput) curInput.value = "";
+        if (newInput) newInput.value = "";
+        if (confInput) confInput.value = "";
+        forceLockAdminGate(
+          "",
+          result.data.message || "Admin password updated. Please sign in again with your new password."
+        );
+      } catch (_) {
+        setAdminPasswordFeedback("Unable to connect to the authentication server. Please try again.", true);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
     }
 
-    function executeOwnerSignOut() {
-      auth.signOut().then(() => {
+    async function executeOwnerSignOut() {
+      if (isAdminPreviewMode) {
+        isAdminPreviewMode = false;
+        clearAdminSessionMemory();
+        stopAdminLiveListeners();
+        returnToPublicSite();
+        return;
+      }
+      const token = adminSessionToken;
+      clearAdminSessionMemory();
+      stopAdminLiveListeners();
+      if (token) {
+        try {
+          await callAdminAuthBackend("LOGOUT", {}, token);
+        } catch (_) {}
+      }
+      auth.signOut().finally(() => {
         returnToPublicSite();
       });
     }
@@ -4419,7 +4784,8 @@
         ads: "Advertising Configuration",
         logs: "Security Audit Trail",
         support: "Official Channels & Help",
-        staff: "Staff & Payroll Management"
+        staff: "Staff & Payroll Management",
+        security: "Security & Admin Password"
       };
       document.getElementById("admin-current-section-title").innerText = titleMap[tabKey] || "Admin Control";
     }

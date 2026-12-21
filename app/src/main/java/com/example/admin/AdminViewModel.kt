@@ -26,11 +26,13 @@ enum class AdminSection(val label: String) {
     USERS("Users & Logs"),
     TELEGRAM("Telegram"),
     STAFF_MANAGEMENT("Staff & Salary"),
-    EMPLOYEE_APPLICATIONS("Job Applications")
+    EMPLOYEE_APPLICATIONS("Job Applications"),
+    SECURITY("Security")
 }
 
 data class AdminUiState(
     val isAdminAuthorized: Boolean = false,
+    val isReadOnlyPreview: Boolean = false,
     val isCheckingAuth: Boolean = true,
     val activeSection: AdminSection = AdminSection.DASHBOARD,
     val employeeApplications: List<com.example.staff.EmployeeApplication> = emptyList(),
@@ -77,7 +79,10 @@ data class AdminUiState(
     val successMessage: String? = null
 )
 
-class AdminViewModel(private val repository: AdminRepository) : ViewModel() {
+class AdminViewModel(
+    private val repository: AdminRepository,
+    private val isPreviewMode: Boolean = false
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AdminUiState())
     val uiState: StateFlow<AdminUiState> = _uiState.asStateFlow()
@@ -88,11 +93,31 @@ class AdminViewModel(private val repository: AdminRepository) : ViewModel() {
 
     fun checkAdminSession() {
         viewModelScope.launch {
+            if (isPreviewMode) {
+                _uiState.update {
+                    it.copy(
+                        isAdminAuthorized = true,
+                        isReadOnlyPreview = true,
+                        isCheckingAuth = false,
+                        isLoading = true,
+                        errorMessage = null
+                    )
+                }
+                val publicContent = repository.getPublicContentForPreview()
+                _uiState.update {
+                    it.copy(
+                        contentList = publicContent,
+                        isLoading = false
+                    )
+                }
+                return@launch
+            }
             _uiState.update { it.copy(isCheckingAuth = true, errorMessage = null) }
             val isAuthorized = repository.verifyAdminAccess()
             _uiState.update {
                 it.copy(
                     isAdminAuthorized = isAuthorized,
+                    isReadOnlyPreview = false,
                     isCheckingAuth = false
                 )
             }
@@ -104,6 +129,9 @@ class AdminViewModel(private val repository: AdminRepository) : ViewModel() {
 
     fun selectSection(section: AdminSection) {
         _uiState.update { it.copy(activeSection = section, errorMessage = null, successMessage = null) }
+        if (isPreviewMode) {
+            return
+        }
         when (section) {
             AdminSection.DASHBOARD, AdminSection.CONTENT -> loadContent()
             AdminSection.SERIES -> loadSeriesAndEpisodes()
@@ -120,6 +148,7 @@ class AdminViewModel(private val repository: AdminRepository) : ViewModel() {
             AdminSection.TELEGRAM -> loadTelegramDashboardData()
             AdminSection.STAFF_MANAGEMENT -> Unit
             AdminSection.EMPLOYEE_APPLICATIONS -> loadEmployeeApplications()
+            AdminSection.SECURITY -> Unit
         }
     }
 

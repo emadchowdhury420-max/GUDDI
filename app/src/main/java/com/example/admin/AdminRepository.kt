@@ -73,6 +73,21 @@ class AdminRepository(
         }
     }
 
+    suspend fun getPublicContentForPreview(): List<AdminContentModel> {
+        return try {
+            val snapshot = firestore.collection("content")
+                .whereEqualTo("isPublished", true)
+                .get()
+                .await()
+            snapshot.documents.mapNotNull { AdminContentModel.fromSnapshot(it) }
+                .sortedByDescending { it.createdAt?.seconds ?: 0L }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
     suspend fun saveContent(item: AdminContentModel): Result<String> {
         var path = "content"
         return try {

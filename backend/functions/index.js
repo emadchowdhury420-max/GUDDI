@@ -25,6 +25,10 @@ const {
   TelegramService,
   redactBotToken,
 } = require("./telegramPublisher");
+const {
+  AdminAuthService,
+  getAllowedOrigins,
+} = require("./adminAuth");
 
 admin.initializeApp();
 
@@ -51,6 +55,7 @@ const ADVERTICA_API_TOKEN = defineSecret("ADVERTICA_API_TOKEN");
 const ADVERTICA_REPORT_ID = defineSecret("ADVERTICA_REPORT_ID");
 const ADSTERRA_API_TOKEN = defineSecret("ADSTERRA_API_TOKEN");
 const TELEGRAM_BOT_TOKEN = defineSecret("TELEGRAM_BOT_TOKEN");
+const ADMIN_INITIAL_PASSWORD = defineSecret("ADMIN_INITIAL_PASSWORD");
 
 const ALLOWED_PROVIDERS = new Set(["START_IO", "ADVERTICA", "ADSTERRA"]);
 const ALLOWED_PLACEMENTS = new Set([
@@ -94,6 +99,18 @@ async function verifyAuthorizedAdmin(req, db) {
   const idToken = authHeader.slice(7).trim();
   const decoded = await admin.auth().verifyIdToken(idToken);
   if (decoded.admin === true) {
+    if (decoded.adminSessionId) {
+      const authService = buildAdminAuthService(db);
+      const sessionActive = await authService.verifyCustomTokenSession({
+        adminSessionId: decoded.adminSessionId,
+        adminAuthVersion: decoded.adminAuthVersion,
+      });
+      if (!sessionActive) {
+        const err = new Error("Admin session expired or invalidated. Please sign in again.");
+        err.statusCode = 401;
+        throw err;
+      }
+    }
     return decoded;
   }
   if (isVerifiedOwnerToken(decoded)) {
@@ -818,4 +835,122 @@ exports.onTelegramEpisodeWritten = onDocumentWritten(
     }
   }
 );
+
+function resolveInitialAdminPassword() {
+  try {
+    return String(process.env.ADMIN_INITIAL_PASSWORD || ADMIN_INITIAL_PASSWORD.value() || "");
+  } catch {
+    return String(process.env.ADMIN_INITIAL_PASSWORD || "");
+  }
+}
+
+function buildAdminAuthService(db) {
+  return new AdminAuthService({
+    db,
+    authAdmin: admin.auth(),
+    initialPasswordProvider: resolveInitialAdminPassword,
+    serverTimestampFn: () => FieldValue.serverTimestamp(),
+  });
+}
+
+function applyAdminAuthCors(req, res) {
+  const origin = String(req.headers.origin || "").trim();
+  const allowed = getAllowedOrigins();
+  if (origin && allowed.has(origin)) {
+    res.set("Access-Control-Allow-Origin", origin);
+    res.set("Vary", "Origin");
+    res.set("Access-Control-Allow-Methods", "POST, OPTIONS");
+    res.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
+    res.set("Access-Control-Max-Age", "3600");
+    return true;
+  }
+  // Native Android requests send no Origin header; allow them.
+  return !origin;
+}
+
+exports.adminAuth = onRequest(
+  {
+    region: "asia-southeast1",
+    secrets: [ADMIN_INITIAL_PASSWORD],
+  },
+  async (req, res) => {
+    const corsOk = applyAdminAuthCors(req, res);
+    if (req.method === "OPTIONS") {
+      res.status(corsOk ? 204 : 403).send("");
+      return;
+    }
+    if (!corsOk) {
+      res.status(403).json({ ok: false, error: "Origin not allowed." });
+      return;
+    }
+    if (req.method !== "POST") {
+      res.status(405).json({ ok: false, error: "Method not allowed. Use POST." });
+      return;
+    }
+
+    res.set("Cache-Control", "no-store");
+    const db = getFirestore(admin.app(), DATABASE_ID);
+    const service = buildAdminAuthService(db);
+
+    try {
+      const body = req.body && typeof req.body === "object" ? req.body : {};
+      const action = String(body.action || "").trim().toUpperCase();
+      const platform = String(body.platform || "UNKNOWN");
+      const authHeader = String(req.headers.authorization || "");
+      const bearerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+      const sessionToken = bearerToken || (typeof body.sessionToken === "string" ? body.sessionToken.trim() : "");
+
+      if (action === "STATUS") {
+        const status = await service.getStatus();
+        res.status(200).json(status);
+        return;
+      }
+
+      if (action === "LOGIN") {
+        const result = await service.login({
+          password: typeof body.password === "string" ? body.password : "",
+          callerBucket: hashCallerBucket(req, "ip"),
+          platform,
+        });
+        res.status(200).json(result);
+        return;
+      }
+
+      if (action === "VERIFY_SESSION") {
+        const result = await service.verifySession({ sessionToken });
+        res.status(200).json(result);
+        return;
+      }
+
+      if (action === "CHANGE_PASSWORD") {
+        const result = await service.changePassword({
+          sessionToken,
+          currentPassword: typeof body.currentPassword === "string" ? body.currentPassword : "",
+          newPassword: typeof body.newPassword === "string" ? body.newPassword : "",
+          confirmPassword: typeof body.confirmPassword === "string" ? body.confirmPassword : "",
+          platform,
+        });
+        res.status(200).json(result);
+        return;
+      }
+
+      if (action === "LOGOUT") {
+        const result = await service.logout({ sessionToken, platform });
+        res.status(200).json(result);
+        return;
+      }
+
+      res.status(400).json({ ok: false, error: "Unsupported admin authentication action." });
+    } catch (err) {
+      const status = Number(err?.statusCode) || 500;
+      // Never echo request payloads or credentials in error responses.
+      const safeMsg =
+        status >= 500
+          ? String(err?.message || "Authentication service error.").slice(0, 200)
+          : String(err?.message || "Authentication request rejected.").slice(0, 200);
+      res.status(status).json({ ok: false, error: safeMsg });
+    }
+  }
+);
+
 

@@ -84,14 +84,19 @@ fun AdminPanelScreen(
     currentUserId: String,
     onClose: () -> Unit,
     onExitAdmin: () -> Unit = onClose,
+    onPasswordChanged: (String) -> Unit = { onExitAdmin() },
+    isReadOnlyPreview: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val viewModel: AdminViewModel = viewModel(
-        key = "admin_$currentUserId",
+        key = if (isReadOnlyPreview) "admin_preview_$currentUserId" else "admin_$currentUserId",
         factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY]) as Application
-                AdminViewModel(AdminRepository(FirestoreProvider.getDatabase(app)))
+                AdminViewModel(
+                    repository = AdminRepository(FirestoreProvider.getDatabase(app)),
+                    isPreviewMode = isReadOnlyPreview
+                )
             }
         }
     )
@@ -100,8 +105,8 @@ fun AdminPanelScreen(
     val staffViewModel: com.example.staff.StaffViewModel = viewModel()
     val staffState by staffViewModel.uiState.collectAsStateWithLifecycle()
 
-    LaunchedEffect(state.isAdminAuthorized, state.activeSection) {
-        if (state.isAdminAuthorized && state.activeSection == AdminSection.STAFF_MANAGEMENT) {
+    LaunchedEffect(state.isAdminAuthorized, state.isReadOnlyPreview, state.activeSection) {
+        if (state.isAdminAuthorized && !state.isReadOnlyPreview && state.activeSection == AdminSection.STAFF_MANAGEMENT) {
             staffViewModel.ensureLoaded(currentUserId, includeAdminAuditLogs = true)
         }
     }
@@ -156,7 +161,7 @@ fun AdminPanelScreen(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Only verified administrators (${OwnerAccounts.PRIMARY_OWNER_EMAIL}, ${OwnerAccounts.SECONDARY_OWNER_EMAIL}, or authorized admin_users records) can access the GUDDI CMS.",
+                    text = "This private panel requires an active administrator password session.",
                     fontFamily = OutfitFontFamily,
                     fontSize = 13.sp,
                     color = GuddiTextSecondary,
@@ -198,7 +203,7 @@ fun AdminPanelScreen(
                             modifier = Modifier.testTag("admin_exit_session_btn")
                         ) {
                             Text(
-                                text = "EXIT ADMIN",
+                                text = if (state.isReadOnlyPreview) "EXIT PREVIEW" else "EXIT ADMIN",
                                 fontFamily = OutfitFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp,
@@ -208,6 +213,33 @@ fun AdminPanelScreen(
                         IconButton(onClick = onClose) {
                             Icon(Icons.Default.Close, contentDescription = "Close Admin", tint = Color.White)
                         }
+                    }
+                }
+
+                if (state.isReadOnlyPreview) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF332200))
+                            .border(0.5.dp, Color(0xFFF59E0B).copy(alpha = 0.5f))
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                            .testTag("admin_readonly_preview_banner"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Visibility,
+                            contentDescription = null,
+                            tint = Color(0xFFFBBF24),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "READ-ONLY PREVIEW — Viewing Admin UI only. Uploads, edits, and deletes are disabled.",
+                            fontFamily = OutfitFontFamily,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFFFEF3C7)
+                        )
                     }
                 }
 
@@ -392,10 +424,14 @@ fun AdminPanelScreen(
                             onApprove = viewModel::approveEmployeeApplication,
                             onReject = viewModel::rejectEmployeeApplication
                         )
+                        AdminSection.SECURITY -> AdminChangePasswordSection(
+                            onPasswordChanged = onPasswordChanged,
+                            isReadOnlyPreview = state.isReadOnlyPreview
+                        )
                     }
 
-                    // Contextual Add FAB
-                    if (state.activeSection in listOf(AdminSection.CONTENT, AdminSection.TAXONOMIES, AdminSection.BANNERS)) {
+                    // Contextual Add FAB (hidden in Read-Only Preview Mode)
+                    if (!state.isReadOnlyPreview && state.activeSection in listOf(AdminSection.CONTENT, AdminSection.TAXONOMIES, AdminSection.BANNERS)) {
                         FloatingActionButton(
                             onClick = {
                                 when (state.activeSection) {

@@ -75,8 +75,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.admin.AdminAuthClient
+import com.example.admin.AdminAuthResult
 import com.example.admin.AdminPanelScreen
+import com.example.admin.AdminPasswordLoginDialog
 import com.example.admin.OwnerAccounts
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.tasks.await
 import com.example.ads.AdEligibilityState
 import com.example.ads.AdSettingsConfig
 import com.example.auth.AuthRepository
@@ -380,6 +385,9 @@ private fun GuddiMainShell(
     var showCastDialog by remember { mutableStateOf(false) }
     var showBrandHubModal by remember { mutableStateOf(false) }
     var showAdminPanel by remember { mutableStateOf(false) }
+    var showAdminPasswordDialog by remember { mutableStateOf(false) }
+    var isAdminPreviewMode by remember { mutableStateOf(false) }
+    var adminLoginNotice by remember { mutableStateOf<String?>(null) }
     var showProfileModal by remember { mutableStateOf(false) }
     var showLibraryModal by remember { mutableStateOf(false) }
     var devicesSettingsModalTab by remember { mutableStateOf<Int?>(null) }
@@ -413,24 +421,61 @@ private fun GuddiMainShell(
     val supportGuestId = remember(context) { com.example.support.SupportClientIdStore(context).getOrCreateClientId() }
     val supportUserId = firebaseUser?.uid ?: supportGuestId
 
-    var isVerifiedAdminUser by remember(firebaseUser?.uid) { mutableStateOf(OwnerAccounts.isVerifiedOwner(firebaseUser)) }
-    var isVerifyingAdminAccess by remember(firebaseUser?.uid) { mutableStateOf(false) }
-    LaunchedEffect(firebaseUser?.uid, currentEmail, firebaseUser?.isEmailVerified) {
-        if (firebaseUser == null) {
+    var isVerifiedAdminUser by remember {
+        mutableStateOf(
+            AdminAuthClient.currentSession?.let { !it.isExpired() } == true
+        )
+    }
+    var isVerifyingAdminAccess by remember { mutableStateOf(false) }
+    LaunchedEffect(firebaseUser?.uid) {
+        val activeSession = AdminAuthClient.currentSession
+        if (firebaseUser == null || activeSession == null || activeSession.isExpired()) {
+            if (activeSession?.isExpired() == true) {
+                AdminAuthClient.clearSession()
+            }
             isVerifiedAdminUser = false
             isVerifyingAdminAccess = false
-        } else if (OwnerAccounts.isVerifiedOwner(firebaseUser)) {
-            isVerifiedAdminUser = true
-            isVerifyingAdminAccess = false
-            adminRepo.verifyAdminAccess()
         } else {
             isVerifyingAdminAccess = true
-            isVerifiedAdminUser = adminRepo.verifyAdminAccess()
+            val backendValid = AdminAuthClient.verifySession(activeSession.sessionToken)
+            val ruleAuthorized = if (backendValid is AdminAuthResult.Success && backendValid.data) {
+                adminRepo.verifyAdminAccess()
+            } else {
+                false
+            }
+            isVerifiedAdminUser = ruleAuthorized
             isVerifyingAdminAccess = false
         }
     }
 
     val isCurrentUserAdmin = isVerifiedAdminUser
+
+    // Periodically validate expiring admin session & detect password changes from Web.
+    LaunchedEffect(showAdminPanel, isCurrentUserAdmin) {
+        while (showAdminPanel && isCurrentUserAdmin) {
+            val session = AdminAuthClient.currentSession
+            if (session == null || session.isExpired()) {
+                AdminAuthClient.clearSession()
+                runCatching { FirebaseAuth.getInstance().signOut() }
+                isVerifiedAdminUser = false
+                showAdminPanel = false
+                adminLoginNotice = "Your admin session expired. Please enter your password to continue."
+                showAdminPasswordDialog = true
+                break
+            }
+            delay(60_000L)
+            val check = AdminAuthClient.verifySession(session.sessionToken)
+            if (check is AdminAuthResult.Failure && check.httpCode == 401) {
+                AdminAuthClient.clearSession()
+                runCatching { FirebaseAuth.getInstance().signOut() }
+                isVerifiedAdminUser = false
+                showAdminPanel = false
+                adminLoginNotice = check.message.ifBlank { "Admin session ended. Please sign in again." }
+                showAdminPasswordDialog = true
+                break
+            }
+        }
+    }
 
     val sanitizedStaffIdForUser = remember(userId) {
         userId?.let { "staff_${it.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(12)}" }
@@ -445,8 +490,8 @@ private fun GuddiMainShell(
     }
     val isCurrentStaff = currentStaffMember != null && !isCurrentUserAdmin
 
-    LaunchedEffect(isCurrentUserAdmin, isVerifyingAdminAccess, showAdminPanel) {
-        if (!isVerifyingAdminAccess && !isCurrentUserAdmin && showAdminPanel) {
+    LaunchedEffect(isCurrentUserAdmin, isAdminPreviewMode, isVerifyingAdminAccess, showAdminPanel) {
+        if (!isVerifyingAdminAccess && !isCurrentUserAdmin && !isAdminPreviewMode && showAdminPanel) {
             showAdminPanel = false
         }
     }
@@ -847,51 +892,25 @@ private fun GuddiMainShell(
     }
 
     val openAdminPanel: () -> Unit = {
-        if (isCurrentUserAdmin) {
-            showAdminPanel = true
-        } else {
-            val activity = context.findActivity()
-            if (activity != null) {
-                scope.launch {
-                    val authRepo = AuthRepository(context)
-                    val signInRes = authRepo.signInWithGoogleInteractive(activity)
-                    signInRes.onSuccess { result ->
-                        val signedInUser = result.user
-                        val hasGoogleProvider = signedInUser.providerData.any {
-                            it.providerId == com.google.firebase.auth.GoogleAuthProvider.PROVIDER_ID
-                        }
-                        val isEmailVerified = if (signedInUser.isEmailVerified || hasGoogleProvider) {
-                            true
-                        } else {
-                            authRepo.ensureEmailVerifiedOrSendLink(signedInUser).getOrNull() ?: false
-                        }
-                        if (!isEmailVerified) {
-                            authRepo.signOut()
-                            snackbarHostState.showSnackbar("Email verification required before accessing Owner Admin.")
-                            return@onSuccess
-                        }
-                        if (OwnerAccounts.isVerifiedOwner(signedInUser)) {
-                            isVerifyingAdminAccess = false
-                            isVerifiedAdminUser = true
-                            showAdminPanel = true
-                            scope.launch {
-                                runCatching { adminRepo.verifyAdminAccess() }
-                                runCatching { authRepo.loadOrCreateUserProfile(signedInUser) }
-                            }
-                            snackbarHostState.showSnackbar("Owner authentication verified. Welcome, Emad Chowdhury.")
-                        } else {
-                            authRepo.signOut()
-                            isVerifyingAdminAccess = false
-                            isVerifiedAdminUser = false
-                            snackbarHostState.showSnackbar("Access denied: Account is not an authorized GUDDI Owner.")
-                        }
-                    }.onFailure { err ->
-                        if (err !is GoogleSignInCancelledException) {
-                            snackbarHostState.showSnackbar("Owner authentication failed: ${err.localizedMessage ?: "Unknown error"}")
-                        }
-                    }
+        val activeSession = AdminAuthClient.currentSession
+        if (isCurrentUserAdmin && activeSession != null && !activeSession.isExpired()) {
+            scope.launch {
+                val verified = AdminAuthClient.verifySession(activeSession.sessionToken)
+                if (verified is AdminAuthResult.Success && verified.data) {
+                    showAdminPanel = true
+                } else {
+                    AdminAuthClient.clearSession()
+                    runCatching { FirebaseAuth.getInstance().signOut() }
+                    isVerifiedAdminUser = false
+                    adminLoginNotice = "Admin session expired. Please enter your password."
+                    showAdminPasswordDialog = true
                 }
             }
+        } else {
+            AdminAuthClient.clearSession()
+            isVerifiedAdminUser = false
+            adminLoginNotice = null
+            showAdminPasswordDialog = true
         }
     }
 
@@ -1321,19 +1340,93 @@ private fun GuddiMainShell(
         )
     }
 
-    if (showAdminPanel && userId != null) {
-        when {
-            isCurrentUserAdmin -> {
-                AdminPanelScreen(
-                    currentUserId = userId,
-                    onClose = { showAdminPanel = false },
-                    onExitAdmin = {
-                        FirebaseAuth.getInstance().signOut()
+    if (showAdminPasswordDialog) {
+        AdminPasswordLoginDialog(
+            initialNotice = adminLoginNotice,
+            onAuthenticated = { session ->
+                scope.launch {
+                    isVerifyingAdminAccess = true
+                    runCatching {
+                        FirebaseAuth.getInstance()
+                            .signInWithCustomToken(session.firebaseCustomToken)
+                            .await()
+                    }.onSuccess {
+                        adminLoginNotice = null
+                        showAdminPasswordDialog = false
+                        isVerifiedAdminUser = true
+                        isVerifyingAdminAccess = false
+                        showAdminPanel = true
+                        snackbarHostState.showSnackbar(
+                            if (session.requiresPasswordChange) {
+                                "Admin unlocked. Please change the initial password in Security."
+                            } else {
+                                "Owner Admin Panel unlocked."
+                            }
+                        )
+                    }.onFailure { err ->
+                        AdminAuthClient.clearSession()
                         isVerifiedAdminUser = false
                         isVerifyingAdminAccess = false
+                        adminLoginNotice = null
+                        snackbarHostState.showSnackbar(
+                            "Could not establish secure admin session: ${err.localizedMessage ?: "Unknown error"}"
+                        )
+                    }
+                }
+            },
+            onOpenReadOnlyPreview = {
+                adminLoginNotice = null
+                showAdminPasswordDialog = false
+                isAdminPreviewMode = true
+                showAdminPanel = true
+            },
+            onDismiss = {
+                showAdminPasswordDialog = false
+                adminLoginNotice = null
+            }
+        )
+    }
+
+    if (showAdminPanel && (isCurrentUserAdmin || isAdminPreviewMode)) {
+        when {
+            isCurrentUserAdmin || isAdminPreviewMode -> {
+                val previewOnly = isAdminPreviewMode && !isCurrentUserAdmin
+                AdminPanelScreen(
+                    currentUserId = userId ?: "preview_guest",
+                    isReadOnlyPreview = previewOnly,
+                    onClose = {
                         showAdminPanel = false
+                        isAdminPreviewMode = false
+                    },
+                    onExitAdmin = {
+                        if (previewOnly) {
+                            showAdminPanel = false
+                            isAdminPreviewMode = false
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Exited Read-Only Admin Preview.")
+                            }
+                        } else {
+                            val token = AdminAuthClient.currentSession?.sessionToken
+                            scope.launch {
+                                AdminAuthClient.logout(token)
+                                runCatching { FirebaseAuth.getInstance().signOut() }
+                                isVerifiedAdminUser = false
+                                isVerifyingAdminAccess = false
+                                isAdminPreviewMode = false
+                                showAdminPanel = false
+                                snackbarHostState.showSnackbar("Exited Owner Admin session.")
+                            }
+                        }
+                    },
+                    onPasswordChanged = { message ->
                         scope.launch {
-                            snackbarHostState.showSnackbar("Exited Owner Admin session.")
+                            runCatching { FirebaseAuth.getInstance().signOut() }
+                            isVerifiedAdminUser = false
+                            isVerifyingAdminAccess = false
+                            isAdminPreviewMode = false
+                            showAdminPanel = false
+                            adminLoginNotice = message
+                            showAdminPasswordDialog = true
                         }
                     }
                 )
