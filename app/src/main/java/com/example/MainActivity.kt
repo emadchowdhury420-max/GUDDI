@@ -356,6 +356,9 @@ private fun GuddiMainShell(
     val supportRepo = remember { com.example.support.SupportRepository(context) }
     val downloadManager = remember { GuddiDownloadManager.getInstance(context) }
     val notificationRepo = remember { NotificationRepository(context) }
+    val bhootAudioRepo = remember { com.example.audio.BhootAudioRepository(context) }
+    val bhootPlayerManager = remember { com.example.audio.BhootAudioPlayerManager.getInstance(context) }
+    val sportsRepo = remember { com.example.sports.SportsRepository(context) }
 
     // Android 13+ POST_NOTIFICATIONS runtime permission launcher
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -383,6 +386,15 @@ private fun GuddiMainShell(
     var supportLegalModalTab by remember { mutableStateOf<Int?>(null) }
     var showNotificationsModal by remember { mutableStateOf(false) }
     var showStaffPortalModal by remember { mutableStateOf(false) }
+    var showBhootAudioHub by remember { mutableStateOf(false) }
+    var showSportsZoneHub by remember { mutableStateOf(false) }
+    var sportsHubInitialSport by remember { mutableStateOf(com.example.sports.SportCategory.FOOTBALL) }
+    var sportsHubInitialTab by remember { mutableStateOf(com.example.sports.SportsSubTab.LIVE) }
+    var activeSportsPlayerTitle by remember { mutableStateOf<String?>(null) }
+    var activeSportsPlayerBadge by remember { mutableStateOf("LIVE") }
+    var activeSportsPlayerPoster by remember { mutableStateOf("") }
+    var activeSportsPlayerContentId by remember { mutableStateOf("") }
+    var activeSportsPlayerServers by remember { mutableStateOf<List<com.example.sports.SportsStreamServer>>(emptyList()) }
     var activeStaffRole by remember { mutableStateOf<String?>(null) }
     var activeStaffId by remember { mutableStateOf("") }
     var pendingPreWatchPlayback by remember { mutableStateOf<PendingPreWatchPlayback?>(null) }
@@ -467,6 +479,15 @@ private fun GuddiMainShell(
     val firestoreGenres by firestoreRepo.observeGenres()
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val firestoreLanguages by firestoreRepo.observeLanguages()
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val bhootStories by bhootAudioRepo.observePublishedStories()
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val bhootArtists by bhootAudioRepo.observeArtists()
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val audioPlaybackState by bhootPlayerManager.state.collectAsStateWithLifecycle()
+    val sportsMatches by sportsRepo.observeVisibleMatches()
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val sportsHighlights by sportsRepo.observeVisibleHighlights()
         .collectAsStateWithLifecycle(initialValue = emptyList())
 
     // Support config attaches for public community channels & Help/Support modal
@@ -886,12 +907,21 @@ private fun GuddiMainShell(
         containerColor = GuddiBackground,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            GuddiBottomNavigation(
-                selectedTab = currentTab,
-                onTabSelected = { newTab ->
-                    currentTab = newTab
-                }
-            )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                com.example.audio.BhootAudioMiniPlayer(
+                    state = audioPlaybackState,
+                    onTogglePlayPause = bhootPlayerManager::togglePlayPause,
+                    onSkipNext = { bhootPlayerManager.skipNext(autoAdvance = false) },
+                    onOpenHub = { showBhootAudioHub = true },
+                    onClose = bhootPlayerManager::stop
+                )
+                GuddiBottomNavigation(
+                    selectedTab = currentTab,
+                    onTabSelected = { newTab ->
+                        currentTab = newTab
+                    }
+                )
+            }
         }
     ) { innerPadding ->
         Box(
@@ -937,6 +967,32 @@ private fun GuddiMainShell(
                             continueWatchingMap = authData.continueWatchingMap,
                             adSettings = authData.adSettings,
                             adEligibility = authData.adEligibility,
+                            bhootStories = bhootStories,
+                            bhootArtists = bhootArtists,
+                            audioPlaybackState = audioPlaybackState,
+                            onPlayBhootStory = { story -> bhootPlayerManager.play(story, bhootStories) },
+                            onOpenBhootHub = { showBhootAudioHub = true },
+                            sportsMatches = sportsMatches,
+                            sportsHighlights = sportsHighlights,
+                            onOpenSportsHub = { sport, tab ->
+                                sportsHubInitialSport = sport
+                                sportsHubInitialTab = tab
+                                showSportsZoneHub = true
+                            },
+                            onWatchSportsLive = { match ->
+                                val servers = com.example.sports.SportsHelper.getOrderedActiveServers(match)
+                                if (servers.isNotEmpty()) {
+                                    activeSportsPlayerTitle = "${match.matchTitle} (LIVE)"
+                                    activeSportsPlayerBadge = "LIVE"
+                                    activeSportsPlayerPoster = match.matchBannerUrl.ifBlank { match.teamALogoUrl.ifBlank { match.teamBLogoUrl } }
+                                    activeSportsPlayerContentId = "sports_live_${match.matchId}"
+                                    activeSportsPlayerServers = servers
+                                } else {
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("No authorized live stream source linked for this match yet.")
+                                    }
+                                }
+                            },
                             onOpenAdminPanel = openAdminPanel
                         )
                     }
@@ -997,6 +1053,70 @@ private fun GuddiMainShell(
                 }
             }
         }
+    }
+
+    if (showBhootAudioHub) {
+        com.example.audio.BhootAudioHubModal(
+            stories = bhootStories,
+            artists = bhootArtists,
+            playbackState = audioPlaybackState,
+            onPlayStory = { story, queue -> bhootPlayerManager.play(story, queue) },
+            onTogglePlayPause = bhootPlayerManager::togglePlayPause,
+            onSeekTo = bhootPlayerManager::seekTo,
+            onSeekBy = bhootPlayerManager::seekBy,
+            onSkipNext = { bhootPlayerManager.skipNext(autoAdvance = false) },
+            onSkipPrevious = bhootPlayerManager::skipPrevious,
+            onDismiss = { showBhootAudioHub = false }
+        )
+    }
+
+    if (showSportsZoneHub) {
+        com.example.sports.SportsZoneHubModal(
+            matches = sportsMatches,
+            highlights = sportsHighlights,
+            initialSport = sportsHubInitialSport,
+            initialSubTab = sportsHubInitialTab,
+            onWatchLive = { match ->
+                val servers = com.example.sports.SportsHelper.getOrderedActiveServers(match)
+                if (servers.isNotEmpty()) {
+                    activeSportsPlayerTitle = "${match.matchTitle} (LIVE)"
+                    activeSportsPlayerBadge = "LIVE"
+                    activeSportsPlayerPoster = match.matchBannerUrl.ifBlank { match.teamALogoUrl.ifBlank { match.teamBLogoUrl } }
+                    activeSportsPlayerContentId = "sports_live_${match.matchId}"
+                    activeSportsPlayerServers = servers
+                } else {
+                    scope.launch {
+                        snackbarHostState.showSnackbar("No authorized live stream source linked for this match yet.")
+                    }
+                }
+            },
+            onWatchHighlight = { hl ->
+                val srv = com.example.sports.SportsHelper.getHighlightServer(hl)
+                if (srv != null) {
+                    activeSportsPlayerTitle = hl.title
+                    activeSportsPlayerBadge = "HIGHLIGHT"
+                    activeSportsPlayerPoster = hl.thumbnailUrl
+                    activeSportsPlayerContentId = "sports_hl_${hl.highlightId}"
+                    activeSportsPlayerServers = listOf(srv)
+                } else {
+                    scope.launch {
+                        snackbarHostState.showSnackbar("Authorized highlight video link is unavailable.")
+                    }
+                }
+            },
+            onDismiss = { showSportsZoneHub = false }
+        )
+    }
+
+    activeSportsPlayerTitle?.let { playerTitle ->
+        com.example.sports.SportsPlayerModal(
+            title = playerTitle,
+            badgeText = activeSportsPlayerBadge,
+            posterUrl = activeSportsPlayerPoster,
+            contentId = activeSportsPlayerContentId,
+            servers = activeSportsPlayerServers,
+            onDismiss = { activeSportsPlayerTitle = null }
+        )
     }
 
     // Content Details Sheet (Open access for all viewers)

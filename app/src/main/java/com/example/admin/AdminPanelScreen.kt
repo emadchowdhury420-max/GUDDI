@@ -297,6 +297,16 @@ fun AdminPanelScreen(
                             onEditEpisode = { editingEpisode = it },
                             onDeleteEpisode = viewModel::deleteEpisode
                         )
+                        AdminSection.BHOOT_AUDIO -> {
+                            val appContext = androidx.compose.ui.platform.LocalContext.current
+                            val bhootRepo = remember { com.example.audio.BhootAudioRepository(appContext) }
+                            AdminBhootAudioSection(repository = bhootRepo)
+                        }
+                        AdminSection.SPORTS_ZONE -> {
+                            val appContext = androidx.compose.ui.platform.LocalContext.current
+                            val sportsRepo = remember { com.example.sports.SportsRepository(appContext) }
+                            AdminSportsZoneSection(repository = sportsRepo)
+                        }
                         AdminSection.TAXONOMIES -> TaxonomiesSection(
                             activeCollection = state.activeTaxonomyCollection,
                             items = state.taxonomies,

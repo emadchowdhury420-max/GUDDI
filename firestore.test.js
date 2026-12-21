@@ -2392,3 +2392,178 @@ test("Telegram Automation collections: admin-only access, zero botToken storage,
     })
   );
 });
+
+test("Sports Zone sports_matches & sports_highlights: visible reads allowed login-free, hidden denied, admin-only CRUD with immutable createdAt", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@gmail.com",
+    email_verified: true,
+  }).firestore();
+  const verifiedAdminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const past = new Date(Date.now() - 5000);
+
+  const visibleMatch = {
+    matchId: "match_01",
+    sport: "FOOTBALL",
+    tournamentName: "Champions Cup",
+    teamAName: "Team Alpha",
+    teamALogoUrl: "https://example.com/a.png",
+    teamBName: "Team Beta",
+    teamBLogoUrl: "https://example.com/b.png",
+    matchBannerUrl: "https://example.com/banner.jpg",
+    scoreText: "1 - 0",
+    status: "LIVE",
+    startTimeEpochMs: Date.now() - 1800000,
+    venue: "National Stadium",
+    liveStreamUrl: "https://official.example/live.m3u8",
+    streamSourceLabel: "Server 1 HD",
+    streamServers: [
+      {
+        serverId: "srv_1",
+        label: "Server 1 HD",
+        url: "https://official.example/live.m3u8",
+        sourceType: "DIRECT",
+        priority: 1,
+        isEnabled: true,
+        embedAllowed: true,
+      },
+      {
+        serverId: "srv_2",
+        label: "Official Embed",
+        url: "https://official.example/embed/match_01",
+        sourceType: "EMBED",
+        priority: 2,
+        isEnabled: true,
+        embedAllowed: true,
+      },
+    ],
+    isVisible: true,
+    isFeatured: true,
+    createdAt: past,
+    updatedAt: past,
+  };
+
+  // Non-admin cannot create matches or highlights
+  await assertFails(aliceDb.collection("sports_matches").doc("match_01").set(visibleMatch));
+  await assertFails(
+    aliceDb.collection("sports_highlights").doc("hl_01").set({
+      highlightId: "hl_01",
+      sport: "CRICKET",
+      title: "Final Over Highlights",
+      videoUrl: "https://example.com/hl.mp4",
+      sourceType: "DIRECT",
+      embedAllowed: true,
+      durationSeconds: 320,
+      isVisible: true,
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+
+  // Admin creates visible + hidden matches and visible highlight
+  await assertSucceeds(verifiedAdminDb.collection("sports_matches").doc("match_01").set(visibleMatch));
+  await assertSucceeds(
+    verifiedAdminDb.collection("sports_matches").doc("match_hidden").set({
+      ...visibleMatch,
+      matchId: "match_hidden",
+      isVisible: false,
+    })
+  );
+
+  // Invalid streamServer sourceType and out-of-range priority rejected
+  await assertFails(
+    verifiedAdminDb.collection("sports_matches").doc("match_bad_type").set({
+      ...visibleMatch,
+      matchId: "match_bad_type",
+      streamServers: [
+        {
+          serverId: "srv_bad",
+          label: "Bad Server",
+          url: "https://official.example/live",
+          sourceType: "PIRATED",
+          priority: 1,
+          isEnabled: true,
+          embedAllowed: true,
+        },
+      ],
+    })
+  );
+  await assertFails(
+    verifiedAdminDb.collection("sports_matches").doc("match_bad_prio").set({
+      ...visibleMatch,
+      matchId: "match_bad_prio",
+      streamServers: [
+        {
+          serverId: "srv_bad",
+          label: "Bad Priority",
+          url: "https://official.example/live",
+          sourceType: "DIRECT",
+          priority: 150,
+          isEnabled: true,
+          embedAllowed: true,
+        },
+      ],
+    })
+  );
+
+  await assertSucceeds(
+    verifiedAdminDb.collection("sports_highlights").doc("hl_01").set({
+      highlightId: "hl_01",
+      sport: "CRICKET",
+      title: "Final Over Highlights",
+      tournamentName: "Premier Cup",
+      thumbnailUrl: "https://example.com/thumb.jpg",
+      videoUrl: "https://official.example/embed/hl_01",
+      sourceType: "EMBED",
+      embedAllowed: true,
+      durationSeconds: 320,
+      sourceLabel: "Official Channel",
+      isVisible: true,
+      isFeatured: false,
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+  await assertFails(
+    verifiedAdminDb.collection("sports_highlights").doc("hl_bad").set({
+      highlightId: "hl_bad",
+      sport: "CRICKET",
+      title: "Invalid Source Type",
+      videoUrl: "https://example.com/hl.mp4",
+      sourceType: "UNKNOWN_TYPE",
+      embedAllowed: true,
+      durationSeconds: 120,
+      isVisible: true,
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+
+  // Login-free viewers read visible items; hidden items denied
+  await assertSucceeds(unauthDb.collection("sports_matches").where("isVisible", "==", true).get());
+  await assertSucceeds(unauthDb.collection("sports_highlights").where("isVisible", "==", true).get());
+  await assertSucceeds(unauthDb.collection("sports_matches").doc("match_01").get());
+  await assertFails(aliceDb.collection("sports_matches").doc("match_hidden").get());
+  await assertSucceeds(verifiedAdminDb.collection("sports_matches").doc("match_hidden").get());
+
+  // Admin update preserves createdAt; tampering createdAt fails; delete succeeds
+  await assertFails(
+    verifiedAdminDb.collection("sports_matches").doc("match_01").update({
+      scoreText: "2 - 0",
+      createdAt: new Date(Date.now() - 1000),
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertSucceeds(
+    verifiedAdminDb.collection("sports_matches").doc("match_01").update({
+      scoreText: "2 - 0",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertSucceeds(verifiedAdminDb.collection("sports_matches").doc("match_hidden").delete());
+  await assertSucceeds(verifiedAdminDb.collection("sports_highlights").doc("hl_01").delete());
+});
+

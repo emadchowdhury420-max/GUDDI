@@ -96,6 +96,15 @@ fun HomeScreen(
     continueWatchingMap: Map<String, ContinueWatchingEntry> = emptyMap(),
     adSettings: AdSettingsConfig = AdSettingsConfig(),
     adEligibility: AdEligibilityState = AdEligibilityState(),
+    bhootStories: List<com.example.audio.BhootAudioStory> = emptyList(),
+    bhootArtists: List<com.example.audio.BhootArtist> = emptyList(),
+    audioPlaybackState: com.example.audio.BhootPlaybackState = com.example.audio.BhootPlaybackState(),
+    onPlayBhootStory: (com.example.audio.BhootAudioStory) -> Unit = {},
+    onOpenBhootHub: () -> Unit = {},
+    sportsMatches: List<com.example.sports.SportsMatch> = emptyList(),
+    sportsHighlights: List<com.example.sports.SportsHighlight> = emptyList(),
+    onOpenSportsHub: (com.example.sports.SportCategory, com.example.sports.SportsSubTab) -> Unit = { _, _ -> },
+    onWatchSportsLive: (com.example.sports.SportsMatch) -> Unit = {},
     onOpenAdminPanel: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -572,6 +581,18 @@ fun HomeScreen(
 
             item { Spacer(modifier = Modifier.height(12.dp)) }
 
+            // Bhoot.com Horror Audio Stories Section (Login-Free)
+            item(key = "bhoot_audio_stories_section") {
+                com.example.audio.BhootAudioHomeSection(
+                    stories = bhootStories,
+                    artists = bhootArtists,
+                    playbackState = audioPlaybackState,
+                    onPlayStory = onPlayBhootStory,
+                    onOpenHub = onOpenBhootHub
+                )
+                Spacer(modifier = Modifier.height(24.dp))
+            }
+
             // Genres Section (2-Column Grid -> filters directly into top 30 display area)
             item {
                 GuddiGenresSection(
@@ -599,6 +620,17 @@ fun HomeScreen(
             }
 
             item { Spacer(modifier = Modifier.height(28.dp)) }
+
+            // Independent Sports Zone (Football & Cricket • Login-Free, separate from Audio)
+            item(key = "guddi_sports_zone_section") {
+                com.example.sports.SportsZoneHomeSection(
+                    matches = sportsMatches,
+                    highlights = sportsHighlights,
+                    onOpenHub = onOpenSportsHub,
+                    onWatchLive = onWatchSportsLive
+                )
+                Spacer(modifier = Modifier.height(28.dp))
+            }
 
             // Official Telegram Channel & Community + FAQ Section
             item {

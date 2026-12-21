@@ -1341,6 +1341,299 @@
     }
     .dl-mini-btn:hover { background: #2B334D; }
     .dl-mini-btn.primary { background: #0088CC; border-color: #38bdf8; color: #FFF; }
+    /* Bhoot.com Horror Audio Section & Mini-Player */
+    .bhoot-banner-card {
+      background: linear-gradient(95deg, rgba(8,8,12,0.96) 0%, rgba(28,6,10,0.88) 55%, rgba(69,0,3,0.65) 100%),
+                  url('https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=1400&auto=format&fit=crop&q=80') center/cover no-repeat;
+      border: 1px solid rgba(229,9,20,0.45);
+      border-radius: 14px;
+      padding: 24px 28px;
+      margin-bottom: 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+    .bhoot-artist-row {
+      display: flex;
+      gap: 10px;
+      overflow-x: auto;
+      padding-bottom: 10px;
+      margin-bottom: 14px;
+    }
+    .bhoot-artist-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      color: #FFF;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .bhoot-artist-pill.active {
+      background: var(--accent-red);
+      border-color: var(--accent-red);
+    }
+    .bhoot-artist-pill img, .bhoot-artist-avatar-fallback {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      object-fit: cover;
+      background: #8E0006;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 800;
+      color: #FFF;
+    }
+    .bhoot-audio-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+      gap: 16px;
+    }
+    .bhoot-audio-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform 0.18s ease, border-color 0.18s ease;
+    }
+    .bhoot-audio-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--accent-red);
+    }
+    .bhoot-audio-card.playing {
+      border-color: var(--accent-red);
+      box-shadow: 0 0 0 1px rgba(229,9,20,0.45);
+    }
+    .bhoot-mini-player {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(760px, calc(100vw - 24px));
+      background: rgba(20, 10, 14, 0.96);
+      border: 1px solid rgba(229, 9, 20, 0.55);
+      border-radius: 14px;
+      padding: 10px 14px;
+      z-index: 950;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+      backdrop-filter: blur(12px);
+    }
+    .bhoot-mini-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .bhoot-mini-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .bhoot-ctrl-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: #1B1B24;
+      color: #FFF;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .bhoot-ctrl-btn.primary {
+      background: var(--accent-red);
+      border-color: var(--accent-red);
+    }
+
+    /* GUDDI SPORTS ZONE (INDEPENDENT BLACK / RED / WHITE) */
+    .sports-hero-card {
+      position: relative;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 24px;
+      border-radius: 16px;
+      border: 1px solid rgba(229, 9, 20, 0.35);
+      background: linear-gradient(125deg, #09090B 0%, #1C080A 55%, #09090B 100%);
+      margin-bottom: 18px;
+      overflow: hidden;
+    }
+    .sports-cat-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .sports-cat-btn {
+      flex: 1 1 160px;
+      max-width: 240px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 11px 18px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.14);
+      background: #141418;
+      color: #E2E8F0;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .sports-cat-btn.active {
+      background: var(--accent-red);
+      border-color: var(--accent-red);
+      color: #FFF;
+    }
+    .sports-subtab-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+    .sports-subtab-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: #121216;
+      color: #94A3B8;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .sports-subtab-btn.active {
+      background: rgba(229, 9, 20, 0.18);
+      border-color: var(--accent-red);
+      color: #FFF;
+    }
+    .sports-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 16px;
+    }
+    .sports-match-card {
+      background: #111115;
+      border: 1px solid rgba(255,255,255,0.09);
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .sports-match-card.live {
+      border-color: rgba(229, 9, 20, 0.72);
+      box-shadow: 0 0 0 1px rgba(229,9,20,0.18) inset;
+    }
+    .sports-live-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: var(--accent-red);
+      color: #FFF;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.6px;
+    }
+    .sports-live-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #FFF;
+      animation: sportsPulse 1.2s infinite ease-in-out;
+    }
+    @keyframes sportsPulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+    .sports-teams-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .sports-team-box {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .sports-team-logo {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 1px solid rgba(255,255,255,0.14);
+      background: #1B1B22;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-display);
+      font-size: 18px;
+      color: #FFF;
+    }
+    .sports-hl-card {
+      background: #111115;
+      border: 1px solid rgba(255,255,255,0.09);
+      border-radius: 14px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+    .sports-hl-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--accent-red);
+    }
+    .sports-hl-thumb {
+      position: relative;
+      height: 165px;
+      background: #1A1A20;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .sports-hl-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .sports-hl-duration {
+      position: absolute;
+      right: 8px;
+      bottom: 8px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: rgba(0,0,0,0.86);
+      color: #FFF;
+      font-size: 11px;
+      font-weight: 700;
+    }
   </style>
 </head>
 <body>
@@ -1364,6 +1657,8 @@
         <a onclick="filterByTab('movies')" id="nav-movies">Movies</a>
         <a onclick="filterByTab('series')" id="nav-series">Web Series</a>
         <a onclick="filterByTab('originals')" id="nav-originals">Originals</a>
+        <a onclick="filterByTab('audio')" id="nav-audio">Bhoot Audio</a>
+        <a onclick="filterByTab('sports')" id="nav-sports">Sports Zone</a>
       </nav>
 
       <div class="header-actions">
@@ -1476,6 +1771,72 @@
         <div class="media-grid" id="grid-series"></div>
       </section>
 
+      <!-- BHOOT.COM HORROR AUDIO STORIES SHELF (LOGIN-FREE) -->
+      <section class="section-shelf" id="shelf-audio">
+        <div class="shelf-header">
+          <div>
+            <h2 class="shelf-title">Bhoot.com Audio Stories</h2>
+            <div class="shelf-subtitle">Free midnight horror audio dramas &bull; No login required &bull; Live synced</div>
+          </div>
+        </div>
+        <div class="bhoot-banner-card">
+          <div>
+            <div style="display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:6px;background:rgba(229,9,20,0.2);border:1px solid rgba(229,9,20,0.5);font-size:11px;font-weight:700;color:#FFF;margin-bottom:8px;">
+              <span class="material-icons-round" style="font-size:14px;color:var(--accent-red);">graphic_eq</span>
+              <span>FREE AUDIO &bull; NO LOGIN REQUIRED</span>
+            </div>
+            <h3 style="font-family:var(--font-display);font-size:28px;color:#FFF;letter-spacing:1px;margin:0 0 4px;">MIDNIGHT HORROR SESSIONS</h3>
+            <p style="font-size:13px;color:#CBD5E1;margin:0;" id="bhoot-web-summary">Stream chilling Bengali &amp; Hindi horror audio stories directly on GUDDI.</p>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <button type="button" class="btn btn-primary" onclick="GuddiWebAudioPlayer.playFirst()" id="bhoot-web-listen-btn">
+              <span class="material-icons-round">headphones</span>
+              <span>Listen Now</span>
+            </button>
+          </div>
+        </div>
+        <div class="bhoot-artist-row" id="bhoot-artists-bar"></div>
+        <div class="bhoot-audio-grid" id="grid-audio"></div>
+      </section>
+
+      <!-- INDEPENDENT GUDDI SPORTS ZONE (FOOTBALL & CRICKET • LOGIN-FREE) -->
+      <section class="section-shelf" id="shelf-sports">
+        <div class="shelf-header">
+          <div>
+            <h2 class="shelf-title">GUDDI Sports Zone</h2>
+            <div class="shelf-subtitle">Football &amp; Cricket &bull; Live Matches, Upcoming Fixtures &amp; Authorized Highlights &bull; No login required</div>
+          </div>
+        </div>
+        <div class="sports-hero-card">
+          <div>
+            <div style="display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:6px;background:rgba(229,9,20,0.2);border:1px solid rgba(229,9,20,0.55);font-size:11px;font-weight:700;color:#FFF;margin-bottom:8px;">
+              <span class="sports-live-dot"></span>
+              <span id="sports-web-badge">SPORTS ARENA &bull; FREE</span>
+            </div>
+            <h3 style="font-family:var(--font-display);font-size:30px;color:#FFF;letter-spacing:1px;margin:0 0 4px;">FOOTBALL &amp; CRICKET LIVE ARENA</h3>
+            <p style="font-size:13px;color:#CBD5E1;margin:0;" id="sports-web-summary">Authorized live streams, upcoming schedules, and match highlights synced live with Android.</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary" onclick="setSportsCategory('FOOTBALL'); setSportsSubTab('LIVE'); filterByTab('sports');">
+              <span>&#9917; Watch Football</span>
+            </button>
+            <button type="button" class="btn btn-secondary" onclick="setSportsCategory('CRICKET'); setSportsSubTab('LIVE'); filterByTab('sports');">
+              <span>&#127951; Watch Cricket</span>
+            </button>
+          </div>
+        </div>
+        <div class="sports-cat-row">
+          <button type="button" class="sports-cat-btn active" id="sports-cat-FOOTBALL" onclick="setSportsCategory('FOOTBALL')">&#9917; Football</button>
+          <button type="button" class="sports-cat-btn" id="sports-cat-CRICKET" onclick="setSportsCategory('CRICKET')">&#127951; Cricket</button>
+        </div>
+        <div class="sports-subtab-row">
+          <button type="button" class="sports-subtab-btn active" id="sports-tab-LIVE" onclick="setSportsSubTab('LIVE')">&#128308; Live Matches (<span id="sports-cnt-live">0</span>)</button>
+          <button type="button" class="sports-subtab-btn" id="sports-tab-UPCOMING" onclick="setSportsSubTab('UPCOMING')">&#128197; Upcoming Matches (<span id="sports-cnt-upcoming">0</span>)</button>
+          <button type="button" class="sports-subtab-btn" id="sports-tab-HIGHLIGHTS" onclick="setSportsSubTab('HIGHLIGHTS')">&#127916; Match Highlights (<span id="sports-cnt-highlights">0</span>)</button>
+        </div>
+        <div class="sports-grid" id="grid-sports"></div>
+      </section>
+
     </main>
 
     <!-- PUBLIC FOOTER -->
@@ -1485,6 +1846,8 @@
         <a onclick="filterByTab('all')">Home</a>
         <a onclick="filterByTab('movies')">Movies</a>
         <a onclick="filterByTab('series')">Web Series</a>
+        <a onclick="filterByTab('audio')">Bhoot Audio</a>
+        <a onclick="filterByTab('sports')">Sports Zone</a>
         <a href="https://t.me/guddi_official" target="_blank">Official Telegram</a>
         <a href="mailto:emadchowdhury420@gmail.com">Contact Support</a>
       </div>
@@ -1584,6 +1947,79 @@
     <div class="downloads-drawer-body" id="web-downloads-list"></div>
   </aside>
 
+  <!-- FLOATING BHOOT.COM HTML5 AUDIO MINI-PLAYER -->
+  <div class="bhoot-mini-player" id="web-audio-mini-player" role="region" aria-label="Bhoot Audio Player">
+    <audio id="html5-bhoot-audio" preload="metadata"></audio>
+    <div class="bhoot-mini-row">
+      <div style="display:flex;align-items:center;gap:10px;min-width:180px;flex:1;">
+        <img id="bhoot-mini-cover" src="https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=200" alt="Audio cover" style="width:44px;height:44px;border-radius:8px;object-fit:cover;">
+        <div style="min-width:0;">
+          <div id="bhoot-mini-title" style="font-size:13px;font-weight:700;color:#FFF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Not Playing</div>
+          <div id="bhoot-mini-artist" style="font-size:11px;color:#94A3B8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Bhoot.com Audio</div>
+        </div>
+      </div>
+      <div class="bhoot-mini-controls">
+        <button type="button" class="bhoot-ctrl-btn" onclick="GuddiWebAudioPlayer.prev()" title="Previous">
+          <span class="material-icons-round" style="font-size:18px;">skip_previous</span>
+        </button>
+        <button type="button" class="bhoot-ctrl-btn" onclick="GuddiWebAudioPlayer.seekBy(-10)" title="Back 10s">
+          <span class="material-icons-round" style="font-size:18px;">replay_10</span>
+        </button>
+        <button type="button" class="bhoot-ctrl-btn primary" onclick="GuddiWebAudioPlayer.toggle()" id="bhoot-mini-play-btn" title="Play/Pause">
+          <span class="material-icons-round" id="bhoot-mini-play-icon" style="font-size:20px;">play_arrow</span>
+        </button>
+        <button type="button" class="bhoot-ctrl-btn" onclick="GuddiWebAudioPlayer.seekBy(10)" title="Forward 10s">
+          <span class="material-icons-round" style="font-size:18px;">forward_10</span>
+        </button>
+        <button type="button" class="bhoot-ctrl-btn" onclick="GuddiWebAudioPlayer.next()" title="Next">
+          <span class="material-icons-round" style="font-size:18px;">skip_next</span>
+        </button>
+        <button type="button" class="bhoot-ctrl-btn" onclick="GuddiWebAudioPlayer.close()" title="Close player">
+          <span class="material-icons-round" style="font-size:18px;">close</span>
+        </button>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;">
+      <span id="bhoot-mini-time-cur" style="font-size:11px;color:#94A3B8;min-width:38px;">00:00</span>
+      <input type="range" id="bhoot-mini-seek" min="0" max="100" value="0" style="flex:1;accent-color:#E50914;cursor:pointer;" oninput="GuddiWebAudioPlayer.seekPct(this.value)">
+      <span id="bhoot-mini-time-dur" style="font-size:11px;color:#94A3B8;min-width:38px;text-align:right;">00:00</span>
+    </div>
+    <div id="bhoot-mini-error" style="display:none;font-size:11px;color:#FCA5A5;"></div>
+  </div>
+
+  <!-- AUTHORIZED SPORTS ZONE VIDEO PLAYER MODAL -->
+  <div class="modal-backdrop" id="sports-player-modal">
+    <div class="modal-card" style="max-width: 820px; background:#0B0B0F;">
+      <button class="modal-close-btn" onclick="closeSportsPlayerModal()" aria-label="Close sports player">
+        <span class="material-icons-round">close</span>
+      </button>
+      <div style="padding: 20px;">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
+          <span class="sports-live-badge" id="sports-player-badge">SPORTS</span>
+          <h3 id="sports-player-title" style="font-size:18px;font-weight:700;color:#FFF;margin:0;">Match Stream</h3>
+        </div>
+        <div id="sports-player-stage" style="background:#000;border-radius:12px;overflow:hidden;border:1px solid rgba(255,255,255,0.1);">
+          <video id="sports-html5-video" controls playsinline style="width:100%;max-height:460px;background:#000;display:block;"></video>
+          <iframe id="sports-embed-iframe" title="Authorized Sports Broadcast Player" sandbox="allow-scripts allow-same-origin allow-presentation" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; fullscreen; encrypted-media" style="display:none;width:100%;height:460px;border:0;background:#000;"></iframe>
+          <div id="sports-embed-notice" style="display:none;padding:36px 24px;text-align:center;color:#E2E8F0;background:#0F1117;">
+            <span class="material-icons-round" style="font-size:40px;color:#E50914;margin-bottom:10px;display:inline-block;">open_in_new</span>
+            <h4 id="sports-embed-notice-title" style="margin:0 0 8px;font-size:16px;color:#FFF;">Embedded playback unavailable</h4>
+            <p id="sports-embed-notice-body" style="margin:0 auto 14px;max-width:520px;font-size:13px;color:#94A3B8;line-height:1.5;">This authorized broadcaster restricts embedded playback or requires HTTPS. Switch to another server below or open the official source directly.</p>
+          </div>
+        </div>
+        <div id="sports-player-meta" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;font-size:12px;color:#94A3B8;">
+          <span id="sports-player-source">Authorized stream source</span>
+          <a id="sports-player-external-link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" style="display:none;font-size:12px;padding:6px 12px;">Open Official Source</a>
+        </div>
+        <div id="sports-server-switcher" style="display:none;margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.08);">
+          <div style="font-size:11px;font-weight:700;color:#CBD5E1;letter-spacing:0.6px;margin-bottom:8px;text-transform:uppercase;">Select Server</div>
+          <div id="sports-server-buttons" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+        </div>
+        <div id="sports-player-error" style="display:none;margin-top:8px;font-size:12px;color:#FCA5A5;"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- ==========================================================
        SECRET OWNER-ONLY ADMIN PORTAL ROOT
        Route: /_sec_adm_8f1e9c4b72d0a36e5917fc82_vault
@@ -1645,6 +2081,14 @@
           <a class="admin-nav-item" onclick="switchAdminTab('episodes')" id="tab-btn-episodes">
             <span class="material-icons-round">video_library</span>
             <span>Episodes Manager</span>
+          </a>
+          <a class="admin-nav-item" onclick="switchAdminTab('audio')" id="tab-btn-audio">
+            <span class="material-icons-round">headphones</span>
+            <span>Bhoot Audio CMS</span>
+          </a>
+          <a class="admin-nav-item" onclick="switchAdminTab('sports')" id="tab-btn-sports">
+            <span class="material-icons-round">sports_soccer</span>
+            <span>Sports Zone CMS</span>
           </a>
           <a class="admin-nav-item" onclick="switchAdminTab('ads')" id="tab-btn-ads">
             <span class="material-icons-round">ad_units</span>
@@ -1965,6 +2409,305 @@
           </div>
         </div>
 
+        <!-- TAB: BHOOT AUDIO CMS -->
+        <div id="admin-tab-audio" class="admin-tab-pane" style="display: none;">
+          <div class="admin-card" style="margin-bottom: 18px;">
+            <h3 style="font-size: 18px; margin-bottom: 14px;">Add / Edit Bhoot.com Audio Story (Shared Firestore)</h3>
+            <form onsubmit="saveBhootStoryForm(event)">
+              <input type="hidden" id="audio-story-id">
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;">
+                <div class="form-group">
+                  <label class="form-label">Story Title *</label>
+                  <input type="text" id="audio-story-title" class="form-control" required placeholder="Nishirater Smasanghat">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Narrator Name</label>
+                  <input type="text" id="audio-story-artist" class="form-control" placeholder="Arya Sen">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Audio Stream URL (https://...) *</label>
+                  <input type="url" id="audio-story-url" class="form-control" required placeholder="https://example.com/story.mp3">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Cover Image URL</label>
+                  <input type="url" id="audio-story-cover" class="form-control" placeholder="https://example.com/cover.jpg">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Duration (seconds)</label>
+                  <input type="number" id="audio-story-duration" class="form-control" min="0" max="86400" value="600">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Release Date</label>
+                  <input type="text" id="audio-story-date" class="form-control" placeholder="2026-12-20">
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Synopsis</label>
+                <textarea id="audio-story-synopsis" class="form-control" rows="2" placeholder="Midnight horror audio drama..."></textarea>
+              </div>
+              <div style="display:flex;gap:18px;align-items:center;margin-bottom:14px;flex-wrap:wrap;">
+                <label style="font-size:13px;color:#FFF;display:flex;align-items:center;gap:6px;">
+                  <input type="checkbox" id="audio-story-published" checked> Published (visible without login)
+                </label>
+                <label style="font-size:13px;color:#FFF;display:flex;align-items:center;gap:6px;">
+                  <input type="checkbox" id="audio-story-featured"> Featured Story
+                </label>
+              </div>
+              <div style="display:flex;gap:10px;">
+                <button type="submit" class="btn btn-primary">
+                  <span class="material-icons-round">save</span>
+                  <span>Save Audio Story</span>
+                </button>
+                <button type="button" class="btn btn-secondary" onclick="resetBhootStoryForm()">Reset</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="admin-card" style="margin-bottom: 18px;">
+            <h3 style="font-size: 18px; margin-bottom: 12px;">Published &amp; Draft Audio Stories</h3>
+            <div style="overflow-x:auto;">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Title</th>
+                    <th>Narrator</th>
+                    <th>Duration</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-audio-stories-body">
+                  <tr><td colspan="5" style="text-align:center;color:var(--text-muted);">No audio stories yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="admin-card">
+            <h3 style="font-size: 18px; margin-bottom: 12px;">Narrators Directory (/bhoot_artists/)</h3>
+            <form onsubmit="saveBhootArtistForm(event)" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;align-items:end;margin-bottom:14px;">
+              <input type="hidden" id="audio-artist-id">
+              <div class="form-group" style="margin:0;">
+                <label class="form-label">Narrator Name *</label>
+                <input type="text" id="audio-artist-name" class="form-control" required placeholder="Arya Sen">
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label class="form-label">Avatar URL</label>
+                <input type="url" id="audio-artist-img" class="form-control" placeholder="https://example.com/avatar.jpg">
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label class="form-label">Bio</label>
+                <input type="text" id="audio-artist-bio" class="form-control" placeholder="Horror storyteller">
+              </div>
+              <button type="submit" class="btn btn-primary" style="height:40px;">Save Narrator</button>
+            </form>
+            <div style="overflow-x:auto;">
+              <table class="admin-table">
+                <thead><tr><th>Name</th><th>Bio</th><th>Actions</th></tr></thead>
+                <tbody id="admin-audio-artists-body">
+                  <tr><td colspan="3" style="text-align:center;color:var(--text-muted);">No narrators yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB: SPORTS ZONE CMS -->
+        <div id="admin-tab-sports" class="admin-tab-pane" style="display: none;">
+          <div class="admin-card" style="margin-bottom:20px;">
+            <h3 style="font-size: 18px; margin-bottom: 12px;">Add / Edit Match or Upcoming Fixture (/sports_matches/)</h3>
+            <form onsubmit="saveSportsMatchForm(event)" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;align-items:end;margin-bottom:14px;">
+              <input type="hidden" id="sp-match-id">
+              <div class="form-group" style="margin:0;">
+                <label class="form-label">Sport *</label>
+                <select id="sp-match-sport" class="form-control">
+                  <option value="FOOTBALL">Football</option>
+                  <option value="CRICKET">Cricket</option>
+                </select>
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label class="form-label">Status *</label>
+                <select id="sp-match-status" class="form-control">
+                  <option value="UPCOMING">Upcoming</option>
+                  <option value="LIVE">Live Now</option>
+                  <option value="ENDED">Ended</option>
+                </select>
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label class="form-label">Tournament Name *</label>
+                <input type="text" id="sp-match-tournament" class="form-control" required placeholder="UEFA Champions League / IPL">
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label class="form-label">Team A Name *</label>
+                <input type="text" id="sp-match-teamA" class="form-control" required placeholder="Team A">
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label class="form-label">Team A Logo URL</label>
+                <input type="url" id="sp-match-logoA" class="form-control" placeholder="https://example.com/a.png">
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label class="form-label">Team B Name *</label>
+                <input type="text" id="sp-match-teamB" class="form-control" required placeholder="Team B">
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label class="form-label">Team B Logo URL</label>
+                <input type="url" id="sp-match-logoB" class="form-control" placeholder="https://example.com/b.png">
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label class="form-label">Score / Note</label>
+                <input type="text" id="sp-match-score" class="form-control" placeholder="2 - 1 / 145/4">
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label class="form-label">Venue</label>
+                <input type="text" id="sp-match-venue" class="form-control" placeholder="Stadium name">
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label class="form-label">Start Date &amp; Time *</label>
+                <input type="datetime-local" id="sp-match-start" class="form-control" required>
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label class="form-label">End Date &amp; Time</label>
+                <input type="datetime-local" id="sp-match-end" class="form-control">
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label class="form-label">Match Banner URL</label>
+                <input type="url" id="sp-match-banner" class="form-control" placeholder="https://example.com/match-banner.jpg">
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label class="form-label">Legacy / Primary Stream URL</label>
+                <input type="url" id="sp-match-stream" class="form-control" placeholder="https://authorized-source.example/live.m3u8">
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label class="form-label">Source / Broadcaster Label</label>
+                <input type="text" id="sp-match-source" class="form-control" placeholder="Official Broadcaster">
+              </div>
+              <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#E2E8F0;height:40px;">
+                <input type="checkbox" id="sp-match-visible" checked> Visible
+              </label>
+              <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#E2E8F0;height:40px;">
+                <input type="checkbox" id="sp-match-featured"> Featured
+              </label>
+              <div style="grid-column:1/-1;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:12px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+                  <strong style="font-size:13px;color:#FFF;">Streaming Servers &amp; Priority (Max 10)</strong>
+                  <span style="font-size:11px;color:#94A3B8;">Lower priority #1 loads first. EMBED requires HTTPS and provider permission.</span>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;align-items:end;margin-bottom:10px;">
+                  <div class="form-group" style="margin:0;">
+                    <label class="form-label">Server Label</label>
+                    <input type="text" id="sp-new-srv-label" class="form-control" placeholder="Server 1 (HD)">
+                  </div>
+                  <div class="form-group" style="margin:0;">
+                    <label class="form-label">Authorized URL</label>
+                    <input type="url" id="sp-new-srv-url" class="form-control" placeholder="https://official-source.example/...">
+                  </div>
+                  <div class="form-group" style="margin:0;">
+                    <label class="form-label">Source Type</label>
+                    <select id="sp-new-srv-type" class="form-control">
+                      <option value="DIRECT">DIRECT (HLS / MP4)</option>
+                      <option value="EMBED">EMBED (Authorized Iframe)</option>
+                    </select>
+                  </div>
+                  <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#E2E8F0;height:40px;">
+                    <input type="checkbox" id="sp-new-srv-embed-ok" checked> Provider permits embed
+                  </label>
+                  <button type="button" class="btn btn-secondary" style="height:40px;" onclick="addDraftSportsServer()">+ Add Server</button>
+                </div>
+                <div id="sp-servers-list" style="display:flex;flex-direction:column;gap:6px;">
+                  <div style="font-size:12px;color:#94A3B8;">No extra servers configured. Primary stream URL above will be used if set.</div>
+                </div>
+              </div>
+              <div style="grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="submit" class="btn btn-primary" style="height:40px;">Save Match</button>
+                <button type="button" class="btn btn-secondary" style="height:40px;" onclick="resetSportsMatchForm()">Reset Form</button>
+              </div>
+            </form>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+              <button type="button" id="sp-filter-ALL" class="btn btn-primary" style="padding:6px 12px;font-size:12px;" onclick="setAdminSportsFilter('ALL')">All Sports</button>
+              <button type="button" id="sp-filter-FOOTBALL" class="btn btn-secondary" style="padding:6px 12px;font-size:12px;" onclick="setAdminSportsFilter('FOOTBALL')">&#9917; Football</button>
+              <button type="button" id="sp-filter-CRICKET" class="btn btn-secondary" style="padding:6px 12px;font-size:12px;" onclick="setAdminSportsFilter('CRICKET')">&#127951; Cricket</button>
+            </div>
+            <div style="overflow-x:auto;">
+              <table class="admin-table">
+                <thead>
+                  <tr><th>Sport</th><th>Fixture</th><th>Schedule</th><th>Servers</th><th>Status</th><th>Visibility</th><th>Actions</th></tr>
+                </thead>
+                <tbody id="admin-sports-matches-body">
+                  <tr><td colspan="7" style="text-align:center;color:var(--text-muted);">No sports matches added yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="admin-card">
+            <h3 style="font-size: 18px; margin-bottom: 12px;">Publish Match Highlights (/sports_highlights/)</h3>
+            <form onsubmit="saveSportsHighlightForm(event)" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;align-items:end;margin-bottom:14px;">
+              <input type="hidden" id="sp-hl-id">
+              <div class="form-group" style="margin:0;">
+                <label class="form-label">Sport *</label>
+                <select id="sp-hl-sport" class="form-control">
+                  <option value="FOOTBALL">Football</option>
+                  <option value="CRICKET">Cricket</option>
+                </select>
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label class="form-label">Title *</label>
+                <input type="text" id="sp-hl-title" class="form-control" required placeholder="Full Match Highlights">
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label class="form-label">Tournament</label>
+                <input type="text" id="sp-hl-tournament" class="form-control" placeholder="Tournament name">
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label class="form-label">Thumbnail URL</label>
+                <input type="url" id="sp-hl-thumb" class="form-control" placeholder="https://example.com/thumb.jpg">
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label class="form-label">Authorized Video URL *</label>
+                <input type="url" id="sp-hl-video" class="form-control" required placeholder="https://authorized-source.example/highlights.mp4">
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label class="form-label">Source Type</label>
+                <select id="sp-hl-source-type" class="form-control">
+                  <option value="DIRECT">DIRECT (MP4 / HLS)</option>
+                  <option value="EMBED">EMBED (Authorized Iframe)</option>
+                </select>
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label class="form-label">Duration (Seconds)</label>
+                <input type="number" id="sp-hl-duration" class="form-control" min="0" max="86400" placeholder="420">
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label class="form-label">Source Label</label>
+                <input type="text" id="sp-hl-source" class="form-control" placeholder="Official Channel">
+              </div>
+              <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#E2E8F0;height:40px;">
+                <input type="checkbox" id="sp-hl-embed-ok" checked> Provider permits embed
+              </label>
+              <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#E2E8F0;height:40px;">
+                <input type="checkbox" id="sp-hl-visible" checked> Visible
+              </label>
+              <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#E2E8F0;height:40px;">
+                <input type="checkbox" id="sp-hl-featured"> Featured
+              </label>
+              <div style="display:flex;gap:8px;">
+                <button type="submit" class="btn btn-primary" style="height:40px;">Publish Highlight</button>
+                <button type="button" class="btn btn-secondary" style="height:40px;" onclick="resetSportsHighlightForm()">Reset</button>
+              </div>
+            </form>
+            <div style="overflow-x:auto;">
+              <table class="admin-table">
+                <thead>
+                  <tr><th>Sport</th><th>Title</th><th>Type</th><th>Duration</th><th>Visibility</th><th>Actions</th></tr>
+                </thead>
+                <tbody id="admin-sports-highlights-body">
+                  <tr><td colspan="6" style="text-align:center;color:var(--text-muted);">No match highlights yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
       </main>
     </div>
   </div>
@@ -2257,6 +3000,15 @@
     let adminContentUnsubscribe = null;
     let adminEpisodesUnsubscribe = null;
     let adSettingsUnsubscribe = null;
+    let publicBhootStories = [];
+    let publicBhootArtists = [];
+    let selectedBhootArtistFilter = "";
+    let adminBhootStories = [];
+    let adminBhootArtists = [];
+    let publicBhootStoriesUnsub = null;
+    let publicBhootArtistsUnsub = null;
+    let adminBhootStoriesUnsub = null;
+    let adminBhootArtistsUnsub = null;
 
     // Helper: Parse Content Document with Parity to Android docToMediaItem
     function parseContentDoc(id, d) {
@@ -2347,8 +3099,10 @@
           renderPublicCatalog();
         });
 
-      // Also listen to live ad settings
+      // Also listen to live ad settings & public login-free Bhoot.com audio
       listenToAdSettings();
+      listenToPublicBhootAudio();
+      listenToPublicSportsZone();
     }
 
     function updateHeroBillboard(item) {
@@ -2376,6 +3130,8 @@
       renderShelf("grid-originals", pool.filter(i => i.isGuddiOriginal));
       renderShelf("grid-movies", pool.filter(i => i.contentType === "MOVIE"));
       renderShelf("grid-series", pool.filter(i => i.contentType === "SERIES" || i.contentType === "DRAMA"));
+      renderPublicBhootAudio(filterQuery);
+      renderPublicSportsZone(filterQuery);
     }
 
     function renderShelf(containerId, items) {
@@ -2431,27 +3187,51 @@
       const oShelf = document.getElementById("shelf-originals");
       const mShelf = document.getElementById("shelf-movies");
       const sShelf = document.getElementById("shelf-series");
+      const aShelf = document.getElementById("shelf-audio");
+      const spShelf = document.getElementById("shelf-sports");
 
       if (tab === "movies") {
         tShelf.style.display = "none";
         oShelf.style.display = "none";
         mShelf.style.display = "block";
         sShelf.style.display = "none";
+        if (aShelf) aShelf.style.display = "none";
+        if (spShelf) spShelf.style.display = "none";
       } else if (tab === "series") {
         tShelf.style.display = "none";
         oShelf.style.display = "none";
         mShelf.style.display = "none";
         sShelf.style.display = "block";
+        if (aShelf) aShelf.style.display = "none";
+        if (spShelf) spShelf.style.display = "none";
       } else if (tab === "originals") {
         tShelf.style.display = "none";
         oShelf.style.display = "block";
         mShelf.style.display = "none";
         sShelf.style.display = "none";
+        if (aShelf) aShelf.style.display = "none";
+        if (spShelf) spShelf.style.display = "none";
+      } else if (tab === "audio") {
+        tShelf.style.display = "none";
+        oShelf.style.display = "none";
+        mShelf.style.display = "none";
+        sShelf.style.display = "none";
+        if (aShelf) aShelf.style.display = "block";
+        if (spShelf) spShelf.style.display = "none";
+      } else if (tab === "sports") {
+        tShelf.style.display = "none";
+        oShelf.style.display = "none";
+        mShelf.style.display = "none";
+        sShelf.style.display = "none";
+        if (aShelf) aShelf.style.display = "none";
+        if (spShelf) spShelf.style.display = "block";
       } else {
         tShelf.style.display = "block";
         oShelf.style.display = "block";
         mShelf.style.display = "block";
         sShelf.style.display = "block";
+        if (aShelf) aShelf.style.display = "block";
+        if (spShelf) spShelf.style.display = "block";
       }
     }
 
@@ -3529,6 +4309,8 @@
       // Start real-time admin listener on all content (published + drafts)
       listenToAdminLiveContent();
       listenToAdminLiveEpisodes();
+      listenToAdminBhootAudio();
+      listenToAdminSportsZone();
       loadAdminAuditLogs();
     }
 
@@ -3632,6 +4414,8 @@
         movies: "Movies CMS Management",
         series: "Web Series CMS Management",
         episodes: "Episodes Manager (Live /episodes/)",
+        audio: "Bhoot.com Audio Stories CMS",
+        sports: "Sports Zone CMS (Football & Cricket)",
         ads: "Advertising Configuration",
         logs: "Security Audit Trail",
         support: "Official Channels & Help",
@@ -4078,10 +4862,1328 @@
         });
     }
 
+    // ==========================================================
+    // BHOOT.COM HORROR AUDIO SECTION & ADMIN CMS (SHARED FIRESTORE)
+    // ==========================================================
+    function escapeAudioHtml(str) {
+      return String(str || "").replace(/[&<>"']/g, ch => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[ch]));
+    }
+
+    function formatAudioSec(sec) {
+      const s = Math.max(0, Math.floor(Number(sec) || 0));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const r = s % 60;
+      const pad = n => String(n).padStart(2, "0");
+      return h > 0 ? `${h}:${pad(m)}:${pad(r)}` : `${pad(m)}:${pad(r)}`;
+    }
+
+    function isSafeAudioStreamUrl(url) {
+      return /^https?:\/\/.+/i.test(String(url || "").trim());
+    }
+
+    function listenToPublicBhootAudio() {
+      if (!db) return;
+      if (publicBhootStoriesUnsub) publicBhootStoriesUnsub();
+      publicBhootStoriesUnsub = db.collection("bhoot_audio_stories")
+        .where("isPublished", "==", true)
+        .onSnapshot(snap => {
+          publicBhootStories = [];
+          snap.forEach(doc => {
+            const d = doc.data() || {};
+            if (d.title && d.audioUrl) {
+              publicBhootStories.push({
+                storyId: d.storyId || doc.id,
+                title: d.title,
+                synopsis: d.synopsis || "",
+                artistName: d.artistName || "",
+                coverUrl: d.coverUrl || "",
+                audioUrl: d.audioUrl,
+                durationSeconds: Number(d.durationSeconds) || 0,
+                releaseDate: d.releaseDate || "",
+                copyrightInfo: d.copyrightInfo || "© Bhoot.com & GUDDI",
+                isFeatured: !!d.isFeatured,
+                isPublished: !!d.isPublished
+              });
+            }
+          });
+          publicBhootStories.sort((a, b) => (b.isFeatured ? 1 : 0) - (a.isFeatured ? 1 : 0));
+          renderPublicBhootAudio(document.getElementById("public-search-input")?.value || "");
+        }, err => console.warn("Bhoot audio listener warning:", err));
+
+      if (publicBhootArtistsUnsub) publicBhootArtistsUnsub();
+      publicBhootArtistsUnsub = db.collection("bhoot_artists")
+        .onSnapshot(snap => {
+          publicBhootArtists = [];
+          snap.forEach(doc => {
+            const d = doc.data() || {};
+            if (d.name) {
+              publicBhootArtists.push({
+                artistId: d.artistId || doc.id,
+                name: d.name,
+                imageUrl: d.imageUrl || "",
+                bio: d.bio || ""
+              });
+            }
+          });
+          renderPublicBhootAudio(document.getElementById("public-search-input")?.value || "");
+        }, err => console.warn("Bhoot artists listener warning:", err));
+    }
+
+    function renderPublicBhootAudio(searchQuery = "") {
+      const grid = document.getElementById("grid-audio");
+      const artistBar = document.getElementById("bhoot-artists-bar");
+      const summary = document.getElementById("bhoot-web-summary");
+      if (!grid || !artistBar) return;
+
+      if (summary) {
+        summary.innerText = publicBhootStories.length > 0
+          ? `${publicBhootStories.length} published stories • ${publicBhootArtists.length} narrators streaming live`
+          : "Stream chilling Bengali & Hindi horror audio dramas directly on GUDDI.";
+      }
+
+      artistBar.innerHTML = "";
+      if (publicBhootArtists.length > 0) {
+        const allBtn = document.createElement("button");
+        allBtn.type = "button";
+        allBtn.className = "bhoot-artist-pill" + (selectedBhootArtistFilter === "" ? " active" : "");
+        allBtn.textContent = `All Narrators (${publicBhootStories.length})`;
+        allBtn.onclick = () => { selectedBhootArtistFilter = ""; renderPublicBhootAudio(searchQuery); };
+        artistBar.appendChild(allBtn);
+
+        publicBhootArtists.forEach(art => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "bhoot-artist-pill" + (selectedBhootArtistFilter === art.name ? " active" : "");
+          btn.innerHTML = isSafeAudioStreamUrl(art.imageUrl)
+            ? `<img src="${escapeAudioHtml(art.imageUrl)}" alt=""><span>${escapeAudioHtml(art.name)}</span>`
+            : `<span class="bhoot-artist-avatar-fallback">${escapeAudioHtml(art.name.charAt(0).toUpperCase())}</span><span>${escapeAudioHtml(art.name)}</span>`;
+          btn.onclick = () => {
+            selectedBhootArtistFilter = selectedBhootArtistFilter === art.name ? "" : art.name;
+            renderPublicBhootAudio(searchQuery);
+          };
+          artistBar.appendChild(btn);
+        });
+      }
+
+      const q = String(searchQuery || "").toLowerCase().trim();
+      const filtered = publicBhootStories.filter(s => {
+        const matchArt = !selectedBhootArtistFilter || s.artistName.toLowerCase() === selectedBhootArtistFilter.toLowerCase();
+        const matchQ = !q || s.title.toLowerCase().includes(q) || s.artistName.toLowerCase().includes(q) || s.synopsis.toLowerCase().includes(q);
+        return matchArt && matchQ;
+      });
+
+      grid.innerHTML = "";
+      if (filtered.length === 0) {
+        grid.innerHTML = `<div style="grid-column:1/-1;background:var(--bg-surface);border:1px solid var(--border-subtle);border-radius:12px;padding:22px;color:var(--text-muted);font-size:13px;">No audio stories published yet. Admins can add stories from the Bhoot Audio CMS tab.</div>`;
+        return;
+      }
+
+      filtered.forEach(story => {
+        const isCurrent = GuddiWebAudioPlayer.current && GuddiWebAudioPlayer.current.storyId === story.storyId;
+        const card = document.createElement("div");
+        card.className = "bhoot-audio-card" + (isCurrent ? " playing" : "");
+        card.onclick = () => GuddiWebAudioPlayer.play(story, filtered);
+        const cover = isSafeAudioStreamUrl(story.coverUrl)
+          ? story.coverUrl
+          : "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600";
+        card.innerHTML = `
+          <div style="position:relative;height:132px;background:#121218;">
+            <img src="${escapeAudioHtml(cover)}" alt="${escapeAudioHtml(story.title)}" style="width:100%;height:100%;object-fit:cover;">
+            ${story.isFeatured ? `<span style="position:absolute;top:8px;left:8px;background:#FFC107;color:#000;font-size:10px;font-weight:800;padding:2px 6px;border-radius:4px;">FEATURED</span>` : ""}
+            <span style="position:absolute;bottom:8px;left:8px;background:rgba(0,0,0,0.75);color:#FFF;font-size:11px;padding:2px 6px;border-radius:4px;">${formatAudioSec(story.durationSeconds)}</span>
+            <div style="position:absolute;bottom:8px;right:8px;width:36px;height:36px;border-radius:50%;background:var(--accent-red);display:flex;align-items:center;justify-content:center;color:#FFF;">
+              <span class="material-icons-round" style="font-size:20px;">${isCurrent && !GuddiWebAudioPlayer.el().paused ? "pause" : "play_arrow"}</span>
+            </div>
+          </div>
+          <div style="padding:12px;">
+            <div style="font-weight:700;font-size:14px;color:#FFF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeAudioHtml(story.title)}</div>
+            <div style="font-size:12px;color:#94A3B8;margin-top:2px;">${escapeAudioHtml(story.artistName || "Bhoot.com Narrator")}</div>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    const GuddiWebAudioPlayer = {
+      current: null,
+      queue: [],
+      el() { return document.getElementById("html5-bhoot-audio"); },
+      playFirst() {
+        if (publicBhootStories.length > 0) this.play(publicBhootStories[0], publicBhootStories);
+      },
+      play(story, queue) {
+        const audio = this.el();
+        const bar = document.getElementById("web-audio-mini-player");
+        const errEl = document.getElementById("bhoot-mini-error");
+        if (!audio || !bar) return;
+        this.queue = Array.isArray(queue) && queue.length ? queue : [story];
+        if (!isSafeAudioStreamUrl(story.audioUrl)) {
+          this.current = story;
+          bar.style.display = "flex";
+          document.getElementById("bhoot-mini-title").innerText = story.title;
+          document.getElementById("bhoot-mini-artist").innerText = story.artistName || "Bhoot.com Audio";
+          if (errEl) { errEl.style.display = "block"; errEl.innerText = "Invalid or missing audio stream URL."; }
+          return;
+        }
+        if (this.current && this.current.storyId === story.storyId && audio.src === story.audioUrl) {
+          this.toggle();
+          return;
+        }
+        this.current = story;
+        bar.style.display = "flex";
+        document.getElementById("bhoot-mini-title").innerText = story.title;
+        document.getElementById("bhoot-mini-artist").innerText = story.artistName || "Bhoot.com Audio";
+        document.getElementById("bhoot-mini-cover").src = isSafeAudioStreamUrl(story.coverUrl)
+          ? story.coverUrl
+          : "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=200";
+        if (errEl) { errEl.style.display = "none"; errEl.innerText = ""; }
+        audio.src = story.audioUrl;
+        audio.play().catch(() => {
+          if (errEl) { errEl.style.display = "block"; errEl.innerText = "Tap Play to start audio stream (or verify audio URL)."; }
+        });
+        this.syncIcons();
+      },
+      toggle() {
+        const audio = this.el();
+        if (!audio || !this.current) return;
+        if (audio.paused) audio.play().catch(() => {}); else audio.pause();
+        this.syncIcons();
+      },
+      seekBy(deltaSec) {
+        const audio = this.el();
+        if (!audio) return;
+        audio.currentTime = Math.max(0, (audio.currentTime || 0) + deltaSec);
+      },
+      seekPct(pct) {
+        const audio = this.el();
+        if (!audio || !audio.duration) return;
+        audio.currentTime = (Number(pct) / 100) * audio.duration;
+      },
+      next() {
+        if (!this.current || !this.queue.length) return;
+        const idx = this.queue.findIndex(s => s.storyId === this.current.storyId);
+        const target = this.queue[(idx + 1) % this.queue.length];
+        if (target) this.play(target, this.queue);
+      },
+      prev() {
+        const audio = this.el();
+        if (audio && audio.currentTime > 4) { audio.currentTime = 0; return; }
+        if (!this.current || !this.queue.length) return;
+        const idx = this.queue.findIndex(s => s.storyId === this.current.storyId);
+        const target = this.queue[(idx - 1 + this.queue.length) % this.queue.length];
+        if (target) this.play(target, this.queue);
+      },
+      close() {
+        const audio = this.el();
+        if (audio) { audio.pause(); audio.removeAttribute("src"); audio.load(); }
+        this.current = null;
+        document.getElementById("web-audio-mini-player").style.display = "none";
+        renderPublicBhootAudio(document.getElementById("public-search-input")?.value || "");
+      },
+      syncIcons() {
+        const audio = this.el();
+        const icon = document.getElementById("bhoot-mini-play-icon");
+        if (icon && audio) icon.innerText = audio.paused ? "play_arrow" : "pause";
+        renderPublicBhootAudio(document.getElementById("public-search-input")?.value || "");
+      },
+      bindEvents() {
+        const audio = this.el();
+        if (!audio) return;
+        audio.addEventListener("timeupdate", () => {
+          const cur = audio.currentTime || 0;
+          const dur = audio.duration || (this.current?.durationSeconds || 0);
+          document.getElementById("bhoot-mini-time-cur").innerText = formatAudioSec(cur);
+          document.getElementById("bhoot-mini-time-dur").innerText = formatAudioSec(dur);
+          if (dur > 0) document.getElementById("bhoot-mini-seek").value = Math.min(100, (cur / dur) * 100);
+        });
+        audio.addEventListener("play", () => this.syncIcons());
+        audio.addEventListener("pause", () => this.syncIcons());
+        audio.addEventListener("ended", () => this.next());
+        audio.addEventListener("error", () => {
+          const errEl = document.getElementById("bhoot-mini-error");
+          if (errEl && this.current) {
+            errEl.style.display = "block";
+            errEl.innerText = "Unable to load audio stream. Verify URL is a direct MP3/M4A/AAC link.";
+          }
+        });
+      }
+    };
+
+    function listenToAdminBhootAudio() {
+      if (!db) return;
+      if (adminBhootStoriesUnsub) adminBhootStoriesUnsub();
+      adminBhootStoriesUnsub = db.collection("bhoot_audio_stories").onSnapshot(snap => {
+        adminBhootStories = [];
+        snap.forEach(doc => adminBhootStories.push({ storyId: doc.id, ...(doc.data() || {}) }));
+        renderAdminBhootTables();
+      }, err => console.warn("Admin bhoot stories listener warning:", err));
+
+      if (adminBhootArtistsUnsub) adminBhootArtistsUnsub();
+      adminBhootArtistsUnsub = db.collection("bhoot_artists").onSnapshot(snap => {
+        adminBhootArtists = [];
+        snap.forEach(doc => adminBhootArtists.push({ artistId: doc.id, ...(doc.data() || {}) }));
+        renderAdminBhootTables();
+      }, err => console.warn("Admin bhoot artists listener warning:", err));
+    }
+
+    function renderAdminBhootTables() {
+      const sBody = document.getElementById("admin-audio-stories-body");
+      if (sBody) {
+        if (adminBhootStories.length === 0) {
+          sBody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--text-muted);">No audio stories yet.</td></tr>`;
+        } else {
+          sBody.innerHTML = adminBhootStories.map(s => `
+            <tr>
+              <td style="font-weight:700;color:#FFF;">${escapeAudioHtml(s.title)}</td>
+              <td>${escapeAudioHtml(s.artistName || "-")}</td>
+              <td>${formatAudioSec(s.durationSeconds)}</td>
+              <td><span style="color:${s.isPublished ? '#4ade80' : '#FFC107'};font-weight:700;">${s.isPublished ? 'Published' : 'Draft'}</span>${s.isFeatured ? ' • Featured' : ''}</td>
+              <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button class="dl-mini-btn" data-id="${escapeAudioHtml(s.storyId)}" onclick="editBhootStory(this.dataset.id)">Edit</button>
+                <button class="dl-mini-btn" data-id="${escapeAudioHtml(s.storyId)}" data-pub="${s.isPublished ? '1' : '0'}" onclick="toggleBhootStoryPublish(this.dataset.id, this.dataset.pub === '1')">${s.isPublished ? 'Unpublish' : 'Publish'}</button>
+                <button class="dl-mini-btn" style="color:#FCA5A5;" data-id="${escapeAudioHtml(s.storyId)}" onclick="deleteBhootStory(this.dataset.id)">Delete</button>
+              </td>
+            </tr>
+          `).join("");
+        }
+      }
+      const aBody = document.getElementById("admin-audio-artists-body");
+      if (aBody) {
+        if (adminBhootArtists.length === 0) {
+          aBody.innerHTML = `<tr><td colspan="3" style="text-align:center;color:var(--text-muted);">No narrators yet.</td></tr>`;
+        } else {
+          aBody.innerHTML = adminBhootArtists.map(a => `
+            <tr>
+              <td style="font-weight:700;color:#FFF;">${escapeAudioHtml(a.name)}</td>
+              <td>${escapeAudioHtml(a.bio || "-")}</td>
+              <td style="display:flex;gap:6px;">
+                <button class="dl-mini-btn" data-id="${escapeAudioHtml(a.artistId)}" onclick="editBhootArtist(this.dataset.id)">Edit</button>
+                <button class="dl-mini-btn" style="color:#FCA5A5;" data-id="${escapeAudioHtml(a.artistId)}" onclick="deleteBhootArtist(this.dataset.id)">Delete</button>
+              </td>
+            </tr>
+          `).join("");
+        }
+      }
+    }
+
+    function resetBhootStoryForm() {
+      document.getElementById("audio-story-id").value = "";
+      document.getElementById("audio-story-title").value = "";
+      document.getElementById("audio-story-artist").value = "";
+      document.getElementById("audio-story-url").value = "";
+      document.getElementById("audio-story-cover").value = "";
+      document.getElementById("audio-story-duration").value = "600";
+      document.getElementById("audio-story-date").value = new Date().toISOString().slice(0, 10);
+      document.getElementById("audio-story-synopsis").value = "";
+      document.getElementById("audio-story-published").checked = true;
+      document.getElementById("audio-story-featured").checked = false;
+    }
+
+    function editBhootStory(id) {
+      const s = adminBhootStories.find(x => x.storyId === id);
+      if (!s) return;
+      document.getElementById("audio-story-id").value = s.storyId;
+      document.getElementById("audio-story-title").value = s.title || "";
+      document.getElementById("audio-story-artist").value = s.artistName || "";
+      document.getElementById("audio-story-url").value = s.audioUrl || "";
+      document.getElementById("audio-story-cover").value = s.coverUrl || "";
+      document.getElementById("audio-story-duration").value = s.durationSeconds || 0;
+      document.getElementById("audio-story-date").value = s.releaseDate || "";
+      document.getElementById("audio-story-synopsis").value = s.synopsis || "";
+      document.getElementById("audio-story-published").checked = !!s.isPublished;
+      document.getElementById("audio-story-featured").checked = !!s.isFeatured;
+    }
+
+    function saveBhootStoryForm(e) {
+      e.preventDefault();
+      const existingId = document.getElementById("audio-story-id").value.trim();
+      const title = document.getElementById("audio-story-title").value.trim();
+      const audioUrl = document.getElementById("audio-story-url").value.trim();
+      const coverUrl = document.getElementById("audio-story-cover").value.trim();
+      if (!title || !isSafeAudioStreamUrl(audioUrl)) { alert("Valid title and https:// audio URL required."); return; }
+      if (coverUrl && !isSafeAudioStreamUrl(coverUrl)) { alert("Cover Image URL must start with https:// or http://."); return; }
+      const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 32) || "story";
+      const storyId = existingId || `story_${slug}_${Date.now() % 100000}`;
+      const payload = {
+        storyId,
+        title,
+        artistName: document.getElementById("audio-story-artist").value.trim(),
+        audioUrl,
+        coverUrl,
+        durationSeconds: Math.max(0, Math.min(86400, parseInt(document.getElementById("audio-story-duration").value, 10) || 0)),
+        releaseDate: document.getElementById("audio-story-date").value.trim(),
+        synopsis: document.getElementById("audio-story-synopsis").value.trim(),
+        copyrightInfo: "© Bhoot.com & GUDDI",
+        isPublished: document.getElementById("audio-story-published").checked,
+        isFeatured: document.getElementById("audio-story-featured").checked,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      };
+      const ref = db.collection("bhoot_audio_stories").doc(storyId);
+      const op = existingId ? ref.update(payload) : ref.set({ ...payload, createdAt: firebase.firestore.FieldValue.serverTimestamp() });
+      op.then(() => { resetBhootStoryForm(); alert(`Audio story '${title}' saved & synced.`); })
+        .catch(err => alert(`Failed to save story: ${err.message}`));
+    }
+
+    function toggleBhootStoryPublish(storyId, currentVal) {
+      db.collection("bhoot_audio_stories").doc(storyId).update({
+        isPublished: !currentVal,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      }).catch(err => alert(`Update failed: ${err.message}`));
+    }
+
+    function deleteBhootStory(storyId) {
+      if (!confirm("Delete this audio story from Android & Web?")) return;
+      db.collection("bhoot_audio_stories").doc(storyId).delete()
+        .catch(err => alert(`Delete failed: ${err.message}`));
+    }
+
+    function editBhootArtist(id) {
+      const a = adminBhootArtists.find(x => x.artistId === id);
+      if (!a) return;
+      document.getElementById("audio-artist-id").value = a.artistId;
+      document.getElementById("audio-artist-name").value = a.name || "";
+      document.getElementById("audio-artist-img").value = a.imageUrl || "";
+      document.getElementById("audio-artist-bio").value = a.bio || "";
+    }
+
+    function saveBhootArtistForm(e) {
+      e.preventDefault();
+      const existingId = document.getElementById("audio-artist-id").value.trim();
+      const name = document.getElementById("audio-artist-name").value.trim();
+      if (!name) return;
+      const imageUrl = document.getElementById("audio-artist-img").value.trim();
+      if (imageUrl && !isSafeAudioStreamUrl(imageUrl)) { alert("Avatar URL must start with https:// or http://."); return; }
+      const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 32) || "artist";
+      const artistId = existingId || `artist_${slug}_${Date.now() % 100000}`;
+      const payload = {
+        artistId,
+        name,
+        imageUrl,
+        bio: document.getElementById("audio-artist-bio").value.trim(),
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      };
+      const ref = db.collection("bhoot_artists").doc(artistId);
+      const op = existingId ? ref.update(payload) : ref.set({ ...payload, createdAt: firebase.firestore.FieldValue.serverTimestamp() });
+      op.then(() => {
+        document.getElementById("audio-artist-id").value = "";
+        document.getElementById("audio-artist-name").value = "";
+        document.getElementById("audio-artist-img").value = "";
+        document.getElementById("audio-artist-bio").value = "";
+        alert(`Narrator '${name}' saved & synced.`);
+      }).catch(err => alert(`Failed to save narrator: ${err.message}`));
+    }
+
+    function deleteBhootArtist(artistId) {
+      if (!confirm("Delete this narrator?")) return;
+      db.collection("bhoot_artists").doc(artistId).delete()
+        .catch(err => alert(`Delete failed: ${err.message}`));
+    }
+
+    // =========================================================================
+    // INDEPENDENT GUDDI SPORTS ZONE (FOOTBALL & CRICKET • SHARED FIRESTORE)
+    // =========================================================================
+    let publicSportsMatches = [];
+    let publicSportsHighlights = [];
+    let adminSportsMatches = [];
+    let adminSportsHighlights = [];
+    let activeSportsCategory = "FOOTBALL";
+    let activeSportsSubTab = "LIVE";
+    let sportsMatchesUnsub = null;
+    let sportsHighlightsUnsub = null;
+    let adminSportsMatchesUnsub = null;
+    let adminSportsHighlightsUnsub = null;
+
+    function escapeSportsHtml(val) {
+      return String(val || "").replace(/[&<>"']/g, ch => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+      }[ch]));
+    }
+
+    function isSafeSportsUrl(raw) {
+      const s = String(raw || "").trim();
+      return s.startsWith("https://") || s.startsWith("http://");
+    }
+
+    function isSafeSportsEmbedUrl(raw) {
+      const s = String(raw || "").trim();
+      if (!s.startsWith("https://")) return false;
+      try {
+        const parsed = new URL(s);
+        return parsed.protocol === "https:" && Boolean(parsed.hostname);
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function normalizeSportsServer(srv, fallbackIdx = 0) {
+      const sourceType = String(srv?.sourceType || "DIRECT").toUpperCase() === "EMBED" ? "EMBED" : "DIRECT";
+      const priorityRaw = Number(srv?.priority);
+      const priority = Number.isFinite(priorityRaw) ? Math.max(1, Math.min(100, Math.round(priorityRaw))) : (fallbackIdx + 1);
+      return {
+        serverId: String(srv?.serverId || `srv_${fallbackIdx + 1}`).trim() || `srv_${fallbackIdx + 1}`,
+        label: String(srv?.label || `Server ${fallbackIdx + 1}`).trim() || `Server ${fallbackIdx + 1}`,
+        url: String(srv?.url || "").trim(),
+        sourceType,
+        priority,
+        isEnabled: srv?.isEnabled !== false,
+        embedAllowed: srv?.embedAllowed !== false
+      };
+    }
+
+    function getOrderedSportsServers(match) {
+      const rawList = Array.isArray(match?.streamServers) ? match.streamServers : [];
+      const active = rawList
+        .map((s, idx) => normalizeSportsServer(s, idx))
+        .filter(s => s.isEnabled && isSafeSportsUrl(s.url))
+        .sort((a, b) => a.priority - b.priority);
+      if (active.length) return active;
+      const legacyUrl = String(match?.liveStreamUrl || "").trim();
+      if (isSafeSportsUrl(legacyUrl)) {
+        return [normalizeSportsServer({
+          serverId: "legacy_primary",
+          label: match?.streamSourceLabel || "Primary Server",
+          url: legacyUrl,
+          sourceType: "DIRECT",
+          priority: 1,
+          isEnabled: true,
+          embedAllowed: true
+        }, 0)];
+      }
+      return [];
+    }
+
+    function getSportsHighlightServer(highlight) {
+      const url = String(highlight?.videoUrl || "").trim();
+      if (!isSafeSportsUrl(url)) return null;
+      return normalizeSportsServer({
+        serverId: "hl_primary",
+        label: highlight?.sourceLabel || "Highlight Source",
+        url,
+        sourceType: highlight?.sourceType || "DIRECT",
+        priority: 1,
+        isEnabled: true,
+        embedAllowed: highlight?.embedAllowed !== false
+      }, 0);
+    }
+
+    function formatSportsDuration(sec) {
+      const safe = Math.max(0, parseInt(sec || 0, 10) || 0);
+      const h = Math.floor(safe / 3600);
+      const m = Math.floor((safe % 3600) / 60);
+      const s = safe % 60;
+      const pad = n => String(n).padStart(2, "0");
+      return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+    }
+
+    function resolveSportsEffectiveStatus(match, nowMs = Date.now()) {
+      const stored = String(match.status || "UPCOMING").toUpperCase();
+      if (stored === "ENDED") return "ENDED";
+      const startMs = Number(match.startTimeEpochMs || 0);
+      const explicitEnd = Number(match.endTimeEpochMs || 0);
+      const defaultDur = match.sport === "CRICKET" ? 4 * 3600 * 1000 : 2 * 3600 * 1000;
+      const computedEnd = explicitEnd > 0 ? explicitEnd : (startMs > 0 ? startMs + defaultDur : 0);
+      if (stored === "LIVE") {
+        return explicitEnd > 0 && nowMs >= explicitEnd ? "ENDED" : "LIVE";
+      }
+      if (startMs > 0 && nowMs >= startMs) {
+        return computedEnd > 0 && nowMs >= computedEnd ? "ENDED" : "LIVE";
+      }
+      return "UPCOMING";
+    }
+
+    function sportsTeamMonogram(name) {
+      const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+      if (!parts.length) return "TM";
+      if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+      return (parts[0][0] + parts[1][0]).toUpperCase();
+    }
+
+    function setSportsCategory(cat) {
+      activeSportsCategory = cat === "CRICKET" ? "CRICKET" : "FOOTBALL";
+      document.querySelectorAll(".sports-cat-btn").forEach(btn => btn.classList.remove("active"));
+      const el = document.getElementById(`sports-cat-${activeSportsCategory}`);
+      if (el) el.classList.add("active");
+      renderPublicSportsZone(document.getElementById("public-search-input")?.value || "");
+    }
+
+    function setSportsSubTab(tab) {
+      activeSportsSubTab = ["LIVE", "UPCOMING", "HIGHLIGHTS"].includes(tab) ? tab : "LIVE";
+      document.querySelectorAll(".sports-subtab-btn").forEach(btn => btn.classList.remove("active"));
+      const el = document.getElementById(`sports-tab-${activeSportsSubTab}`);
+      if (el) el.classList.add("active");
+      renderPublicSportsZone(document.getElementById("public-search-input")?.value || "");
+    }
+
+    let activeAdminSportsFilter = "ALL";
+    let adminMatchServersDraft = [];
+    let activeSportsPlayerServers = [];
+    let activeSportsPlayerServerIndex = 0;
+
+    function listenToPublicSportsZone() {
+      if (typeof db === "undefined" || !db) return;
+      if (sportsMatchesUnsub) sportsMatchesUnsub();
+      if (sportsHighlightsUnsub) sportsHighlightsUnsub();
+
+      sportsMatchesUnsub = db.collection("sports_matches")
+        .where("isVisible", "==", true)
+        .onSnapshot(snap => {
+          publicSportsMatches = snap.docs.map(doc => {
+            const d = doc.data() || {};
+            return {
+              matchId: d.matchId || doc.id,
+              sport: d.sport || "FOOTBALL",
+              tournamentName: d.tournamentName || "",
+              teamAName: d.teamAName || "",
+              teamALogoUrl: d.teamALogoUrl || "",
+              teamBName: d.teamBName || "",
+              teamBLogoUrl: d.teamBLogoUrl || "",
+              matchBannerUrl: d.matchBannerUrl || "",
+              scoreText: d.scoreText || "",
+              status: d.status || "UPCOMING",
+              startTimeEpochMs: Number(d.startTimeEpochMs || 0),
+              endTimeEpochMs: d.endTimeEpochMs ? Number(d.endTimeEpochMs) : null,
+              venue: d.venue || "",
+              liveStreamUrl: d.liveStreamUrl || "",
+              streamSourceLabel: d.streamSourceLabel || "",
+              streamServers: Array.isArray(d.streamServers) ? d.streamServers.map((s, i) => normalizeSportsServer(s, i)) : [],
+              isVisible: d.isVisible === true,
+              isFeatured: d.isFeatured === true
+            };
+          });
+          renderPublicSportsZone(document.getElementById("public-search-input")?.value || "");
+        }, err => console.warn("Sports matches listener warning:", err));
+
+      sportsHighlightsUnsub = db.collection("sports_highlights")
+        .where("isVisible", "==", true)
+        .onSnapshot(snap => {
+          publicSportsHighlights = snap.docs.map(doc => {
+            const d = doc.data() || {};
+            return {
+              highlightId: d.highlightId || doc.id,
+              sport: d.sport || "FOOTBALL",
+              title: d.title || "",
+              tournamentName: d.tournamentName || "",
+              thumbnailUrl: d.thumbnailUrl || "",
+              videoUrl: d.videoUrl || "",
+              sourceType: String(d.sourceType || "DIRECT").toUpperCase() === "EMBED" ? "EMBED" : "DIRECT",
+              embedAllowed: d.embedAllowed !== false,
+              durationSeconds: Number(d.durationSeconds || 0),
+              sourceLabel: d.sourceLabel || "",
+              isVisible: d.isVisible === true,
+              isFeatured: d.isFeatured === true
+            };
+          });
+          renderPublicSportsZone(document.getElementById("public-search-input")?.value || "");
+        }, err => console.warn("Sports highlights listener warning:", err));
+    }
+
+    function renderPublicSportsZone(searchQuery = "") {
+      const grid = document.getElementById("grid-sports");
+      if (!grid) return;
+      const nowMs = Date.now();
+      const q = String(searchQuery || "").trim().toLowerCase();
+
+      const totalLive = publicSportsMatches.filter(m => resolveSportsEffectiveStatus(m, nowMs) === "LIVE").length;
+      const badgeEl = document.getElementById("sports-web-badge");
+      if (badgeEl) {
+        badgeEl.textContent = totalLive > 0 ? `${totalLive} LIVE NOW • FREE` : "SPORTS ARENA • FREE";
+      }
+
+      const sportMatches = publicSportsMatches.filter(m => {
+        if (m.sport !== activeSportsCategory) return false;
+        if (!q) return true;
+        return m.teamAName.toLowerCase().includes(q) ||
+          m.teamBName.toLowerCase().includes(q) ||
+          m.tournamentName.toLowerCase().includes(q) ||
+          m.venue.toLowerCase().includes(q);
+      });
+
+      const liveList = sportMatches.filter(m => resolveSportsEffectiveStatus(m, nowMs) === "LIVE");
+      const endedList = sportMatches
+        .filter(m => resolveSportsEffectiveStatus(m, nowMs) === "ENDED")
+        .sort((a, b) => (b.startTimeEpochMs || 0) - (a.startTimeEpochMs || 0));
+      const upcomingList = sportMatches
+        .filter(m => resolveSportsEffectiveStatus(m, nowMs) === "UPCOMING")
+        .sort((a, b) => (a.startTimeEpochMs || Infinity) - (b.startTimeEpochMs || Infinity));
+      const hlList = publicSportsHighlights.filter(h => {
+        if (h.sport !== activeSportsCategory) return false;
+        if (!q) return true;
+        return h.title.toLowerCase().includes(q) ||
+          h.tournamentName.toLowerCase().includes(q) ||
+          h.sourceLabel.toLowerCase().includes(q);
+      });
+
+      const cLive = document.getElementById("sports-cnt-live");
+      const cUp = document.getElementById("sports-cnt-upcoming");
+      const cHl = document.getElementById("sports-cnt-highlights");
+      if (cLive) cLive.textContent = liveList.length;
+      if (cUp) cUp.textContent = upcomingList.length;
+      if (cHl) cHl.textContent = hlList.length;
+
+      const renderTeamLogo = (name, url) => isSafeSportsUrl(url)
+        ? `<img src="${escapeSportsHtml(url)}" alt="${escapeSportsHtml(name)}" class="sports-team-logo">`
+        : `<div class="sports-team-logo">${escapeSportsHtml(sportsTeamMonogram(name))}</div>`;
+
+      const renderMatchBanner = (url, label) => isSafeSportsUrl(url)
+        ? `<div style="margin:-16px -16px 10px;height:108px;overflow:hidden;border-radius:12px 12px 0 0;background:#111;"><img src="${escapeSportsHtml(url)}" alt="${escapeSportsHtml(label)}" style="width:100%;height:100%;object-fit:cover;display:block;"></div>`
+        : "";
+
+      const formatDt = ms => {
+        if (!ms) return "Schedule TBD";
+        const dt = new Date(ms);
+        return dt.toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+      };
+
+      if (activeSportsSubTab === "LIVE") {
+        const liveHtml = !liveList.length
+          ? `<div class="sports-match-card" style="grid-column:1/-1;text-align:center;color:#94A3B8;padding:28px;">No live ${activeSportsCategory.toLowerCase()} matches right now. Upcoming fixtures auto-switch here at start time, or the Owner can publish live feeds from the Sports Zone CMS.</div>`
+          : liveList.map(m => {
+              const servers = getOrderedSportsServers(m);
+              const canWatch = servers.length > 0;
+              const srvSummary = canWatch
+                ? `${servers.length} ${servers.length === 1 ? "Server" : "Servers"} • ${servers[0].label}`
+                : (m.streamSourceLabel || "Stream pending");
+              return `
+                <div class="sports-match-card live">
+                  ${renderMatchBanner(m.matchBannerUrl, `${m.teamAName} vs ${m.teamBName}`)}
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                    <span style="font-size:12px;font-weight:700;color:#E2E8F0;">${m.sport === "CRICKET" ? "&#127951;" : "&#9917;"} ${escapeSportsHtml(m.tournamentName)}</span>
+                    <span class="sports-live-badge"><span class="sports-live-dot"></span>LIVE</span>
+                  </div>
+                  <div class="sports-teams-row">
+                    <div class="sports-team-box">${renderTeamLogo(m.teamAName, m.teamALogoUrl)}<span style="font-size:12px;font-weight:700;color:#FFF;">${escapeSportsHtml(m.teamAName)}</span></div>
+                    <div style="text-align:center;">
+                      <div style="font-family:var(--font-display);font-size:24px;color:var(--accent-red);">${escapeSportsHtml(m.scoreText || "VS")}</div>
+                      <div style="font-size:10px;color:#94A3B8;">${escapeSportsHtml(m.venue || "")}</div>
+                    </div>
+                    <div class="sports-team-box">${renderTeamLogo(m.teamBName, m.teamBLogoUrl)}<span style="font-size:12px;font-weight:700;color:#FFF;">${escapeSportsHtml(m.teamBName)}</span></div>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                    <span style="font-size:11px;color:#94A3B8;">${escapeSportsHtml(srvSummary)}</span>
+                    <button type="button" class="btn btn-primary" ${canWatch ? "" : "disabled"} style="padding:7px 14px;font-size:12px;" data-match-id="${escapeSportsHtml(m.matchId)}" onclick="openSportsMatchPlayer(this.dataset.matchId)">Watch Live</button>
+                  </div>
+                </div>`;
+            }).join("");
+        const endedHtml = endedList.length
+          ? `<div style="grid-column:1/-1;font-size:11px;font-weight:700;color:#94A3B8;letter-spacing:0.6px;margin-top:6px;">RECENTLY ENDED</div>` +
+            endedList.slice(0, 6).map(m => `
+              <div class="sports-match-card">
+                ${renderMatchBanner(m.matchBannerUrl, `${m.teamAName} vs ${m.teamBName}`)}
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                  <span style="font-size:12px;font-weight:700;color:#E2E8F0;">${m.sport === "CRICKET" ? "&#127951;" : "&#9917;"} ${escapeSportsHtml(m.tournamentName)}</span>
+                  <span style="font-size:10px;font-weight:700;padding:3px 8px;border-radius:6px;background:#262626;color:#94A3B8;">ENDED</span>
+                </div>
+                <div class="sports-teams-row">
+                  <div class="sports-team-box">${renderTeamLogo(m.teamAName, m.teamALogoUrl)}<span style="font-size:12px;font-weight:700;color:#FFF;">${escapeSportsHtml(m.teamAName)}</span></div>
+                  <div style="text-align:center;">
+                    <div style="font-family:var(--font-display);font-size:22px;color:#FFF;">${escapeSportsHtml(m.scoreText || "FT")}</div>
+                    <div style="font-size:10px;color:#94A3B8;">${escapeSportsHtml(formatDt(m.startTimeEpochMs))}</div>
+                  </div>
+                  <div class="sports-team-box">${renderTeamLogo(m.teamBName, m.teamBLogoUrl)}<span style="font-size:12px;font-weight:700;color:#FFF;">${escapeSportsHtml(m.teamBName)}</span></div>
+                </div>
+              </div>`).join("")
+          : "";
+        grid.innerHTML = liveHtml + endedHtml;
+      } else if (activeSportsSubTab === "UPCOMING") {
+        if (!upcomingList.length) {
+          grid.innerHTML = `<div class="sports-match-card" style="grid-column:1/-1;text-align:center;color:#94A3B8;padding:28px;">No upcoming ${activeSportsCategory.toLowerCase()} fixtures scheduled yet.</div>`;
+          return;
+        }
+        grid.innerHTML = upcomingList.map(m => `
+          <div class="sports-match-card">
+            ${renderMatchBanner(m.matchBannerUrl, `${m.teamAName} vs ${m.teamBName}`)}
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <span style="font-size:12px;font-weight:700;color:#E2E8F0;">${m.sport === "CRICKET" ? "&#127951;" : "&#9917;"} ${escapeSportsHtml(m.tournamentName)}</span>
+              <span style="font-size:10px;font-weight:700;padding:3px 8px;border-radius:6px;background:#1F2937;color:#FFF;">UPCOMING</span>
+            </div>
+            <div class="sports-teams-row">
+              <div class="sports-team-box">${renderTeamLogo(m.teamAName, m.teamALogoUrl)}<span style="font-size:12px;font-weight:700;color:#FFF;">${escapeSportsHtml(m.teamAName)}</span></div>
+              <div style="text-align:center;">
+                <div style="font-family:var(--font-display);font-size:20px;color:#FFF;">VS</div>
+                <div style="font-size:11px;color:#E50914;font-weight:600;">${escapeSportsHtml(formatDt(m.startTimeEpochMs))}</div>
+              </div>
+              <div class="sports-team-box">${renderTeamLogo(m.teamBName, m.teamBLogoUrl)}<span style="font-size:12px;font-weight:700;color:#FFF;">${escapeSportsHtml(m.teamBName)}</span></div>
+            </div>
+            <div style="font-size:11px;color:#94A3B8;text-align:center;">${escapeSportsHtml(m.venue || "Venue TBD")}</div>
+          </div>`).join("");
+      } else {
+        if (!hlList.length) {
+          grid.innerHTML = `<div class="sports-match-card" style="grid-column:1/-1;text-align:center;color:#94A3B8;padding:28px;">No authorized ${activeSportsCategory.toLowerCase()} match highlights published yet.</div>`;
+          return;
+        }
+        grid.innerHTML = hlList.map(h => `
+          <div class="sports-hl-card" data-hl-id="${escapeSportsHtml(h.highlightId)}" onclick="openSportsHighlightPlayer(this.dataset.hlId)">
+            <div class="sports-hl-thumb">
+              ${isSafeSportsUrl(h.thumbnailUrl) ? `<img src="${escapeSportsHtml(h.thumbnailUrl)}" alt="${escapeSportsHtml(h.title)}">` : `<span class="material-icons-round" style="font-size:48px;color:#E50914;">play_circle</span>`}
+              <span class="sports-hl-duration">${formatSportsDuration(h.durationSeconds)}</span>
+            </div>
+            <div style="padding:12px;">
+              <div style="font-size:14px;font-weight:700;color:#FFF;margin-bottom:4px;">${escapeSportsHtml(h.title)}</div>
+              <div style="display:flex;justify-content:space-between;font-size:11px;color:#94A3B8;">
+                <span>${escapeSportsHtml(h.tournamentName || h.sport)}</span>
+                <span style="color:#E50914;">${escapeSportsHtml(h.sourceLabel || (h.sourceType === "EMBED" ? "Embed" : "Direct"))}</span>
+              </div>
+            </div>
+          </div>`).join("");
+      }
+    }
+
+    function openSportsMatchPlayer(matchId) {
+      const m = publicSportsMatches.find(x => x.matchId === matchId);
+      if (!m) return;
+      const servers = getOrderedSportsServers(m);
+      if (!servers.length) {
+        alert("No authorized streaming source is configured for this match yet.");
+        return;
+      }
+      openSportsPlayerWithServers(servers, `${m.teamAName} vs ${m.teamBName}`, "LIVE");
+    }
+
+    function openSportsHighlightPlayer(highlightId) {
+      const h = publicSportsHighlights.find(x => x.highlightId === highlightId);
+      if (!h) return;
+      const srv = getSportsHighlightServer(h);
+      if (!srv) {
+        alert("No authorized highlight video URL is configured.");
+        return;
+      }
+      openSportsPlayerWithServers([srv], h.title, "HIGHLIGHT");
+    }
+
+    function openSportsPlayerWithServers(servers, title, mode) {
+      activeSportsPlayerServers = servers;
+      activeSportsPlayerServerIndex = 0;
+      document.getElementById("sports-player-title").textContent = title;
+      document.getElementById("sports-player-badge").textContent = mode === "LIVE" ? "LIVE" : "HIGHLIGHT";
+      renderSportsServerButtons();
+      selectSportsServer(0);
+      document.getElementById("sports-player-modal").classList.add("open");
+    }
+
+    function renderSportsServerButtons() {
+      const wrap = document.getElementById("sports-server-switcher");
+      const btns = document.getElementById("sports-server-buttons");
+      if (!wrap || !btns) return;
+      if (activeSportsPlayerServers.length <= 1) {
+        wrap.style.display = "none";
+        btns.innerHTML = "";
+        return;
+      }
+      wrap.style.display = "block";
+      btns.innerHTML = activeSportsPlayerServers.map((s, idx) => {
+        const isActive = idx === activeSportsPlayerServerIndex;
+        const typeTag = s.sourceType === "EMBED"
+          ? (s.embedAllowed && isSafeSportsEmbedUrl(s.url) ? "Embed" : "External")
+          : "Direct";
+        return `<button type="button" class="btn ${isActive ? "btn-primary" : "btn-secondary"}" style="padding:6px 12px;font-size:12px;" onclick="selectSportsServer(${idx})">S${idx + 1}: ${escapeSportsHtml(s.label)} &bull; ${typeTag}</button>`;
+      }).join("");
+    }
+
+    function selectSportsServer(index) {
+      const srv = activeSportsPlayerServers[index];
+      if (!srv) return;
+      activeSportsPlayerServerIndex = index;
+      renderSportsServerButtons();
+
+      const video = document.getElementById("sports-html5-video");
+      const iframe = document.getElementById("sports-embed-iframe");
+      const notice = document.getElementById("sports-embed-notice");
+      const noticeTitle = document.getElementById("sports-embed-notice-title");
+      const noticeBody = document.getElementById("sports-embed-notice-body");
+      const errEl = document.getElementById("sports-player-error");
+      const extLink = document.getElementById("sports-player-external-link");
+      const srcEl = document.getElementById("sports-player-source");
+
+      // Stop previous playback before switching servers
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+      iframe.src = "about:blank";
+      video.style.display = "none";
+      iframe.style.display = "none";
+      notice.style.display = "none";
+      errEl.style.display = "none";
+
+      srcEl.textContent = `${srv.label} • ${srv.sourceType === "EMBED" ? "Authorized Embed" : "Direct Stream"} (P${srv.priority})`;
+      if (isSafeSportsUrl(srv.url)) {
+        extLink.href = srv.url;
+        extLink.style.display = "inline-flex";
+      } else {
+        extLink.style.display = "none";
+      }
+
+      if (srv.sourceType === "EMBED") {
+        if (!srv.embedAllowed) {
+          noticeTitle.textContent = "Embedding disabled by broadcaster";
+          noticeBody.textContent = "The rights holder does not permit embedded playback for this server. Please choose another server below or open the official source directly.";
+          notice.style.display = "block";
+          return;
+        }
+        if (!isSafeSportsEmbedUrl(srv.url)) {
+          noticeTitle.textContent = "HTTPS required for embedded playback";
+          noticeBody.textContent = "For security, embedded streams must use a valid https:// URL. Please select another server or open the official source directly.";
+          notice.style.display = "block";
+          return;
+        }
+        iframe.onerror = () => {
+          errEl.textContent = "Embedded playback could not load (the provider may block framing or require authorization). Try another server or open the official source.";
+          errEl.style.display = "block";
+        };
+        iframe.src = srv.url;
+        iframe.style.display = "block";
+        errEl.textContent = "If the embedded player stays blank due to provider framing restrictions, switch servers or click 'Open Official Source'.";
+        errEl.style.display = "block";
+      } else {
+        video.style.display = "block";
+        video.onerror = () => {
+          errEl.textContent = "Direct browser playback is unavailable for this source format. Switch to another server or click 'Open Official Source' to watch on the authorized broadcaster.";
+          errEl.style.display = "block";
+        };
+        video.src = srv.url;
+        video.play().catch(() => {});
+      }
+    }
+
+    function openSportsPlayer(url, title, sourceLabel, mode) {
+      if (!isSafeSportsUrl(url)) {
+        alert("No authorized streaming source is configured yet.");
+        return;
+      }
+      openSportsPlayerWithServers([normalizeSportsServer({
+        serverId: "legacy_direct",
+        label: sourceLabel || "Authorized Source",
+        url,
+        sourceType: "DIRECT",
+        priority: 1,
+        isEnabled: true,
+        embedAllowed: true
+      }, 0)], title, mode);
+    }
+
+    function closeSportsPlayerModal() {
+      const modal = document.getElementById("sports-player-modal");
+      const video = document.getElementById("sports-html5-video");
+      const iframe = document.getElementById("sports-embed-iframe");
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+      if (iframe) {
+        iframe.src = "about:blank";
+        iframe.style.display = "none";
+      }
+      activeSportsPlayerServers = [];
+      activeSportsPlayerServerIndex = 0;
+      modal.classList.remove("open");
+    }
+
+    function listenToAdminSportsZone() {
+      if (typeof db === "undefined" || !db) return;
+      if (adminSportsMatchesUnsub) adminSportsMatchesUnsub();
+      if (adminSportsHighlightsUnsub) adminSportsHighlightsUnsub();
+
+      adminSportsMatchesUnsub = db.collection("sports_matches").onSnapshot(snap => {
+        adminSportsMatches = snap.docs.map(doc => {
+          const d = doc.data() || {};
+          return {
+            ...d,
+            matchId: d.matchId || doc.id,
+            streamServers: Array.isArray(d.streamServers) ? d.streamServers.map((s, i) => normalizeSportsServer(s, i)) : []
+          };
+        });
+        renderAdminSportsTables();
+      }, err => console.warn("Admin sports matches warning:", err));
+
+      adminSportsHighlightsUnsub = db.collection("sports_highlights").onSnapshot(snap => {
+        adminSportsHighlights = snap.docs.map(doc => {
+          const d = doc.data() || {};
+          return {
+            ...d,
+            highlightId: d.highlightId || doc.id,
+            sourceType: String(d.sourceType || "DIRECT").toUpperCase() === "EMBED" ? "EMBED" : "DIRECT",
+            embedAllowed: d.embedAllowed !== false
+          };
+        });
+        renderAdminSportsTables();
+      }, err => console.warn("Admin sports highlights warning:", err));
+    }
+
+    function setAdminSportsFilter(filter) {
+      activeAdminSportsFilter = ["ALL", "FOOTBALL", "CRICKET"].includes(filter) ? filter : "ALL";
+      ["ALL", "FOOTBALL", "CRICKET"].forEach(k => {
+        const btn = document.getElementById(`sp-filter-${k}`);
+        if (!btn) return;
+        btn.className = k === activeAdminSportsFilter ? "btn btn-primary" : "btn btn-secondary";
+      });
+      renderAdminSportsTables();
+    }
+
+    function renderDraftSportsServers() {
+      const container = document.getElementById("sp-servers-list");
+      if (!container) return;
+      if (!adminMatchServersDraft.length) {
+        container.innerHTML = `<div style="font-size:12px;color:#94A3B8;">No extra servers configured. Legacy/primary stream URL above will be used if set.</div>`;
+        return;
+      }
+      container.innerHTML = adminMatchServersDraft.map((s, idx) => `
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:8px;">
+          <div style="min-width:180px;flex:1;">
+            <div style="font-size:12px;font-weight:700;color:#FFF;">P${idx + 1} &bull; ${escapeSportsHtml(s.label)} <span style="font-weight:400;color:#E50914;">[${escapeSportsHtml(s.sourceType)}]</span> ${s.isEnabled ? "" : "<span style=\"color:#94A3B8;\">(Disabled)</span>"}</div>
+            <div style="font-size:11px;color:#94A3B8;word-break:break-all;">${escapeSportsHtml(s.url)}</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="dl-mini-btn" ${idx === 0 ? "disabled" : ""} onclick="moveDraftSportsServer(${idx}, -1)" title="Higher priority">&#8593;</button>
+            <button type="button" class="dl-mini-btn" ${idx === adminMatchServersDraft.length - 1 ? "disabled" : ""} onclick="moveDraftSportsServer(${idx}, 1)" title="Lower priority">&#8595;</button>
+            <button type="button" class="dl-mini-btn" onclick="toggleDraftSportsServerEnabled(${idx})">${s.isEnabled ? "Disable" : "Enable"}</button>
+            ${s.sourceType === "EMBED" ? `<button type="button" class="dl-mini-btn" onclick="toggleDraftSportsServerEmbed(${idx})">${s.embedAllowed ? "Embed ON" : "Embed OFF"}</button>` : ""}
+            <button type="button" class="dl-mini-btn" onclick="removeDraftSportsServer(${idx})">Remove</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function addDraftSportsServer() {
+      if (adminMatchServersDraft.length >= 10) {
+        alert("Maximum 10 servers are allowed per match.");
+        return;
+      }
+      const labelEl = document.getElementById("sp-new-srv-label");
+      const urlEl = document.getElementById("sp-new-srv-url");
+      const typeEl = document.getElementById("sp-new-srv-type");
+      const embedEl = document.getElementById("sp-new-srv-embed-ok");
+      const label = (labelEl.value || "").trim() || `Server ${adminMatchServersDraft.length + 1}`;
+      const url = (urlEl.value || "").trim();
+      const sourceType = typeEl.value === "EMBED" ? "EMBED" : "DIRECT";
+      const embedAllowed = sourceType === "EMBED" ? !!embedEl.checked : true;
+
+      if (!isSafeSportsUrl(url)) {
+        alert("Server URL must start with https:// or http://");
+        return;
+      }
+      if (sourceType === "EMBED" && !isSafeSportsEmbedUrl(url)) {
+        alert("EMBED servers must use a valid https:// URL.");
+        return;
+      }
+      adminMatchServersDraft.push(normalizeSportsServer({
+        serverId: `srv_${Date.now() % 1000000}_${adminMatchServersDraft.length + 1}`,
+        label,
+        url,
+        sourceType,
+        priority: adminMatchServersDraft.length + 1,
+        isEnabled: true,
+        embedAllowed
+      }, adminMatchServersDraft.length));
+      labelEl.value = "";
+      urlEl.value = "";
+      renderDraftSportsServers();
+    }
+
+    function moveDraftSportsServer(index, delta) {
+      const target = index + delta;
+      if (target < 0 || target >= adminMatchServersDraft.length) return;
+      const item = adminMatchServersDraft.splice(index, 1)[0];
+      adminMatchServersDraft.splice(target, 0, item);
+      adminMatchServersDraft = adminMatchServersDraft.map((s, i) => ({ ...s, priority: i + 1 }));
+      renderDraftSportsServers();
+    }
+
+    function toggleDraftSportsServerEnabled(index) {
+      if (!adminMatchServersDraft[index]) return;
+      adminMatchServersDraft[index].isEnabled = !adminMatchServersDraft[index].isEnabled;
+      renderDraftSportsServers();
+    }
+
+    function toggleDraftSportsServerEmbed(index) {
+      if (!adminMatchServersDraft[index]) return;
+      adminMatchServersDraft[index].embedAllowed = !adminMatchServersDraft[index].embedAllowed;
+      renderDraftSportsServers();
+    }
+
+    function removeDraftSportsServer(index) {
+      adminMatchServersDraft.splice(index, 1);
+      adminMatchServersDraft = adminMatchServersDraft.map((s, i) => ({ ...s, priority: i + 1 }));
+      renderDraftSportsServers();
+    }
+
+    function resetSportsMatchForm() {
+      document.getElementById("sp-match-id").value = "";
+      document.getElementById("sp-match-sport").value = "FOOTBALL";
+      document.getElementById("sp-match-status").value = "UPCOMING";
+      ["sp-match-tournament", "sp-match-teamA", "sp-match-logoA", "sp-match-teamB", "sp-match-logoB", "sp-match-score", "sp-match-venue", "sp-match-start", "sp-match-end", "sp-match-banner", "sp-match-stream", "sp-match-source", "sp-new-srv-label", "sp-new-srv-url"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = "";
+      });
+      document.getElementById("sp-match-visible").checked = true;
+      document.getElementById("sp-match-featured").checked = false;
+      adminMatchServersDraft = [];
+      renderDraftSportsServers();
+    }
+
+    function resetSportsHighlightForm() {
+      document.getElementById("sp-hl-id").value = "";
+      document.getElementById("sp-hl-sport").value = "FOOTBALL";
+      document.getElementById("sp-hl-source-type").value = "DIRECT";
+      ["sp-hl-title", "sp-hl-tournament", "sp-hl-thumb", "sp-hl-video", "sp-hl-duration", "sp-hl-source"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = "";
+      });
+      document.getElementById("sp-hl-embed-ok").checked = true;
+      document.getElementById("sp-hl-visible").checked = true;
+      document.getElementById("sp-hl-featured").checked = false;
+    }
+
+    function renderAdminSportsTables() {
+      const mBody = document.getElementById("admin-sports-matches-body");
+      if (mBody) {
+        const filteredMatches = activeAdminSportsFilter === "ALL"
+          ? adminSportsMatches
+          : adminSportsMatches.filter(m => m.sport === activeAdminSportsFilter);
+        if (!filteredMatches.length) {
+          mBody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);">No ${activeAdminSportsFilter === "ALL" ? "" : activeAdminSportsFilter.toLowerCase() + " "}sports matches added yet.</td></tr>`;
+        } else {
+          mBody.innerHTML = filteredMatches.map(m => {
+            const eff = resolveSportsEffectiveStatus(m);
+            const dt = m.startTimeEpochMs ? new Date(Number(m.startTimeEpochMs)).toLocaleString() : "TBD";
+            const srvCount = getOrderedSportsServers(m).length;
+            return `<tr>
+              <td>${escapeSportsHtml(m.sport)}</td>
+              <td><strong>${escapeSportsHtml(m.teamAName)} vs ${escapeSportsHtml(m.teamBName)}</strong><br><small style="color:#94A3B8;">${escapeSportsHtml(m.tournamentName)}</small></td>
+              <td>${escapeSportsHtml(dt)}</td>
+              <td>${srvCount}</td>
+              <td><span style="font-weight:700;color:${eff === "LIVE" ? "#E50914" : "#CBD5E1"};">${eff}</span></td>
+              <td>${m.isVisible ? "Visible" : "Hidden"}</td>
+              <td>
+                <button class="dl-mini-btn" data-id="${escapeSportsHtml(m.matchId)}" onclick="editSportsMatch(this.dataset.id)">Edit</button>
+                <button class="dl-mini-btn" data-id="${escapeSportsHtml(m.matchId)}" data-vis="${m.isVisible ? "1" : "0"}" onclick="toggleSportsMatchVis(this.dataset.id, this.dataset.vis === '1')">${m.isVisible ? "Hide" : "Show"}</button>
+                <button class="dl-mini-btn" data-id="${escapeSportsHtml(m.matchId)}" onclick="deleteSportsMatch(this.dataset.id)">Delete</button>
+              </td>
+            </tr>`;
+          }).join("");
+        }
+      }
+
+      const hBody = document.getElementById("admin-sports-highlights-body");
+      if (hBody) {
+        const filteredHighlights = activeAdminSportsFilter === "ALL"
+          ? adminSportsHighlights
+          : adminSportsHighlights.filter(h => h.sport === activeAdminSportsFilter);
+        if (!filteredHighlights.length) {
+          hBody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);">No match highlights yet.</td></tr>`;
+        } else {
+          hBody.innerHTML = filteredHighlights.map(h => `<tr>
+            <td>${escapeSportsHtml(h.sport)}</td>
+            <td><strong>${escapeSportsHtml(h.title)}</strong><br><small style="color:#94A3B8;">${escapeSportsHtml(h.tournamentName || "")}</small></td>
+            <td>${escapeSportsHtml(h.sourceType || "DIRECT")}${h.sourceType === "EMBED" && !h.embedAllowed ? " (No Embed)" : ""}</td>
+            <td>${formatSportsDuration(h.durationSeconds)}</td>
+            <td>${h.isVisible ? "Visible" : "Hidden"}</td>
+            <td>
+              <button class="dl-mini-btn" data-id="${escapeSportsHtml(h.highlightId)}" onclick="editSportsHighlight(this.dataset.id)">Edit</button>
+              <button class="dl-mini-btn" data-id="${escapeSportsHtml(h.highlightId)}" data-vis="${h.isVisible ? "1" : "0"}" onclick="toggleSportsHighlightVis(this.dataset.id, this.dataset.vis === '1')">${h.isVisible ? "Hide" : "Show"}</button>
+              <button class="dl-mini-btn" data-id="${escapeSportsHtml(h.highlightId)}" onclick="deleteSportsHighlight(this.dataset.id)">Delete</button>
+            </td>
+          </tr>`).join("");
+        }
+      }
+    }
+
+    function saveSportsMatchForm(e) {
+      e.preventDefault();
+      const existingId = document.getElementById("sp-match-id").value.trim();
+      const teamA = document.getElementById("sp-match-teamA").value.trim();
+      const teamB = document.getElementById("sp-match-teamB").value.trim();
+      const matchId = existingId || `match_${(teamA + "_" + teamB).toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 32)}_${Date.now() % 100000}`;
+      const startVal = document.getElementById("sp-match-start").value;
+      const endVal = document.getElementById("sp-match-end").value;
+      const startMs = startVal ? new Date(startVal).getTime() : Date.now();
+      const endMs = endVal ? new Date(endVal).getTime() : null;
+      const bannerUrl = document.getElementById("sp-match-banner").value.trim();
+      const legacyStreamUrl = document.getElementById("sp-match-stream").value.trim();
+      const legacySourceLabel = document.getElementById("sp-match-source").value.trim();
+
+      if (bannerUrl && !isSafeSportsUrl(bannerUrl)) {
+        alert("Match Banner URL must start with https:// or http://");
+        return;
+      }
+      if (legacyStreamUrl && !isSafeSportsUrl(legacyStreamUrl)) {
+        alert("Live stream URL must start with https:// or http://");
+        return;
+      }
+
+      const normalizedServers = adminMatchServersDraft.slice(0, 10).map((s, idx) => normalizeSportsServer({ ...s, priority: idx + 1 }, idx));
+      for (const srv of normalizedServers) {
+        if (!isSafeSportsUrl(srv.url)) {
+          alert(`Server '${srv.label}' has an invalid URL.`);
+          return;
+        }
+        if (srv.sourceType === "EMBED" && !isSafeSportsEmbedUrl(srv.url)) {
+          alert(`EMBED server '${srv.label}' must use https://.`);
+          return;
+        }
+      }
+
+      const topActive = normalizedServers.find(s => s.isEnabled && isSafeSportsUrl(s.url));
+      const payload = {
+        matchId,
+        sport: document.getElementById("sp-match-sport").value,
+        status: document.getElementById("sp-match-status").value,
+        tournamentName: document.getElementById("sp-match-tournament").value.trim(),
+        teamAName: teamA,
+        teamALogoUrl: document.getElementById("sp-match-logoA").value.trim(),
+        teamBName: teamB,
+        teamBLogoUrl: document.getElementById("sp-match-logoB").value.trim(),
+        matchBannerUrl: bannerUrl,
+        scoreText: document.getElementById("sp-match-score").value.trim(),
+        venue: document.getElementById("sp-match-venue").value.trim(),
+        startTimeEpochMs: startMs,
+        liveStreamUrl: topActive ? topActive.url : legacyStreamUrl,
+        streamSourceLabel: topActive ? topActive.label : legacySourceLabel,
+        streamServers: normalizedServers,
+        isVisible: document.getElementById("sp-match-visible").checked,
+        isFeatured: document.getElementById("sp-match-featured").checked,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      };
+      if (endMs) payload.endTimeEpochMs = endMs;
+      const ref = db.collection("sports_matches").doc(matchId);
+      const op = existingId ? ref.update(payload) : ref.set({ ...payload, createdAt: firebase.firestore.FieldValue.serverTimestamp() });
+      op.then(() => {
+        resetSportsMatchForm();
+        alert(`Match '${teamA} vs ${teamB}' saved & synced.`);
+      }).catch(err => alert(`Failed to save match: ${err.message}`));
+    }
+
+    function editSportsMatch(matchId) {
+      const m = adminSportsMatches.find(x => x.matchId === matchId);
+      if (!m) return;
+      document.getElementById("sp-match-id").value = m.matchId;
+      document.getElementById("sp-match-sport").value = m.sport || "FOOTBALL";
+      document.getElementById("sp-match-status").value = m.status || "UPCOMING";
+      document.getElementById("sp-match-tournament").value = m.tournamentName || "";
+      document.getElementById("sp-match-teamA").value = m.teamAName || "";
+      document.getElementById("sp-match-logoA").value = m.teamALogoUrl || "";
+      document.getElementById("sp-match-teamB").value = m.teamBName || "";
+      document.getElementById("sp-match-logoB").value = m.teamBLogoUrl || "";
+      document.getElementById("sp-match-banner").value = m.matchBannerUrl || "";
+      document.getElementById("sp-match-score").value = m.scoreText || "";
+      document.getElementById("sp-match-venue").value = m.venue || "";
+      document.getElementById("sp-match-stream").value = m.liveStreamUrl || "";
+      document.getElementById("sp-match-source").value = m.streamSourceLabel || "";
+      document.getElementById("sp-match-visible").checked = !!m.isVisible;
+      document.getElementById("sp-match-featured").checked = !!m.isFeatured;
+      adminMatchServersDraft = Array.isArray(m.streamServers)
+        ? m.streamServers.map((s, i) => normalizeSportsServer(s, i)).sort((a, b) => a.priority - b.priority)
+        : [];
+      renderDraftSportsServers();
+      if (m.startTimeEpochMs) {
+        const dt = new Date(Number(m.startTimeEpochMs) - new Date().getTimezoneOffset() * 60000);
+        document.getElementById("sp-match-start").value = dt.toISOString().slice(0, 16);
+      }
+      if (m.endTimeEpochMs) {
+        const edt = new Date(Number(m.endTimeEpochMs) - new Date().getTimezoneOffset() * 60000);
+        document.getElementById("sp-match-end").value = edt.toISOString().slice(0, 16);
+      } else {
+        document.getElementById("sp-match-end").value = "";
+      }
+    }
+
+    function editSportsHighlight(highlightId) {
+      const h = adminSportsHighlights.find(x => x.highlightId === highlightId);
+      if (!h) return;
+      document.getElementById("sp-hl-id").value = h.highlightId;
+      document.getElementById("sp-hl-sport").value = h.sport || "FOOTBALL";
+      document.getElementById("sp-hl-title").value = h.title || "";
+      document.getElementById("sp-hl-tournament").value = h.tournamentName || "";
+      document.getElementById("sp-hl-thumb").value = h.thumbnailUrl || "";
+      document.getElementById("sp-hl-video").value = h.videoUrl || "";
+      document.getElementById("sp-hl-source-type").value = h.sourceType === "EMBED" ? "EMBED" : "DIRECT";
+      document.getElementById("sp-hl-embed-ok").checked = h.embedAllowed !== false;
+      document.getElementById("sp-hl-duration").value = h.durationSeconds || "";
+      document.getElementById("sp-hl-source").value = h.sourceLabel || "";
+      document.getElementById("sp-hl-visible").checked = !!h.isVisible;
+      document.getElementById("sp-hl-featured").checked = !!h.isFeatured;
+    }
+
+    function toggleSportsMatchVis(matchId, current) {
+      db.collection("sports_matches").doc(matchId).update({
+        isVisible: !current,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      }).catch(err => alert(`Failed: ${err.message}`));
+    }
+
+    function deleteSportsMatch(matchId) {
+      if (!confirm("Delete this match?")) return;
+      db.collection("sports_matches").doc(matchId).delete()
+        .catch(err => alert(`Delete failed: ${err.message}`));
+    }
+
+    function saveSportsHighlightForm(e) {
+      e.preventDefault();
+      const title = document.getElementById("sp-hl-title").value.trim();
+      const videoUrl = document.getElementById("sp-hl-video").value.trim();
+      const sourceType = document.getElementById("sp-hl-source-type").value === "EMBED" ? "EMBED" : "DIRECT";
+      const embedAllowed = sourceType === "EMBED" ? document.getElementById("sp-hl-embed-ok").checked : true;
+      if (!isSafeSportsUrl(videoUrl)) {
+        alert("Authorized video URL must start with https:// or http://");
+        return;
+      }
+      if (sourceType === "EMBED" && !isSafeSportsEmbedUrl(videoUrl)) {
+        alert("EMBED highlight videos must use a valid https:// URL.");
+        return;
+      }
+      const existingId = document.getElementById("sp-hl-id").value.trim();
+      const highlightId = existingId || `hl_${title.toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 32)}_${Date.now() % 100000}`;
+      const payload = {
+        highlightId,
+        sport: document.getElementById("sp-hl-sport").value,
+        title,
+        tournamentName: document.getElementById("sp-hl-tournament").value.trim(),
+        thumbnailUrl: document.getElementById("sp-hl-thumb").value.trim(),
+        videoUrl,
+        sourceType,
+        embedAllowed,
+        durationSeconds: Math.max(0, Math.min(86400, parseInt(document.getElementById("sp-hl-duration").value || "0", 10) || 0)),
+        sourceLabel: document.getElementById("sp-hl-source").value.trim(),
+        isVisible: document.getElementById("sp-hl-visible").checked,
+        isFeatured: document.getElementById("sp-hl-featured").checked,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      };
+      const ref = db.collection("sports_highlights").doc(highlightId);
+      const op = existingId ? ref.update(payload) : ref.set({ ...payload, createdAt: firebase.firestore.FieldValue.serverTimestamp() });
+      op.then(() => {
+        resetSportsHighlightForm();
+        alert(`Highlight '${title}' published & synced.`);
+      }).catch(err => alert(`Failed to publish highlight: ${err.message}`));
+    }
+
+    function toggleSportsHighlightVis(highlightId, current) {
+      db.collection("sports_highlights").doc(highlightId).update({
+        isVisible: !current,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      }).catch(err => alert(`Failed: ${err.message}`));
+    }
+
+    function deleteSportsHighlight(highlightId) {
+      if (!confirm("Delete this highlight?")) return;
+      db.collection("sports_highlights").doc(highlightId).delete()
+        .catch(err => alert(`Delete failed: ${err.message}`));
+    }
+
+    // Auto-refresh match statuses every 30s (Upcoming -> Live -> Ended where scheduled)
+    setInterval(() => {
+      if (publicSportsMatches.length) {
+        renderPublicSportsZone(document.getElementById("public-search-input")?.value || "");
+      }
+      if (adminSportsMatches.length) {
+        renderAdminSportsTables();
+      }
+    }, 30000);
+
     // INITIALIZATION ON PAGE LOAD
     window.addEventListener("DOMContentLoaded", () => {
       checkAppRoute();
       GuddiWebDownloader.init();
+      GuddiWebAudioPlayer.bindEvents();
     });
   </script>
 </body>

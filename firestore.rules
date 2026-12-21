@@ -235,6 +235,96 @@ service cloud.firestore {
         isValidTimestamp(data.updatedAt);
     }
 
+    function isValidBhootAudioStory(data, storyId) {
+      return data.storyId is string && data.storyId == storyId &&
+        data.storyId.size() >= 1 && data.storyId.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        isOptionalString(data, 'synopsis', 3000) &&
+        isOptionalString(data, 'artistName', 160) &&
+        isOptionalString(data, 'artistAvatarUrl', 1500) &&
+        isOptionalString(data, 'coverUrl', 1500) &&
+        data.audioUrl is string && data.audioUrl.size() >= 1 && data.audioUrl.size() <= 2000 &&
+        data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400 &&
+        isOptionalString(data, 'releaseDate', 40) &&
+        isOptionalString(data, 'copyrightInfo', 300) &&
+        isOptionalBool(data, 'isFeatured') &&
+        data.isPublished is bool &&
+        isOptionalString(data, 'viewCount', 40) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBhootArtist(data, artistId) {
+      return data.artistId is string && data.artistId == artistId &&
+        data.artistId.size() >= 1 && data.artistId.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+        isOptionalString(data, 'imageUrl', 1500) &&
+        isOptionalString(data, 'bio', 2000) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStreamServerItem(s) {
+      return s is map &&
+        s.serverId is string && s.serverId.size() >= 1 && s.serverId.size() <= 80 &&
+        s.label is string && s.label.size() >= 1 && s.label.size() <= 100 &&
+        s.url is string && s.url.size() >= 1 && s.url.size() <= 2000 &&
+        s.sourceType is string && s.sourceType in ['DIRECT', 'EMBED'] &&
+        s.priority is int && s.priority >= 1 && s.priority <= 100 &&
+        s.isEnabled is bool &&
+        s.embedAllowed is bool;
+    }
+
+    function isOptionalStreamServersList(data, key) {
+      return !(key in data) || data[key] == null ||
+        (data[key] is list && data[key].size() <= 10 &&
+          (data[key].size() == 0 || isValidStreamServerItem(data[key][0])));
+    }
+
+    function isValidSportsMatch(data, matchId) {
+      return data.matchId is string && data.matchId == matchId &&
+        data.matchId.size() >= 1 && data.matchId.size() <= 128 &&
+        data.sport is string && data.sport in ['FOOTBALL', 'CRICKET'] &&
+        data.tournamentName is string && data.tournamentName.size() >= 1 && data.tournamentName.size() <= 160 &&
+        data.teamAName is string && data.teamAName.size() >= 1 && data.teamAName.size() <= 100 &&
+        isOptionalString(data, 'teamALogoUrl', 1500) &&
+        data.teamBName is string && data.teamBName.size() >= 1 && data.teamBName.size() <= 100 &&
+        isOptionalString(data, 'teamBLogoUrl', 1500) &&
+        isOptionalString(data, 'scoreText', 80) &&
+        data.status is string && data.status in ['LIVE', 'UPCOMING', 'ENDED'] &&
+        data.startTimeEpochMs is number && data.startTimeEpochMs >= 0 &&
+        isOptionalNumber(data, 'endTimeEpochMs') &&
+        isOptionalString(data, 'venue', 160) &&
+        isOptionalString(data, 'matchBannerUrl', 1500) &&
+        isOptionalString(data, 'liveStreamUrl', 2000) &&
+        isOptionalString(data, 'streamSourceLabel', 120) &&
+        isOptionalStreamServersList(data, 'streamServers') &&
+        data.isVisible is bool &&
+        isOptionalBool(data, 'isFeatured') &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSportsHighlight(data, highlightId) {
+      return data.highlightId is string && data.highlightId == highlightId &&
+        data.highlightId.size() >= 1 && data.highlightId.size() <= 128 &&
+        data.sport is string && data.sport in ['FOOTBALL', 'CRICKET'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        isOptionalString(data, 'tournamentName', 160) &&
+        isOptionalString(data, 'matchId', 128) &&
+        isOptionalString(data, 'thumbnailUrl', 1500) &&
+        data.videoUrl is string && data.videoUrl.size() >= 1 && data.videoUrl.size() <= 2000 &&
+        (!('sourceType' in data) || data.sourceType == null || (data.sourceType is string && data.sourceType in ['DIRECT', 'EMBED'])) &&
+        isOptionalBool(data, 'embedAllowed') &&
+        data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400 &&
+        isOptionalString(data, 'releaseDate', 40) &&
+        isOptionalString(data, 'sourceLabel', 120) &&
+        data.isVisible is bool &&
+        isOptionalBool(data, 'isFeatured') &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
     function isValidWatchHistory(data) {
       return data.userId is string && data.userId.size() <= 128 &&
         data.contentId is string && data.contentId.size() >= 1 && data.contentId.size() <= 128 &&
@@ -1829,6 +1919,51 @@ service cloud.firestore {
                        incoming().summaryId == existing().summaryId &&
                        incoming().createdAt == existing().createdAt;
       allow delete: if false;
+    }
+
+    // 14. Bhoot.com Horror Audio Stories & Narrators (Public login-free read for published, Admin-only CRUD)
+    match /bhoot_audio_stories/{storyId} {
+      allow get: if isValidId(storyId) && (existing().isPublished == true || isAdmin());
+      allow list: if resource.data.isPublished == true || isAdmin();
+      allow create: if isAdmin() && isValidId(storyId) && isValidBhootAudioStory(incoming(), storyId);
+      allow update: if isAdmin() && isValidId(storyId) &&
+                       isValidBhootAudioStory(incoming(), storyId) &&
+                       incoming().storyId == existing().storyId &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(storyId);
+    }
+
+    match /bhoot_artists/{artistId} {
+      allow get, list: if true;
+      allow create: if isAdmin() && isValidId(artistId) && isValidBhootArtist(incoming(), artistId);
+      allow update: if isAdmin() && isValidId(artistId) &&
+                       isValidBhootArtist(incoming(), artistId) &&
+                       incoming().artistId == existing().artistId &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(artistId);
+    }
+
+    // 15. GUDDI Sports Zone Matches & Highlights (Public login-free read when visible, Admin-only CRUD)
+    match /sports_matches/{matchId} {
+      allow get: if isValidId(matchId) && (existing().isVisible == true || isAdmin());
+      allow list: if resource.data.isVisible == true || isAdmin();
+      allow create: if isAdmin() && isValidId(matchId) && isValidSportsMatch(incoming(), matchId);
+      allow update: if isAdmin() && isValidId(matchId) &&
+                       isValidSportsMatch(incoming(), matchId) &&
+                       incoming().matchId == existing().matchId &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(matchId);
+    }
+
+    match /sports_highlights/{highlightId} {
+      allow get: if isValidId(highlightId) && (existing().isVisible == true || isAdmin());
+      allow list: if resource.data.isVisible == true || isAdmin();
+      allow create: if isAdmin() && isValidId(highlightId) && isValidSportsHighlight(incoming(), highlightId);
+      allow update: if isAdmin() && isValidId(highlightId) &&
+                       isValidSportsHighlight(incoming(), highlightId) &&
+                       incoming().highlightId == existing().highlightId &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(highlightId);
     }
   }
 }

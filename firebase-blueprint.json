@@ -1339,6 +1339,73 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["summaryId", "totalPublished", "totalUpdated", "pendingCount", "scheduledCount", "failedCount", "cancelledCount", "createdAt", "updatedAt"]
+    },
+    "SportsMatch": {
+      "title": "SportsMatch",
+      "description": "GUDDI Sports Zone football or cricket match fixture with authorized live stream source and auto-updating status",
+      "type": "object",
+      "properties": {
+        "matchId": { "type": "string" },
+        "sport": { "type": "string", "enum": ["FOOTBALL", "CRICKET"] },
+        "tournamentName": { "type": "string" },
+        "teamAName": { "type": "string" },
+        "teamALogoUrl": { "type": "string" },
+        "teamBName": { "type": "string" },
+        "teamBLogoUrl": { "type": "string" },
+        "scoreText": { "type": "string" },
+        "status": { "type": "string", "enum": ["LIVE", "UPCOMING", "ENDED"] },
+        "startTimeEpochMs": { "type": "integer" },
+        "endTimeEpochMs": { "type": "integer" },
+        "venue": { "type": "string" },
+        "matchBannerUrl": { "type": "string" },
+        "liveStreamUrl": { "type": "string" },
+        "streamSourceLabel": { "type": "string" },
+        "streamServers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "serverId": { "type": "string" },
+              "label": { "type": "string" },
+              "url": { "type": "string" },
+              "sourceType": { "type": "string", "enum": ["DIRECT", "EMBED"] },
+              "priority": { "type": "integer" },
+              "isEnabled": { "type": "boolean" },
+              "embedAllowed": { "type": "boolean" }
+            },
+            "required": ["serverId", "label", "url", "sourceType", "priority", "isEnabled", "embedAllowed"]
+          }
+        },
+        "isVisible": { "type": "boolean" },
+        "isFeatured": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["matchId", "sport", "tournamentName", "teamAName", "teamBName", "status", "startTimeEpochMs", "isVisible", "createdAt", "updatedAt"]
+    },
+    "SportsHighlight": {
+      "title": "SportsHighlight",
+      "description": "GUDDI Sports Zone authorized football or cricket match highlight video",
+      "type": "object",
+      "properties": {
+        "highlightId": { "type": "string" },
+        "sport": { "type": "string", "enum": ["FOOTBALL", "CRICKET"] },
+        "title": { "type": "string" },
+        "tournamentName": { "type": "string" },
+        "matchId": { "type": "string" },
+        "thumbnailUrl": { "type": "string" },
+        "videoUrl": { "type": "string" },
+        "sourceType": { "type": "string", "enum": ["DIRECT", "EMBED"] },
+        "embedAllowed": { "type": "boolean" },
+        "durationSeconds": { "type": "integer" },
+        "releaseDate": { "type": "string" },
+        "sourceLabel": { "type": "string" },
+        "isVisible": { "type": "boolean" },
+        "isFeatured": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["highlightId", "sport", "title", "videoUrl", "durationSeconds", "isVisible", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -1410,6 +1477,8 @@
     "/telegram_posts/{postRecordId}": { "schema": { "$ref": "#/entities/TelegramPost" }, "description": "Tracked Telegram channel posts mapped to GUDDI content" },
     "/telegram_queue/{eventId}": { "schema": { "$ref": "#/entities/TelegramQueueItem" }, "description": "Idempotent Telegram publishing, scheduled, and edit-sync queue" },
     "/telegram_publish_logs/{logId}": { "schema": { "$ref": "#/entities/TelegramPublishLog" }, "description": "Immutable Telegram publishing attempt logs" },
-    "/telegram_analytics/{summaryId}": { "schema": { "$ref": "#/entities/TelegramAnalytics" }, "description": "Real-time Telegram publishing analytics summary" }
+    "/telegram_analytics/{summaryId}": { "schema": { "$ref": "#/entities/TelegramAnalytics" }, "description": "Real-time Telegram publishing analytics summary" },
+    "/sports_matches/{matchId}": { "schema": { "$ref": "#/entities/SportsMatch" }, "description": "GUDDI Sports Zone football and cricket live/upcoming/ended matches" },
+    "/sports_highlights/{highlightId}": { "schema": { "$ref": "#/entities/SportsHighlight" }, "description": "GUDDI Sports Zone football and cricket match highlights" }
   }
 }

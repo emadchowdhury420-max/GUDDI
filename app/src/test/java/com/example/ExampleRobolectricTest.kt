@@ -995,8 +995,8 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `verify Audio and Bhoot features removed while Admin, Movies, Series, and Ads remain intact`() {
-        assertFalse(com.example.admin.AdminSection.entries.any { it.name.contains("BHOOT") || it.label.contains("Bhoot", ignoreCase = true) })
+    fun `verify Bhoot Audio Section rebuilt with helpers, Admin tab, and intact Ads and Video types`() {
+        assertTrue(com.example.admin.AdminSection.entries.any { it == com.example.admin.AdminSection.BHOOT_AUDIO })
         assertEquals(
             setOf(
                 com.example.staff.ContentSubmissionType.MOVIE,
@@ -1006,6 +1006,39 @@ class ExampleRobolectricTest {
             com.example.staff.ContentSubmissionType.entries.toSet()
         )
         assertTrue(com.example.ads.AdPlacement.entries.contains(com.example.ads.AdPlacement.DOWNLOADS_AUDIO_SLOT))
+
+        // BhootAudioHelper URL, ID, formatting, and filtering validation
+        assertTrue(com.example.audio.BhootAudioHelper.isValidStreamUrl("https://cdn.example.com/audio/story1.mp3"))
+        assertFalse(com.example.audio.BhootAudioHelper.isValidStreamUrl("javascript:alert(1)"))
+        assertFalse(com.example.audio.BhootAudioHelper.isValidStreamUrl(""))
+        assertTrue(com.example.audio.BhootAudioHelper.isValidFirestoreId("story_bhoot_123"))
+        assertFalse(com.example.audio.BhootAudioHelper.isValidFirestoreId("bad/id with spaces"))
+        assertEquals("05:09", com.example.audio.BhootAudioHelper.formatDurationSeconds(309))
+        assertEquals("1:02:03", com.example.audio.BhootAudioHelper.formatDurationSeconds(3723))
+
+        val stories = listOf(
+            com.example.audio.BhootAudioStory(
+                storyId = "s1",
+                title = "Chayer Dokaner Bhoot",
+                synopsis = "Midnight horror at Old Dhaka",
+                artistName = "Russell",
+                audioUrl = "https://cdn.example.com/1.mp3",
+                isFeatured = true,
+                isPublished = true
+            ),
+            com.example.audio.BhootAudioStory(
+                storyId = "s2",
+                title = "Bristir Raat",
+                synopsis = "Haunted highway",
+                artistName = "Sumon",
+                audioUrl = "https://cdn.example.com/2.mp3",
+                isFeatured = false,
+                isPublished = true
+            )
+        )
+        assertEquals(1, com.example.audio.BhootAudioHelper.filterStories(stories, "", true, null).size)
+        assertEquals(listOf("s2"), com.example.audio.BhootAudioHelper.filterStories(stories, "highway", false, null).map { it.storyId })
+        assertEquals(listOf("s1"), com.example.audio.BhootAudioHelper.filterStories(stories, "", false, "Russell").map { it.storyId })
     }
 
     @Test

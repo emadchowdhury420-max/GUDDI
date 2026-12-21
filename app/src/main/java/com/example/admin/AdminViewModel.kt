@@ -14,6 +14,8 @@ enum class AdminSection(val label: String) {
     DASHBOARD("Dashboard"),
     CONTENT("Content"),
     SERIES("Episodes"),
+    BHOOT_AUDIO("Bhoot Audio"),
+    SPORTS_ZONE("Sports Zone"),
     TAXONOMIES("Categories"),
     BANNERS("Banners"),
     ADS("Ad Manager"),
@@ -105,6 +107,8 @@ class AdminViewModel(private val repository: AdminRepository) : ViewModel() {
         when (section) {
             AdminSection.DASHBOARD, AdminSection.CONTENT -> loadContent()
             AdminSection.SERIES -> loadSeriesAndEpisodes()
+            AdminSection.BHOOT_AUDIO -> Unit
+            AdminSection.SPORTS_ZONE -> Unit
             AdminSection.TAXONOMIES -> loadTaxonomy(_uiState.value.activeTaxonomyCollection)
             AdminSection.BANNERS -> loadBanners()
             AdminSection.ADS -> loadAdSettingsAndDiagnostics()
