@@ -27,11 +27,14 @@ jobs:
         run: chmod +x gradlew
 
       - name: Configure Environment Secrets
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
-          if [ -n "${{ secrets.GEMINI_API_KEY }}" ]; then
-            echo "GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}" >> .env
+          : > .env
+          if [ -n "$GEMINI_API_KEY" ]; then
+            printf 'GEMINI_API_KEY=%s\n' "$GEMINI_API_KEY" >> .env
           else
-            echo "GEMINI_API_KEY=" >> .env
+            echo "GEMINI_API_KEY secret not set; skipping from .env to keep BuildConfig.java valid."
           fi
 
       - name: Prepare Release Keystore
@@ -137,8 +140,22 @@ jobs:
           if [ ! -f debug.keystore ]; then
             keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug, O=Android, C=US"
           fi
+          # Remove any empty KEY= lines that break secrets-gradle-plugin BuildConfig.java generation
+          if [ -f .env ]; then
+            sed -i '/^[A-Za-z_][A-Za-z0-9_]*=$/d' .env
+          fi
           ./gradlew :app:processDebugGoogleServices :app:compileDebugKotlin --no-configuration-cache
-          grep -q 'name="default_web_client_id"' app/build/generated/res/processDebugGoogleServices/values/values.xml
+          VALUES_XML="app/build/generated/res/processDebugGoogleServices/values/values.xml"
+          if [ ! -f "$VALUES_XML" ]; then
+            echo "::error::Missing $VALUES_XML after processDebugGoogleServices."
+            find app/build/generated/res -maxdepth 4 2>/dev/null || true
+            exit 1
+          fi
+          if ! grep -q 'name="default_web_client_id"' "$VALUES_XML"; then
+            echo "::error::default_web_client_id missing in $VALUES_XML"
+            cat "$VALUES_XML"
+            exit 1
+          fi
 
       - name: Run Unit Tests
         run: ./gradlew :app:testDebugUnitTest --no-configuration-cache
