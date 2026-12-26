@@ -85,11 +85,13 @@ import kotlinx.coroutines.tasks.await
 import com.example.ads.AdEligibilityState
 import com.example.ads.AdSettingsConfig
 import com.example.auth.AuthRepository
-import com.example.auth.GoogleSignInCancelledException
 import com.example.auth.findActivity
 import com.example.notifications.GuddiNotificationItem
 import com.example.data.GuddiCatalogRepository
 import com.example.data.GuddiFirestoreRepository
+import com.example.data.PlatformSyncManager
+import com.example.ads.MandatoryAdFlowModal
+import com.example.ads.MandatoryAdFlowPurpose
 import com.example.downloads.DownloadEntity
 import com.example.downloads.DownloadStatus
 import com.example.downloads.EnqueueDownloadResult
@@ -184,16 +186,14 @@ fun GuddiApp(incomingDeepLinkUri: String? = null) {
                 id = currentFirebaseUser.uid,
                 userId = currentFirebaseUser.uid,
                 displayName = currentFirebaseUser.displayName?.ifBlank { "GUDDI Owner" } ?: "GUDDI Owner",
-                email = currentFirebaseUser.email ?: "",
-                subscriptionTier = "FREE"
+                email = currentFirebaseUser.email ?: ""
             )
         } else {
             UserProfile(
                 id = "guest_viewer",
                 userId = "guest_viewer",
                 displayName = "GUDDI Streamer",
-                email = "",
-                subscriptionTier = "FREE"
+                email = ""
             )
         }
     }
@@ -364,6 +364,14 @@ private fun GuddiMainShell(
     val bhootAudioRepo = remember { com.example.audio.BhootAudioRepository(context) }
     val bhootPlayerManager = remember { com.example.audio.BhootAudioPlayerManager.getInstance(context) }
     val sportsRepo = remember { com.example.sports.SportsRepository(context) }
+    val platformSyncManager = remember { PlatformSyncManager(context) }
+    val platformSettings by platformSyncManager.platformSettings.collectAsStateWithLifecycle()
+    val managedAdNetworks by platformSyncManager.adNetworks.collectAsStateWithLifecycle()
+
+    DisposableEffect(platformSyncManager) {
+        platformSyncManager.start()
+        onDispose { platformSyncManager.stop() }
+    }
 
     // Android 13+ POST_NOTIFICATIONS runtime permission launcher
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -393,7 +401,6 @@ private fun GuddiMainShell(
     var devicesSettingsModalTab by remember { mutableStateOf<Int?>(null) }
     var supportLegalModalTab by remember { mutableStateOf<Int?>(null) }
     var showNotificationsModal by remember { mutableStateOf(false) }
-    var showStaffPortalModal by remember { mutableStateOf(false) }
     var showBhootAudioHub by remember { mutableStateOf(false) }
     var showSportsZoneHub by remember { mutableStateOf(false) }
     var sportsHubInitialSport by remember { mutableStateOf(com.example.sports.SportCategory.FOOTBALL) }
@@ -403,18 +410,8 @@ private fun GuddiMainShell(
     var activeSportsPlayerPoster by remember { mutableStateOf("") }
     var activeSportsPlayerContentId by remember { mutableStateOf("") }
     var activeSportsPlayerServers by remember { mutableStateOf<List<com.example.sports.SportsStreamServer>>(emptyList()) }
-    var activeStaffRole by remember { mutableStateOf<String?>(null) }
-    var activeStaffId by remember { mutableStateOf("") }
     var pendingPreWatchPlayback by remember { mutableStateOf<PendingPreWatchPlayback?>(null) }
-    val staffViewModel: com.example.staff.StaffViewModel = viewModel()
-    val staffState by staffViewModel.uiState.collectAsStateWithLifecycle()
-
-    val employeeAppRepo = remember { com.example.staff.EmployeeApplicationRepository(com.example.data.FirestoreProvider.getDatabase(context)) }
-    val userEmployeeApplication by remember(userId) {
-        if (userId != null) employeeAppRepo.observeUserApplication(userId)
-        else kotlinx.coroutines.flow.flowOf(null)
-    }.collectAsStateWithLifecycle(initialValue = null)
-    var showEmployeeApplicationModal by remember { mutableStateOf(false) }
+    var pendingDownloadRequest by remember { mutableStateOf<PendingDownloadRequest?>(null) }
 
     val adminRepo = remember { com.example.admin.AdminRepository(context) }
     val currentEmail = userProfile?.email ?: firebaseUser?.email ?: ""
@@ -477,37 +474,15 @@ private fun GuddiMainShell(
         }
     }
 
-    val sanitizedStaffIdForUser = remember(userId) {
-        userId?.let { "staff_${it.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(12)}" }
-    }
-    val currentStaffMember = remember(staffState.staffList, userId, currentEmail, sanitizedStaffIdForUser) {
-        staffState.staffList.find { staff ->
-            staff.active && (
-                (currentEmail.isNotBlank() && staff.email.equals(currentEmail, ignoreCase = true)) ||
-                (userId != null && (staff.staffId == sanitizedStaffIdForUser || staff.staffId == userId))
-            )
-        }
-    }
-    val isCurrentStaff = currentStaffMember != null && !isCurrentUserAdmin
-
     LaunchedEffect(isCurrentUserAdmin, isAdminPreviewMode, isVerifyingAdminAccess, showAdminPanel) {
         if (!isVerifyingAdminAccess && !isCurrentUserAdmin && !isAdminPreviewMode && showAdminPanel) {
             showAdminPanel = false
         }
     }
 
-    LaunchedEffect(userId, showStaffPortalModal, activeStaffRole) {
-        if (userId != null) {
-            staffViewModel.ensureLoaded(userId, includeAdminAuditLogs = isCurrentUserAdmin)
-        }
-    }
-
     LaunchedEffect(firebaseUser?.uid) {
         if (firebaseUser == null) {
             showAdminPanel = false
-            showStaffPortalModal = false
-            activeStaffRole = null
-            activeStaffId = ""
         }
     }
 
@@ -591,8 +566,6 @@ private fun GuddiMainShell(
             devicesSettingsModalTab = null
             supportLegalModalTab = null
             showNotificationsModal = false
-            showStaffPortalModal = false
-            activeStaffRole = null
             pendingPreWatchPlayback = null
         }
     }
@@ -644,25 +617,14 @@ private fun GuddiMainShell(
             titleText = titleText
         )
 
-        val preWatchFormat = authData.adSettings.placementFormat(com.example.ads.AdPlacement.PRE_WATCH_INTERSTITIAL)
-        val hasPreWatchProvider = com.example.ads.AdProviderSelector.resolvePlacementSequence(
-            placement = com.example.ads.AdPlacement.PRE_WATCH_INTERSTITIAL,
-            config = authData.adSettings,
-            eligibility = authData.adEligibility
-        ).isNotEmpty()
-        val canShowPreWatch = !isAdFree &&
-            hasPreWatchProvider &&
-            com.example.ads.AdFrequencyCapManager.canTrigger(
-                format = preWatchFormat,
-                config = authData.adSettings,
-                eligibility = authData.adEligibility
-            )
-
-        if (canShowPreWatch) {
-            pendingPreWatchPlayback = playback
-        } else {
-            startOnlinePlaybackNow(playback)
-        }
+        // Always enforce Mandatory 2-Ad pre-playback flow for every Movie/Episode request (no daily unlock)
+        platformSyncManager.trackEvent(
+            eventType = if (episode != null) "EPISODE_VIEW" else if (item.contentTypeTag.equals("SERIES", true)) "SERIES_VIEW" else "MOVIE_VIEW",
+            contentId = item.id,
+            contentTitle = titleText,
+            categoryName = item.genres.firstOrNull().orEmpty()
+        )
+        pendingPreWatchPlayback = playback
     }
 
     fun launchTrailer(item: MediaItem) {
@@ -711,6 +673,12 @@ private fun GuddiMainShell(
                 )
             ) {
                 is EnqueueDownloadResult.Started -> {
+                    platformSyncManager.trackEvent(
+                        eventType = "DOWNLOAD_COMPLETED",
+                        contentId = item.id,
+                        contentTitle = item.title,
+                        categoryName = item.genres.firstOrNull().orEmpty()
+                    )
                     snackbarHostState.showSnackbar("Download started (${item.title} • $quality)")
                 }
                 is EnqueueDownloadResult.Duplicate -> {
@@ -842,8 +810,6 @@ private fun GuddiMainShell(
     }
 
     val hasActiveOverlayOrNonHomeTab = pendingPreWatchPlayback != null ||
-        activeStaffRole != null ||
-        showStaffPortalModal ||
         showAdminPanel ||
         showProfileModal ||
         showLibraryModal ||
@@ -852,7 +818,6 @@ private fun GuddiMainShell(
         showBrandHubModal ||
         showCastDialog ||
         showNotificationsModal ||
-        showEmployeeApplicationModal ||
         selectedMediaDetail != null ||
         currentTab != NavigationTab.HOME
 
@@ -868,8 +833,6 @@ private fun GuddiMainShell(
                     startOnlinePlaybackNow(target)
                 }
             }
-            activeStaffRole != null -> activeStaffRole = null
-            showStaffPortalModal -> showStaffPortalModal = false
             showAdminPanel -> showAdminPanel = false
             showProfileModal -> showProfileModal = false
             showLibraryModal -> showLibraryModal = false
@@ -878,7 +841,6 @@ private fun GuddiMainShell(
             showBrandHubModal -> showBrandHubModal = false
             showCastDialog -> showCastDialog = false
             showNotificationsModal -> showNotificationsModal = false
-            showEmployeeApplicationModal -> showEmployeeApplicationModal = false
             selectedMediaDetail != null -> {
                 scope.launch {
                     detailSheetState.hide()
@@ -892,26 +854,8 @@ private fun GuddiMainShell(
     }
 
     val openAdminPanel: () -> Unit = {
-        val activeSession = AdminAuthClient.currentSession
-        if (isCurrentUserAdmin && activeSession != null && !activeSession.isExpired()) {
-            scope.launch {
-                val verified = AdminAuthClient.verifySession(activeSession.sessionToken)
-                if (verified is AdminAuthResult.Success && verified.data) {
-                    showAdminPanel = true
-                } else {
-                    AdminAuthClient.clearSession()
-                    runCatching { FirebaseAuth.getInstance().signOut() }
-                    isVerifiedAdminUser = false
-                    adminLoginNotice = "Admin session expired. Please enter your password."
-                    showAdminPasswordDialog = true
-                }
-            }
-        } else {
-            AdminAuthClient.clearSession()
-            isVerifiedAdminUser = false
-            adminLoginNotice = null
-            showAdminPasswordDialog = true
-        }
+        isAdminPreviewMode = true
+        showAdminPanel = true
     }
 
     if (isSplashVisible) {
@@ -989,7 +933,15 @@ private fun GuddiMainShell(
                             bhootStories = bhootStories,
                             bhootArtists = bhootArtists,
                             audioPlaybackState = audioPlaybackState,
-                            onPlayBhootStory = { story -> bhootPlayerManager.play(story, bhootStories) },
+                            onPlayBhootStory = { story ->
+                                platformSyncManager.trackEvent(
+                                    eventType = "AUDIO_PLAY",
+                                    contentId = story.storyId,
+                                    contentTitle = story.title,
+                                    categoryName = "Bhoot Audio"
+                                )
+                                bhootPlayerManager.play(story, bhootStories)
+                            },
                             onOpenBhootHub = { showBhootAudioHub = true },
                             sportsMatches = sportsMatches,
                             sportsHighlights = sportsHighlights,
@@ -1047,25 +999,8 @@ private fun GuddiMainShell(
                             onOpenNotifications = { showNotificationsModal = true },
                             unreadNotificationsCount = unreadNotificationsCount,
                             isAdmin = isCurrentUserAdmin,
-                            isStaff = isCurrentStaff,
-                            staffRoleTitle = currentStaffMember?.role?.title,
-                            employeeApplication = userEmployeeApplication,
-                            onOpenBecomeEmployee = { showEmployeeApplicationModal = true },
                             onOpenBrandHub = { showBrandHubModal = true },
                             onOpenAdminPanel = openAdminPanel,
-                            onOpenStaffPortal = {
-                                if (isCurrentUserAdmin) {
-                                    showStaffPortalModal = true
-                                } else {
-                                    val staff = currentStaffMember
-                                    if (isCurrentStaff && staff != null) {
-                                        val role = if (staff.role == com.example.staff.StaffRole.MANAGER) "MANAGER" else "STAFF_${staff.role.name}"
-                                        staffViewModel.loginAsUser(currentEmail, role, staff.staffId)
-                                        activeStaffRole = role
-                                        activeStaffId = staff.staffId
-                                    }
-                                }
-                            },
                             onSignOut = onSignOut
                         )
                     }
@@ -1079,7 +1014,15 @@ private fun GuddiMainShell(
             stories = bhootStories,
             artists = bhootArtists,
             playbackState = audioPlaybackState,
-            onPlayStory = { story, queue -> bhootPlayerManager.play(story, queue) },
+            onPlayStory = { story, queue ->
+                platformSyncManager.trackEvent(
+                    eventType = "AUDIO_PLAY",
+                    contentId = story.storyId,
+                    contentTitle = story.title,
+                    categoryName = "Bhoot Audio"
+                )
+                bhootPlayerManager.play(story, queue)
+            },
             onTogglePlayPause = bhootPlayerManager::togglePlayPause,
             onSeekTo = bhootPlayerManager::seekTo,
             onSeekBy = bhootPlayerManager::seekBy,
@@ -1161,7 +1104,23 @@ private fun GuddiMainShell(
                 launchTrailer(item)
             },
             onDownloadRequest = { item, ep, quality ->
-                enqueueDownloadForUser(userId ?: "guest_viewer", item, ep, quality)
+                platformSyncManager.trackEvent(
+                    eventType = "DOWNLOAD_CLICK",
+                    contentId = item.id,
+                    contentTitle = if (ep != null) "${item.title} • E${ep.episodeNumber}" else item.title,
+                    categoryName = item.genres.firstOrNull().orEmpty()
+                )
+                val dlAds = platformSettings.downloadAdCount.coerceIn(0, 5)
+                if (dlAds > 0) {
+                    pendingDownloadRequest = PendingDownloadRequest(
+                        activeUid = userId ?: "guest_viewer",
+                        item = item,
+                        episode = ep,
+                        quality = quality
+                    )
+                } else {
+                    enqueueDownloadForUser(userId ?: "guest_viewer", item, ep, quality)
+                }
             },
             onWatchlistToggle = { item ->
                 executeToggleWatchlist(item)
@@ -1451,101 +1410,74 @@ private fun GuddiMainShell(
         }
     }
 
-    if (showEmployeeApplicationModal && userId != null) {
-        androidx.compose.ui.window.Dialog(
-            onDismissRequest = { showEmployeeApplicationModal = false },
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            com.example.staff.EmployeeApplicationScreen(
-                currentUserId = userId,
-                userProfile = userProfile,
-                existingApplication = userEmployeeApplication,
-                onSubmitApplication = { app -> employeeAppRepo.submitApplication(app) },
-                onClose = { showEmployeeApplicationModal = false }
-            )
-        }
-    }
-
-    if (showStaffPortalModal && userId != null && isCurrentUserAdmin) {
-        androidx.compose.material3.ModalBottomSheet(
-            onDismissRequest = { showStaffPortalModal = false }
-        ) {
-            com.example.staff.StaffLoginModal(
-                staffList = staffState.staffList,
-                isOwner = isCurrentUserAdmin,
-                currentOwnerEmail = currentEmail.ifBlank { OwnerAccounts.PRIMARY_OWNER_EMAIL },
-                onLogin = { email, role, staffId ->
-                    staffViewModel.loginAsUser(email, role, staffId)
-                    activeStaffRole = role
-                    activeStaffId = staffId
-                    showStaffPortalModal = false
-                    if (role == "OWNER" && isCurrentUserAdmin) {
-                        showAdminPanel = true
-                    }
-                },
-                onDismiss = { showStaffPortalModal = false }
-            )
-        }
-    }
-
-    if (activeStaffRole != null && activeStaffRole != "OWNER" && userId != null && (isCurrentStaff || isCurrentUserAdmin)) {
-        androidx.compose.ui.window.Dialog(
-            onDismissRequest = { activeStaffRole = null },
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(GuddiBlack)
-                    .statusBarsPadding()
-                    .navigationBarsPadding(),
-                color = GuddiBlack
-            ) {
-                if (activeStaffRole == "MANAGER") {
-                    com.example.staff.ManagerDashboardScreen(
-                        state = staffState,
-                        onUpdateSubmission = { subId, status, comment -> staffViewModel.updateSubmission(subId, status, comment) },
-                        onAssignTask = { title, staffId, desc, priority, targetQty -> staffViewModel.assignTask(title, staffId, desc, priority, targetQty) },
-                        onUpdateTicketStatus = { ticketId, status, assignedStaffId, adminNote ->
-                            staffViewModel.updateTicketStatus(ticketId, status, assignedStaffId, adminNote)
-                        },
-                        onLogout = { activeStaffRole = null }
-                    )
-                } else {
-                    com.example.staff.StaffDashboardScreen(
-                        state = staffState,
-                        onCheckIn = { staffViewModel.checkIn() },
-                        onSubmitContent = { title, type, desc, poster -> staffViewModel.submitContent(title, type, desc, poster) },
-                        onUpdateTaskStatus = { task, newStatus, qty -> staffViewModel.updateTaskStatus(task, newStatus, qty) },
-                        onCreateTicket = { userName, category, subject, message ->
-                            staffViewModel.createSupportTicket(userName, category, subject, message)
-                        },
-                        onUpdateTicketStatus = { ticketId, status, assignedStaffId, adminNote ->
-                            staffViewModel.updateTicketStatus(ticketId, status, assignedStaffId, adminNote)
-                        },
-                        onSubmitSocialReport = { platform, postTitle, metrics, newUsers ->
-                            staffViewModel.submitSocialCampaignReport(platform, postTitle, metrics, newUsers)
-                        },
-                        onLogout = { activeStaffRole = null }
-                    )
-                }
-            }
-        }
-    }
-
     pendingPreWatchPlayback?.let { pending ->
-        com.example.ads.PreWatchInterstitialAdDialog(
-            title = pending.titleText,
-            adSettings = authData.adSettings,
-            eligibility = authData.adEligibility,
-            onContinueToVideo = {
-                com.example.ads.AdFrequencyCapManager.recordShown(
-                    authData.adSettings.placementFormat(com.example.ads.AdPlacement.PRE_WATCH_INTERSTITIAL)
-                )
+        val androidCandidates = remember(managedAdNetworks) { platformSyncManager.activeAdCandidatesForAndroid() }
+        MandatoryAdFlowModal(
+            purpose = MandatoryAdFlowPurpose.VIDEO_PLAYBACK,
+            requiredAdCount = 2,
+            contentTitle = pending.titleText,
+            activeNetworks = androidCandidates,
+            onAdImpression = { net ->
+                androidCandidates.firstOrNull { it.name == net }?.networkId?.let { platformSyncManager.recordAdNetworkShown(it) }
+                platformSyncManager.trackEvent(eventType = "AD_IMPRESSION", contentTitle = "PLAYBACK: $net")
+            },
+            onAdClick = { net ->
+                platformSyncManager.trackEvent(eventType = "AD_CLICK", contentTitle = "PLAYBACK: $net")
+            },
+            onAdCompleted = { step, net ->
+                platformSyncManager.trackEvent(eventType = "AD_COMPLETION", contentTitle = "PLAYBACK_STEP_$step: $net")
+            },
+            onAllAdsCompleted = {
                 pendingPreWatchPlayback = null
                 startOnlinePlaybackNow(pending)
-            }
+            },
+            onDismiss = { pendingPreWatchPlayback = null }
         )
+    }
+
+    pendingDownloadRequest?.let { pendingDl ->
+        val androidCandidates = remember(managedAdNetworks) { platformSyncManager.activeAdCandidatesForAndroid() }
+        MandatoryAdFlowModal(
+            purpose = MandatoryAdFlowPurpose.DOWNLOAD,
+            requiredAdCount = platformSettings.downloadAdCount.coerceIn(0, 5),
+            contentTitle = pendingDl.item.title,
+            activeNetworks = androidCandidates,
+            onAdImpression = { net ->
+                androidCandidates.firstOrNull { it.name == net }?.networkId?.let { platformSyncManager.recordAdNetworkShown(it) }
+                platformSyncManager.trackEvent(eventType = "AD_IMPRESSION", contentTitle = "DOWNLOAD: $net")
+            },
+            onAdClick = { net ->
+                platformSyncManager.trackEvent(eventType = "AD_CLICK", contentTitle = "DOWNLOAD: $net")
+            },
+            onAdCompleted = { step, net ->
+                platformSyncManager.trackEvent(eventType = "AD_COMPLETION", contentTitle = "DOWNLOAD_STEP_$step: $net")
+            },
+            onAllAdsCompleted = {
+                pendingDownloadRequest = null
+                enqueueDownloadForUser(pendingDl.activeUid, pendingDl.item, pendingDl.episode, pendingDl.quality)
+            },
+            onDismiss = { pendingDownloadRequest = null }
+        )
+    }
+
+    if (platformSettings.maintenanceMode && !showAdminPanel && !showAdminPasswordDialog) {
+        Surface(
+            color = Color(0xEE111111),
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(12.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .testTag("maintenance_mode_banner")
+        ) {
+            Text(
+                text = "Maintenance Mode is active — ${platformSettings.platformName} is undergoing updates. Some streams may be temporarily unavailable.",
+                fontFamily = OutfitFontFamily,
+                fontSize = 12.sp,
+                color = Color(0xFFFFB300),
+                modifier = Modifier.padding(12.dp)
+            )
+        }
     }
 
     if (showNotificationsModal && userId != null) {
@@ -1637,5 +1569,12 @@ private data class PendingPreWatchPlayback(
     val nextEpisode: EpisodeItem?,
     val streamUrl: String,
     val titleText: String
+)
+
+private data class PendingDownloadRequest(
+    val activeUid: String,
+    val item: MediaItem,
+    val episode: EpisodeItem?,
+    val quality: String
 )
 

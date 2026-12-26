@@ -79,11 +79,16 @@ fun ContentEditorDialog(
     var releaseYear by remember { mutableStateOf(item.releaseYear.toString()) }
     var duration by remember { mutableStateOf(item.durationMinutes.toString()) }
     var quality by remember { mutableStateOf(item.quality) }
+    var audioLanguage by remember { mutableStateOf(item.audioLanguage) }
+    var category by remember { mutableStateOf(item.category) }
+    var imdbRating by remember { mutableStateOf(if (item.imdbRating > 0.0) item.imdbRating.toString() else "") }
     var posterUrl by remember { mutableStateOf(item.posterUrl) }
     var bannerUrl by remember { mutableStateOf(item.bannerUrl) }
     var videoUrl by remember { mutableStateOf(item.videoUrl) }
+    var downloadUrl by remember { mutableStateOf(item.downloadUrl) }
     var trailerUrl by remember { mutableStateOf(item.trailerUrl) }
     var isPublished by remember { mutableStateOf(item.isPublished) }
+    var isFeatured by remember { mutableStateOf(item.isFeatured) }
     var isGuddiOriginal by remember { mutableStateOf(item.isGuddiOriginal) }
     var isAdult18Plus by remember { mutableStateOf(item.isAdult18Plus) }
 
@@ -171,6 +176,11 @@ fun ContentEditorDialog(
                     CmsField("Duration (m)", duration, modifier = Modifier.weight(1f)) { duration = it }
                 }
                 CmsField("Quality Tag (e.g. 4K UHD, 1080p)", quality) { quality = it }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CmsField("Audio Language", audioLanguage, modifier = Modifier.weight(1f)) { audioLanguage = it }
+                    CmsField("IMDb Rating", imdbRating, modifier = Modifier.weight(1f)) { imdbRating = it }
+                }
+                CmsField("Category", category) { category = it }
 
                 CmsField("Poster URL (HTTPS or Pick Image)", posterUrl) { posterUrl = it }
                 OutlinedButton(
@@ -199,9 +209,11 @@ fun ContentEditorDialog(
                 }
 
                 CmsField("Authorized Video Stream URL (MP4/HLS)", videoUrl) { videoUrl = it }
+                CmsField("Download URL (Optional)", downloadUrl) { downloadUrl = it }
                 CmsField("Trailer URL (MP4/HLS)", trailerUrl) { trailerUrl = it }
 
                 CmsSwitchRow("Published (Visible to users; off = Draft)", isPublished) { isPublished = it }
+                CmsSwitchRow("Featured Title", isFeatured) { isFeatured = it }
                 CmsSwitchRow("GUDDI Original", isGuddiOriginal) { isGuddiOriginal = it }
                 CmsSwitchRow("18+ Mature Content", isAdult18Plus) { isAdult18Plus = it }
             }
@@ -225,11 +237,16 @@ fun ContentEditorDialog(
                         releaseYear = releaseYear.toIntOrNull() ?: 2026,
                         durationMinutes = duration.toIntOrNull() ?: 120,
                         quality = quality.trim().ifBlank { "4K UHD" },
+                        audioLanguage = audioLanguage.trim(),
+                        category = category.trim(),
+                        imdbRating = (imdbRating.toDoubleOrNull() ?: 0.0).coerceIn(0.0, 10.0),
                         posterUrl = posterUrl.trim(),
                         bannerUrl = bannerUrl.trim(),
                         videoUrl = videoUrl.trim(),
+                        downloadUrl = downloadUrl.trim(),
                         trailerUrl = trailerUrl.trim(),
                         isPublished = isPublished,
+                        isFeatured = isFeatured,
                         isGuddiOriginal = isGuddiOriginal,
                         isAdult18Plus = isAdult18Plus
                     )
@@ -308,6 +325,7 @@ fun EpisodeEditorDialog(
     var releaseDate by remember { mutableStateOf(existing?.releaseDate ?: "2026") }
     var thumbnailUrl by remember { mutableStateOf(existing?.thumbnailUrl ?: "") }
     var videoUrl by remember { mutableStateOf(existing?.videoUrl ?: "") }
+    var downloadUrl by remember { mutableStateOf(existing?.downloadUrl ?: "") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -343,6 +361,7 @@ fun EpisodeEditorDialog(
                 }
                 CmsField("Thumbnail URL", thumbnailUrl) { thumbnailUrl = it }
                 CmsField("Authorized Video URL (MP4/HLS)", videoUrl) { videoUrl = it }
+                CmsField("Download URL (Optional)", downloadUrl) { downloadUrl = it }
             }
         },
         confirmButton = {
@@ -360,7 +379,8 @@ fun EpisodeEditorDialog(
                             thumbnailUrl = thumbnailUrl,
                             durationMinutes = durationMinutes.toIntOrNull() ?: 45,
                             releaseDate = releaseDate,
-                            videoUrl = videoUrl
+                            videoUrl = videoUrl,
+                            downloadUrl = downloadUrl.trim()
                         )
                     )
                 },

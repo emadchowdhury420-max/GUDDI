@@ -23,21 +23,6 @@ class AdminRepository(
 ) {
     constructor(context: Context) : this(FirestoreProvider.getDatabase(context))
 
-    val employeeApplicationRepository = com.example.staff.EmployeeApplicationRepository(firestore, auth)
-
-    fun observeEmployeeApplications(): kotlinx.coroutines.flow.Flow<List<com.example.staff.EmployeeApplication>> =
-        employeeApplicationRepository.observeAllApplications()
-
-    suspend fun approveEmployeeApplication(application: com.example.staff.EmployeeApplication): Result<Unit> {
-        val adminEmail = OwnerAccounts.resolveActorEmail(auth.currentUser)
-        return employeeApplicationRepository.approveApplication(application, adminEmail)
-    }
-
-    suspend fun rejectEmployeeApplication(applicationId: String, adminNotes: String): Result<Unit> {
-        val adminEmail = OwnerAccounts.resolveActorEmail(auth.currentUser)
-        return employeeApplicationRepository.rejectApplication(applicationId, adminNotes, adminEmail)
-    }
-
     suspend fun verifyAdminAccess(): Boolean {
         val user = auth.currentUser ?: return false
         if (OwnerAccounts.isVerifiedOwner(user)) {
@@ -285,7 +270,8 @@ class AdminRepository(
                     thumbnailUrl = doc.getString("thumbnailUrl") ?: "",
                     durationMinutes = (doc.get("durationMinutes") as? Number)?.toInt() ?: 45,
                     releaseDate = doc.getString("releaseDate") ?: "2026",
-                    videoUrl = doc.getString("videoUrl") ?: ""
+                    videoUrl = doc.getString("videoUrl") ?: "",
+                    downloadUrl = doc.getString("downloadUrl") ?: ""
                 )
             }.sortedBy { it.episodeNumber }
         } catch (e: CancellationException) {
@@ -316,6 +302,7 @@ class AdminRepository(
                         "durationMinutes" to episode.durationMinutes.coerceAtLeast(1),
                         "releaseDate" to episode.releaseDate.trim().take(40),
                         "videoUrl" to episode.videoUrl.trim().take(1500),
+                        "downloadUrl" to episode.downloadUrl.trim().take(1500),
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
@@ -340,6 +327,7 @@ class AdminRepository(
                         "durationMinutes" to episode.durationMinutes.coerceAtLeast(1),
                         "releaseDate" to episode.releaseDate.trim().take(40),
                         "videoUrl" to episode.videoUrl.trim().take(1500),
+                        "downloadUrl" to episode.downloadUrl.trim().take(1500),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 ).await()
@@ -545,8 +533,7 @@ class AdminRepository(
                     userId = doc.getString("userId")?.ifBlank { doc.id } ?: doc.id,
                     displayName = doc.getString("displayName") ?: "GUDDI User",
                     email = doc.getString("email") ?: "",
-                    phoneNumber = doc.getString("phoneNumber") ?: "",
-                    subscriptionTier = doc.getString("subscriptionTier") ?: "FREE"
+                    phoneNumber = doc.getString("phoneNumber") ?: ""
                 )
             }
         } catch (e: CancellationException) {

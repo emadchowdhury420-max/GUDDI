@@ -1258,21 +1258,8 @@ service cloud.firestore {
       allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
       allow create: if isValidId(notificationId) && isValidNotification(incoming()) && (
                        isAdmin() ||
-                       (isSignedIn() && incoming().userId == request.auth.uid &&
-                        (!('type' in incoming()) || incoming().type in ['LOCAL_ALERT', 'DOWNLOAD_COMPLETED', 'DOWNLOAD_FAILED', 'STORAGE_WARNING', 'WELCOME', 'REFERRAL_PENDING', 'ACCOUNT_UPDATE', 'GENERAL']) &&
-                        (!('type' in incoming()) || incoming().type != 'REFERRAL_APPROVED')) ||
-                       (isSignedIn() &&
-                        ('type' in incoming()) &&
-                        (
-                          (incoming().type == 'REFERRAL_REGISTERED' &&
-                           notificationId == ('ref_reg_' + request.auth.uid) &&
-                           exists(/databases/$(database)/documents/referrals/$(request.auth.uid)) &&
-                           incoming().userId == get(/databases/$(database)/documents/referrals/$(request.auth.uid)).data.referrerUserId) ||
-                          (incoming().type == 'REFERRAL_PENDING' &&
-                           notificationId == ('ref_pending_' + request.auth.uid) &&
-                           incoming().userId == request.auth.uid &&
-                           exists(/databases/$(database)/documents/referrals/$(request.auth.uid)))
-                        ))
+                        (isSignedIn() && incoming().userId == request.auth.uid &&
+                        (!('type' in incoming()) || incoming().type in ['LOCAL_ALERT', 'DOWNLOAD_COMPLETED', 'DOWNLOAD_FAILED', 'STORAGE_WARNING', 'WELCOME', 'ACCOUNT_UPDATE', 'GENERAL']))
                      );
       allow update: if isValidId(notificationId) && isSignedIn() && isValidNotification(incoming()) && (
                        isAdmin() ||
@@ -1332,118 +1319,40 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // 4. Referrals, Wallets, Rewards & Transactions (Cash Referral & Withdrawals Only)
+    // 4. Discontinued Referrals, Wallets, Rewards & Transactions (Archived — Owner/Admin Read-Only, All Client Writes Blocked)
     match /referral_codes/{code} {
-      allow get: if isValidId(code) && isSignedIn();
-      allow list: if isSignedIn() && (existing().ownerUserId == request.auth.uid || isAdmin());
-      allow create: if isValidId(code) && isSignedIn() &&
-                       incoming().ownerUserId == request.auth.uid &&
-                       !exists(/databases/$(database)/documents/referral_codes/$(code)) &&
-                       isValidReferralCode(incoming(), code);
-      allow update, delete: if isAdmin() && isValidId(code);
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
     }
 
     match /referral_data/{referralId} {
-      allow get: if isValidId(referralId) && isSignedIn() && (isOwner(referralId) || isAdmin());
-      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
-      allow create: if isValidId(referralId) && isOwner(referralId) &&
-                       incoming().userId == request.auth.uid &&
-                       isValidReferralData(incoming()) &&
-                       (!('invitedCount' in incoming()) || incoming().invitedCount == 0);
-      allow update: if isAdmin() && isValidId(referralId) && isValidReferralData(incoming()) && incoming().createdAt == existing().createdAt;
-      allow delete: if isAdmin() && isValidId(referralId);
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
     }
 
     match /referrals/{referredUserId} {
-      allow get: if isValidId(referredUserId) && isSignedIn() &&
-                    (isOwner(referredUserId) || existing().referrerUserId == request.auth.uid || isAdmin());
-      allow list: if isSignedIn() &&
-                    (existing().referredUserId == request.auth.uid || existing().referrerUserId == request.auth.uid || isAdmin());
-      allow create: if isValidId(referredUserId) && isOwner(referredUserId) &&
-                       !exists(/databases/$(database)/documents/referrals/$(referredUserId)) &&
-                       incoming().status == 'PENDING' &&
-                       incoming().twoDayConditionMet == false &&
-                       incoming().rewardGranted == false &&
-                       incoming().rewardAmountBdt == 10 &&
-                       exists(/databases/$(database)/documents/referral_codes/$(incoming().referralCode)) &&
-                       get(/databases/$(database)/documents/referral_codes/$(incoming().referralCode)).data.ownerUserId == incoming().referrerUserId &&
-                       isValidReferral(incoming(), referredUserId);
-      allow update: if isValidId(referredUserId) && isValidReferral(incoming(), referredUserId) &&
-                       incoming().referralId == existing().referralId &&
-                       incoming().referrerUserId == existing().referrerUserId &&
-                       incoming().referredUserId == existing().referredUserId &&
-                       incoming().referralCode == existing().referralCode &&
-                       incoming().rewardAmountBdt == existing().rewardAmountBdt &&
-                       incoming().createdAt == existing().createdAt && (
-                         isAdmin() ||
-                         (existing().referredUserId == request.auth.uid &&
-                          existing().status == 'PENDING' &&
-                          incoming().status == 'PENDING' &&
-                          incoming().twoDayConditionMet == false &&
-                          incoming().rewardGranted == false &&
-                          incoming().diff(existing()).affectedKeys().hasOnly([
-                            'hasLoggedIn', 'hasDramaOrSeriesActivity', 'qualifyingContentTitle',
-                            'activeDateKeys', 'updatedAt'
-                          ]))
-                       );
-      allow delete: if isAdmin() && isValidId(referredUserId);
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
     }
 
     match /referral_rewards/{rewardId} {
-      allow get: if isValidId(rewardId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
-      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
-      allow create: if isAdmin() && isValidId(rewardId) &&
-                       !exists(/databases/$(database)/documents/referral_rewards/$(rewardId)) &&
-                       isValidReferralReward(incoming(), rewardId);
-      allow update, delete: if false;
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
     }
 
     match /referral_wallets/{userId} {
-      allow get: if isValidId(userId) && isSignedIn() && (isOwner(userId) || isAdmin());
-      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
-      allow create: if isAdmin() && isValidId(userId) && isValidReferralWallet(incoming(), userId);
-      allow update: if isValidId(userId) && isValidReferralWallet(incoming(), userId) &&
-                       incoming().userId == existing().userId &&
-                       incoming().createdAt == existing().createdAt && (
-                         isAdmin() ||
-                         (isOwner(userId) &&
-                          incoming().totalEarnedBdt == existing().totalEarnedBdt &&
-                          incoming().pendingRewardsBdt == existing().pendingRewardsBdt &&
-                          incoming().totalSuccessfulReferrals == existing().totalSuccessfulReferrals &&
-                          incoming().approvedRewardsBdt >= 0 &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['approvedRewardsBdt', 'pendingWithdrawalBdt', 'updatedAt']) &&
-                          incoming().approvedRewardsBdt <= existing().approvedRewardsBdt - 500 &&
-                          ('pendingWithdrawalBdt' in incoming()) &&
-                          incoming().pendingWithdrawalBdt == (('pendingWithdrawalBdt' in existing() && existing().pendingWithdrawalBdt != null ? existing().pendingWithdrawalBdt : 0) + (existing().approvedRewardsBdt - incoming().approvedRewardsBdt)))
-                       );
-      allow delete: if isAdmin() && isValidId(userId);
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
     }
 
     match /referral_transactions/{txId} {
-      allow get: if isValidId(txId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
-      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
-      allow create: if isValidId(txId) &&
-                       !exists(/databases/$(database)/documents/referral_transactions/$(txId)) &&
-                       isValidReferralTransaction(incoming(), txId) && (
-                         isAdmin() ||
-                         (isSignedIn() &&
-                          incoming().userId == request.auth.uid &&
-                          exists(/databases/$(database)/documents/referral_wallets/$(request.auth.uid)) &&
-                          incoming().type == 'WITHDRAWAL_REQUEST' &&
-                          getAfter(/databases/$(database)/documents/referral_wallets/$(request.auth.uid)).data.approvedRewardsBdt ==
-                            get(/databases/$(database)/documents/referral_wallets/$(request.auth.uid)).data.approvedRewardsBdt + incoming().amountBdt)
-                       );
-      allow update, delete: if false;
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
     }
 
     match /referral_settings/{configId} {
-      allow get: if isValidId(configId) && isSignedIn();
-      allow list: if isSignedIn();
-      allow create: if isAdmin() && isValidId(configId) && isValidReferralSettings(incoming());
-      allow update: if isAdmin() && isValidId(configId) && isValidReferralSettings(incoming()) &&
-                       incoming().configId == existing().configId &&
-                       incoming().createdAt == existing().createdAt;
-      allow delete: if isAdmin() && isValidId(configId);
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
     }
 
     // 6. App Settings, Advertisements, Support Settings
@@ -1704,172 +1613,57 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Discontinued Referral Profit Rewards & Withdrawals (Archived — Owner/Admin Read-Only, All Client Writes Blocked)
     match /referral_profit_rewards/{rewardCalcId} {
-      allow get, list: if isAdmin() ||
-        (isSignedIn() && existing().referrerUserId == request.auth.uid && existing().status == 'APPROVED');
-      // Creation reserved strictly for trusted backend Admin SDK calculation (never client-submitted)
-      allow create: if false;
-      allow update: if isAdmin() &&
-                       isValidId(rewardCalcId) &&
-                       isValidReferralProfitReward(incoming(), rewardCalcId) &&
-                       existing().status == 'PENDING' &&
-                       incoming().status in ['APPROVED', 'REJECTED'] &&
-                       incoming().rewardCalcId == existing().rewardCalcId &&
-                       incoming().referrerUserId == existing().referrerUserId &&
-                       incoming().periodKey == existing().periodKey &&
-                       incoming().periodType == existing().periodType &&
-                       incoming().attributableNetProfitBdt == existing().attributableNetProfitBdt &&
-                       incoming().rewardRatePercent == existing().rewardRatePercent &&
-                       incoming().calculatedRewardBdt == existing().calculatedRewardBdt &&
-                       incoming().createdAt == existing().createdAt &&
-                       (incoming().status != 'REJECTED' ||
-                        (incoming().rejectionReason is string && incoming().rejectionReason.size() >= 3));
-      allow delete: if false;
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
     }
 
     match /withdrawal_requests/{withdrawalId} {
-      allow get, list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
-      allow create: if isSignedIn() &&
-                       isValidId(withdrawalId) &&
-                       incoming().userId == request.auth.uid &&
-                       incoming().status == 'PENDING' &&
-                       isValidWithdrawalRequest(incoming(), withdrawalId) &&
-                       exists(/databases/$(database)/documents/referral_wallets/$(request.auth.uid)) &&
-                       get(/databases/$(database)/documents/referral_wallets/$(request.auth.uid)).data.approvedRewardsBdt >= incoming().amountBdt &&
-                       getAfter(/databases/$(database)/documents/referral_wallets/$(request.auth.uid)).data.approvedRewardsBdt ==
-                         get(/databases/$(database)/documents/referral_wallets/$(request.auth.uid)).data.approvedRewardsBdt - incoming().amountBdt;
-      allow update: if isAdmin() &&
-                       isValidId(withdrawalId) &&
-                       isValidWithdrawalRequest(incoming(), withdrawalId) &&
-                       existing().status == 'PENDING' &&
-                       incoming().status in ['APPROVED', 'PAID', 'REJECTED'] &&
-                       incoming().withdrawalId == existing().withdrawalId &&
-                       incoming().userId == existing().userId &&
-                       incoming().amountBdt == existing().amountBdt &&
-                       incoming().method == existing().method &&
-                       incoming().accountNumber == existing().accountNumber &&
-                       incoming().createdAt == existing().createdAt &&
-                       (incoming().status != 'REJECTED' ||
-                        (incoming().rejectionReason is string && incoming().rejectionReason.size() >= 3));
-      allow delete: if false;
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
     }
 
-    // 11. Phase 22 Staff Management System (Authenticated Staff Portal + Owner/Admin Enforcement)
+    // 11. Discontinued Staff Management System (Archived — Owner/Admin Read-Only, All Client Writes Blocked)
     match /staff_members/{staffId} {
-      allow get: if isValidId(staffId) && isSignedIn();
-      allow list: if isSignedIn();
-      allow create: if isValidId(staffId) &&
-                       isValidStaffMember(incoming(), staffId) &&
-                       (isRootOwner() || (isAdmin() && !hasProtectedOwnerEmail(incoming())));
-      allow update: if isValidId(staffId) &&
-                       isValidStaffMember(incoming(), staffId) &&
-                       incoming().staffId == existing().staffId &&
-                       incoming().createdAt == existing().createdAt &&
-                       (isRootOwner() || (isAdmin() && !hasProtectedOwnerEmail(existing()) && !hasProtectedOwnerEmail(incoming())));
-      allow delete: if isAdmin() &&
-                       isValidId(staffId) &&
-                       (resource == null || !hasProtectedOwnerEmail(existing()));
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
     }
 
     match /staff_tasks/{taskId} {
-      allow get: if isValidId(taskId) && isSignedIn();
-      allow list: if isSignedIn();
-      allow create: if isValidId(taskId) && isSignedIn() &&
-                       incoming().actorUid == request.auth.uid &&
-                       isValidStaffTask(incoming(), taskId);
-      allow update: if isValidId(taskId) && isSignedIn() &&
-                       incoming().actorUid == request.auth.uid &&
-                       isValidStaffTask(incoming(), taskId) &&
-                       incoming().taskId == existing().taskId &&
-                       incoming().createdAt == existing().createdAt;
-      allow delete: if isAdmin() && isValidId(taskId);
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
     }
 
     match /staff_submissions/{submissionId} {
-      allow get: if isValidId(submissionId) && isSignedIn();
-      allow list: if isSignedIn();
-      allow create: if isValidId(submissionId) && isSignedIn() &&
-                       incoming().actorUid == request.auth.uid &&
-                       incoming().reviewStatus == 'SUBMITTED' &&
-                       isValidStaffSubmission(incoming(), submissionId);
-      allow update: if isValidId(submissionId) && isSignedIn() &&
-                       isValidStaffSubmission(incoming(), submissionId) &&
-                       incoming().submissionId == existing().submissionId &&
-                       incoming().actorUid == existing().actorUid &&
-                       incoming().createdAt == existing().createdAt && (
-                         isAdmin() ||
-                         (incoming().reviewStatus in ['SUBMITTED', 'MANAGER_APPROVED', 'REJECTED'] &&
-                          incoming().reviewedByUid == request.auth.uid &&
-                          incoming().diff(existing()).affectedKeys().hasOnly([
-                            'reviewStatus', 'managerComment', 'reviewedByUid', 'updatedAt'
-                          ]))
-                       );
-      allow delete: if isAdmin() && isValidId(submissionId);
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
     }
 
     match /staff_tickets/{ticketId} {
-      allow get: if isValidId(ticketId) && isSignedIn();
-      allow list: if isSignedIn();
-      allow create: if isValidId(ticketId) && isSignedIn() && isValidStaffTicket(incoming(), ticketId);
-      allow update: if isValidId(ticketId) && isSignedIn() && isValidStaffTicket(incoming(), ticketId) &&
-                       incoming().ticketId == existing().ticketId &&
-                       incoming().createdAt == existing().createdAt;
-      allow delete: if isAdmin() && isValidId(ticketId);
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
     }
 
     match /staff_attendance/{attendanceId} {
-      allow get: if isValidId(attendanceId) && isSignedIn();
-      allow list: if isSignedIn();
-      allow create: if isValidId(attendanceId) && isSignedIn() &&
-                       incoming().actorUid == request.auth.uid &&
-                       isValidStaffAttendance(incoming(), attendanceId);
-      allow update, delete: if isAdmin() && isValidId(attendanceId);
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
     }
 
     match /staff_salaries/{salaryId} {
-      allow get: if isValidId(salaryId) && isSignedIn();
-      allow list: if isSignedIn();
-      allow create: if isAdmin() && isValidId(salaryId) && isValidStaffSalary(incoming(), salaryId);
-      allow update: if isAdmin() && isValidId(salaryId) && isValidStaffSalary(incoming(), salaryId) &&
-                       incoming().salaryId == existing().salaryId &&
-                       incoming().staffId == existing().staffId &&
-                       incoming().createdAt == existing().createdAt;
-      allow delete: if false;
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
     }
 
     match /staff_audit_logs/{logId} {
       allow get, list: if isAdmin();
-      allow create: if isValidId(logId) && isSignedIn() &&
-                       incoming().actorId == request.auth.uid &&
-                       isValidStaffAuditLog(incoming(), logId);
-      allow update, delete: if false;
+      allow create, update, delete: if false;
     }
 
-    // 12. Employee Recruitment Applications (Private NID & Selfie Storage - Applicant & Owner/Admin Only)
+    // 12. Discontinued Employee Recruitment Applications (Archived Private NID & Selfie Data — Owner/Admin Read-Only)
     match /employee_applications/{appId} {
-      allow get: if isValidId(appId) && isSignedIn() &&
-                    (existing().userId == request.auth.uid || isAdmin());
-      allow list: if isSignedIn() &&
-                    (isAdmin() || resource.data.userId == request.auth.uid);
-      allow create: if isValidId(appId) && isSignedIn() &&
-                       incoming().userId == request.auth.uid &&
-                       incoming().status == 'PENDING' &&
-                       incoming().adminNotes == '' &&
-                       incoming().reviewedBy == '' &&
-                       incoming().consentAgreed == true &&
-                       isValidEmployeeApplication(incoming(), appId);
-      allow update: if isAdmin() && isValidId(appId) &&
-                       incoming().applicationId == existing().applicationId &&
-                       incoming().userId == existing().userId &&
-                       incoming().createdAt == existing().createdAt &&
-                       incoming().status in ['PENDING', 'APPROVED', 'REJECTED'] &&
-                       isOptionalString(incoming(), 'adminNotes', 500) &&
-                       isOptionalString(incoming(), 'reviewedBy', 160) &&
-                       incoming().diff(existing()).affectedKeys().hasOnly([
-                         'status', 'adminNotes', 'reviewedBy', 'reviewedAt', 'updatedAt'
-                       ]) &&
-                       isValidTimestamp(incoming().updatedAt);
-      allow delete: if isAdmin() && isValidId(appId);
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
     }
 
     // 13. Telegram Automation & Channel Synchronization (Strictly Owner/Admin Only, Zero Secret Storage)
@@ -1964,6 +1758,63 @@ service cloud.firestore {
                        incoming().highlightId == existing().highlightId &&
                        incoming().createdAt == existing().createdAt;
       allow delete: if isAdmin() && isValidId(highlightId);
+    }
+    // 17. Step 02 Centralized Platform, Ad Hub, Analytics & Owner Income Rules
+    match /platform_settings/{configId} {
+      allow get, list: if true;
+      allow create, update: if isAdmin() && isValidId(configId) &&
+                               (!('videoPlaybackAdCount' in request.resource.data) || request.resource.data.videoPlaybackAdCount == 2) &&
+                               (!('downloadAdCount' in request.resource.data) || (request.resource.data.downloadAdCount is int && request.resource.data.downloadAdCount >= 0 && request.resource.data.downloadAdCount <= 5));
+      allow delete: if isAdmin() && isValidId(configId);
+    }
+
+    match /ad_networks/{networkId} {
+      allow get, list: if true;
+      allow create, update, delete: if isAdmin() && isValidId(networkId);
+    }
+
+    match /ad_placements/{placementId} {
+      allow get, list: if true;
+      allow create, update, delete: if isAdmin() && isValidId(placementId);
+    }
+
+    match /analytics_events/{eventId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(eventId) &&
+                       request.resource.data.keys().hasAll(['eventType', 'platform', 'dateKey', 'timestampMs']) &&
+                       request.resource.data.eventType in [
+                         'VISITOR_PING', 'MOVIE_VIEW', 'SERIES_VIEW', 'EPISODE_VIEW',
+                         'AUDIO_PLAY', 'CATEGORY_CLICK', 'SEARCH',
+                         'DOWNLOAD_CLICK', 'DOWNLOAD_COMPLETED',
+                         'AD_IMPRESSION', 'AD_CLICK', 'AD_COMPLETION'
+                       ] &&
+                       request.resource.data.platform in ['WEB', 'ANDROID'] &&
+                       request.resource.data.dateKey is string &&
+                       request.resource.data.dateKey.size() == 10 &&
+                       request.resource.data.timestampMs is number &&
+                       request.resource.data.timestampMs > 0 &&
+                       (!('contentId' in request.resource.data) || (request.resource.data.contentId is string && request.resource.data.contentId.size() <= 120)) &&
+                       (!('contentTitle' in request.resource.data) || (request.resource.data.contentTitle is string && request.resource.data.contentTitle.size() <= 200)) &&
+                       (!('categoryName' in request.resource.data) || (request.resource.data.categoryName is string && request.resource.data.categoryName.size() <= 100)) &&
+                       (!('query' in request.resource.data) || (request.resource.data.query is string && request.resource.data.query.size() <= 120)) &&
+                       (!('visitorToken' in request.resource.data) || (request.resource.data.visitorToken is string && request.resource.data.visitorToken.size() <= 80));
+      allow update, delete: if false;
+    }
+
+    match /income_records/{recordId} {
+      allow get, list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(recordId) &&
+                               request.resource.data.estimatedAmount is number && request.resource.data.estimatedAmount >= 0 &&
+                               request.resource.data.confirmedAmount is number && request.resource.data.confirmedAmount >= 0;
+      allow delete: if isAdmin() && isValidId(recordId);
+    }
+
+    match /income_payments/{paymentId} {
+      allow get, list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(paymentId) &&
+                               request.resource.data.amount is number && request.resource.data.amount >= 0 &&
+                               request.resource.data.status in ['PENDING', 'RECEIVED'];
+      allow delete: if isAdmin() && isValidId(paymentId);
     }
   }
 }

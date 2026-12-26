@@ -21,12 +21,17 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CollectionsBookmark
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -75,6 +80,7 @@ import com.example.ui.theme.GuddiRedPrimary
 import com.example.ui.theme.GuddiSurface
 import com.example.ui.theme.GuddiSurfaceVariant
 import com.example.ui.theme.GuddiTextMuted
+import com.example.ui.theme.GuddiTextSecondary
 import com.example.ui.theme.OutfitFontFamily
 import kotlinx.coroutines.launch
 
@@ -293,6 +299,26 @@ fun HomeScreen(
                 )
             }
 
+            // Dedicated Top Entry Card: GUDDI BHOOT.COM Audio
+            item(key = "guddi_featured_zone_cards") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    GuddiZoneEntryCard(
+                        icon = Icons.Default.Headphones,
+                        title = "GUDDI BHOOT.COM",
+                        badgeText = "LIVE AUDIO",
+                        subtitle = "ভয়ের অডিও রাত • Bengali Horror Audio Stories",
+                        ctaText = "Listen",
+                        testTag = "home_entry_card_guddi_audio",
+                        onClick = onOpenBhootHub
+                    )
+                }
+            }
+
             // 1. Category Shortcuts, WATCH BY OTT, Search & Special Collections
             item {
                 GuddiShortcutsAndSearch(
@@ -336,7 +362,8 @@ fun HomeScreen(
                         activeLanguageFilter = if (activeLanguageFilter == lang) null else lang
                         if (activeLanguageFilter != null) scrollToDisplayArea()
                     },
-                    onClearAllFilters = clearAllFilters
+                    onClearAllFilters = clearAllFilters,
+                    onAudioClick = onOpenBhootHub
                 )
             }
 
@@ -409,9 +436,21 @@ fun HomeScreen(
                 )
             }
 
+            // GUDDI Sports Zone Promotional Entry (Immediately below Movie Cards and immediately above Upcoming Movies)
+            item(key = "guddi_sports_zone_section") {
+                Spacer(modifier = Modifier.height(20.dp))
+                com.example.sports.SportsZoneHomeSection(
+                    matches = sportsMatches,
+                    highlights = sportsHighlights,
+                    onOpenHub = onOpenSportsHub,
+                    onWatchLive = onWatchSportsLive
+                )
+                Spacer(modifier = Modifier.height(24.dp))
+            }
+
             // PART 02: Upcoming Movies Section (strictly isolated from general catalog)
             item(key = "upcoming_movies_section") {
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 UpcomingMoviesSection(
                     upcomingItems = upcomingItems,
                     onMediaClick = onMediaClick
@@ -581,7 +620,7 @@ fun HomeScreen(
 
             item { Spacer(modifier = Modifier.height(12.dp)) }
 
-            // Bhoot.com Horror Audio Stories Section (Login-Free)
+            // GUDDI Bhoot.com Audio Inline Preview Section
             item(key = "bhoot_audio_stories_section") {
                 com.example.audio.BhootAudioHomeSection(
                     stories = bhootStories,
@@ -620,17 +659,6 @@ fun HomeScreen(
             }
 
             item { Spacer(modifier = Modifier.height(28.dp)) }
-
-            // Independent Sports Zone (Football & Cricket • Login-Free, separate from Audio)
-            item(key = "guddi_sports_zone_section") {
-                com.example.sports.SportsZoneHomeSection(
-                    matches = sportsMatches,
-                    highlights = sportsHighlights,
-                    onOpenHub = onOpenSportsHub,
-                    onWatchLive = onWatchSportsLive
-                )
-                Spacer(modifier = Modifier.height(28.dp))
-            }
 
             // Official Telegram Channel & Community + FAQ Section
             item {
@@ -1150,3 +1178,123 @@ private fun UpcomingMoviesSection(
         }
     }
 }
+
+@Composable
+private fun GuddiZoneEntryCard(
+    icon: ImageVector,
+    title: String,
+    badgeText: String,
+    subtitle: String,
+    ctaText: String,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                Brush.horizontalGradient(
+                    colors = listOf(
+                        Color(0xFF2B0A0C),
+                        Color(0xFF140B0C),
+                        Color(0xFF0E0E10)
+                    )
+                )
+            )
+            .border(1.dp, GuddiRedPrimary.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 12.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .clip(CircleShape)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(GuddiRedPrimary, Color(0xFF7F0000))
+                    )
+                )
+                .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = Color.White,
+                modifier = Modifier.size(24.dp)
+            )
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = title,
+                    fontFamily = BebasNeueFontFamily,
+                    fontSize = 17.sp,
+                    letterSpacing = 0.6.sp,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(GuddiRedPrimary)
+                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = badgeText,
+                        fontFamily = OutfitFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 8.sp,
+                        color = Color.White,
+                        maxLines = 1
+                    )
+                }
+            }
+            Text(
+                text = subtitle,
+                fontFamily = OutfitFontFamily,
+                fontSize = 11.sp,
+                color = GuddiTextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color(0x33FFFFFF))
+                .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(20.dp))
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = ctaText,
+                fontFamily = OutfitFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 11.sp,
+                color = Color.White
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(13.dp)
+            )
+        }
+    }
+}
+

@@ -5,7 +5,6 @@ import android.util.Log
 import com.example.ads.AdEligibilityState
 import com.example.ads.AdProvider
 import com.example.ads.AdSettingsConfig
-import com.example.ads.SubscriptionAdStatus
 import com.example.model.ContinueWatchingEntry
 import com.example.model.EpisodeItem
 import com.example.model.GenreItem
@@ -161,9 +160,6 @@ class GuddiFirestoreRepository(
             }
     }
 
-    fun observeAdFreeStatus(userId: String): Flow<Boolean> =
-        observeAdEligibility(userId).map { !it.shouldShowAds }
-
     /**
      * Login-free ad-supported model: all movies, dramas, and web series are unlocked for every viewer
      * with Start.io, Advertica, and Adsterra enabled.
@@ -172,7 +168,6 @@ class GuddiFirestoreRepository(
         flowOf(
             AdEligibilityState(
                 shouldShowAds = true,
-                subscriptionStatus = SubscriptionAdStatus.FREE,
                 planName = "Free Ad-Supported"
             )
         )

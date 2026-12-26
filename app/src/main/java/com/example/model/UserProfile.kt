@@ -6,7 +6,6 @@ import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.IgnoreExtraProperties
-import com.google.firebase.firestore.PropertyName
 import com.google.firebase.firestore.ServerTimestamp
 
 @Keep
@@ -18,17 +17,10 @@ data class UserProfile(
     val email: String? = null,
     val displayName: String = "",
     val countryCode: String = "+880",
-    @get:PropertyName("isPhoneVerified")
-    @PropertyName("isPhoneVerified")
-    val isPhoneVerified: Boolean = false,
     val agreedToTerms: Boolean = true,
-    val subscriptionTier: String = "FREE",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
-    val isAdFree: Boolean
-        get() = false
-
     fun toCreateMap(): Map<String, Any> {
         val raw: Map<String, Any?> = mapOf(
             "userId" to userId,
@@ -36,9 +28,7 @@ data class UserProfile(
             "email" to email?.takeIf { it.isNotBlank() },
             "displayName" to displayName.ifBlank { "GUDDI Streamer" }.take(100),
             "countryCode" to countryCode.ifBlank { "+880" }.take(12),
-            "isPhoneVerified" to isPhoneVerified,
             "agreedToTerms" to agreedToTerms,
-            "subscriptionTier" to "FREE",
             "createdAt" to FieldValue.serverTimestamp(),
             "updatedAt" to FieldValue.serverTimestamp()
         )
@@ -58,9 +48,7 @@ data class UserProfile(
                 email = doc.getString("email"),
                 displayName = doc.getString("displayName") ?: "GUDDI Streamer",
                 countryCode = doc.getString("countryCode") ?: "+880",
-                isPhoneVerified = doc.getBoolean("isPhoneVerified") ?: false,
                 agreedToTerms = doc.getBoolean("agreedToTerms") ?: true,
-                subscriptionTier = doc.getString("subscriptionTier") ?: "FREE",
                 createdAt = createdTs,
                 updatedAt = updatedTs
             )

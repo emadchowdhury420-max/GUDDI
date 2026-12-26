@@ -228,6 +228,14 @@ object SupportDefaultFaqs {
             answer = "Tap Submit New Ticket under Help & Support, select Technical Support or Report a Problem, describe your device/issue, and attach a screenshot using the photo picker. You can also email ${GuddiCompanyInfo.SUPPORT_EMAIL} for urgent technical assistance.",
             displayOrder = 6,
             isPublished = true
+        ),
+        SupportFaqRecord(
+            faqId = "faq_09_bangladeshi_cinema_policy",
+            category = SupportCategory.APP_ACCESS.title,
+            question = "Are Bangladeshi movies uploaded on GUDDI while running in theaters?",
+            answer = "No. GUDDI strictly respects filmmakers and copyright laws. While any Bangladeshi movie is running in cinema halls, it is never pirated or uploaded on the GUDDI platform.\n\nনা, হলে চলাকালীন অবস্থায় কোনো বাংলাদেশী মুভি GUDDI প্ল্যাটফর্মে পাইরেসি করা হয় না বা আপলোড করা হয় না।",
+            displayOrder = 7,
+            isPublished = true
         )
     )
 }

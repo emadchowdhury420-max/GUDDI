@@ -128,7 +128,7 @@ fun SportsZoneHomeSection(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "SPORTS ZONE",
+                    text = "GUDDI SPORTS ZONE",
                     fontFamily = BebasNeueFontFamily,
                     fontSize = 24.sp,
                     letterSpacing = 1.5.sp,

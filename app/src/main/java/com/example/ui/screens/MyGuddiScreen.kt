@@ -27,7 +27,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AdminPanelSettings
-import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Gavel
@@ -37,7 +36,6 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -108,13 +106,8 @@ fun MyGuddiScreen(
     onOpenNotifications: () -> Unit = {},
     unreadNotificationsCount: Int = 0,
     isAdmin: Boolean = false,
-    isStaff: Boolean = false,
-    staffRoleTitle: String? = null,
-    employeeApplication: com.example.staff.EmployeeApplication? = null,
-    onOpenBecomeEmployee: () -> Unit = {},
     onOpenBrandHub: () -> Unit,
     onOpenAdminPanel: () -> Unit,
-    onOpenStaffPortal: () -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -355,8 +348,8 @@ fun MyGuddiScreen(
                     value = "GUDDI Visual Guidelines",
                     onClick = onOpenBrandHub
                 )
-                // ROLE-BASED ACCESS CONTROL: ADMIN vs STAFF vs NORMAL USER
-                // Normal users never see any Admin Login or Admin Panel entry row.
+                // ROLE-BASED ACCESS CONTROL: Owner/Admin only.
+                // Normal viewers never see any Admin Login or Admin Panel entry row.
                 if (isAdmin) {
                     HorizontalDivider(color = GuddiDivider)
                     ProfileOptionRow(
@@ -365,38 +358,6 @@ fun MyGuddiScreen(
                         value = "Exclusive Owner/Admin Control, Approvals & Settings",
                         onClick = onOpenAdminPanel,
                         modifier = Modifier.testTag("row_admin_panel")
-                    )
-                    HorizontalDivider(color = GuddiDivider)
-                    ProfileOptionRow(
-                        icon = Icons.Default.Person,
-                        title = "GUDDI Staff & Salary Control Panel",
-                        value = "Owner Staff Management & Payroll Dashboard",
-                        onClick = onOpenStaffPortal,
-                        modifier = Modifier.testTag("row_staff_portal")
-                    )
-                } else if (isStaff) {
-                    HorizontalDivider(color = GuddiDivider)
-                    ProfileOptionRow(
-                        icon = Icons.Default.Work,
-                        title = "GUDDI Staff Portal (${staffRoleTitle ?: "Authorized Staff"})",
-                        value = "Shift Tasks, Attendance & Content Management",
-                        onClick = onOpenStaffPortal,
-                        modifier = Modifier.testTag("row_staff_portal")
-                    )
-                } else {
-                    HorizontalDivider(color = GuddiDivider)
-                    val applicationStatusDesc = when (employeeApplication?.status) {
-                        com.example.staff.ApplicationStatus.PENDING -> "Application Status: Under Admin Review (Tap to view)"
-                        com.example.staff.ApplicationStatus.APPROVED -> "Application Status: Approved! (Tap to review)"
-                        com.example.staff.ApplicationStatus.REJECTED -> "Application Status: Not Approved (Tap to re-apply)"
-                        null -> "Apply for 5 available positions with weekly payout"
-                    }
-                    ProfileOptionRow(
-                        icon = Icons.Default.Badge,
-                        title = "Become a GUDDI Employee",
-                        value = applicationStatusDesc,
-                        onClick = onOpenBecomeEmployee,
-                        modifier = Modifier.testTag("row_become_employee")
                     )
                 }
             }

@@ -117,17 +117,19 @@ fun BhootAudioHomeSection(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     imageVector = Icons.Default.Headphones,
-                    contentDescription = "Bhoot.com Audio",
+                    contentDescription = "GUDDI Bhoot.com Audio",
                     tint = GuddiRedPrimary,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "BHOOT.COM AUDIO STORIES",
+                    text = "GUDDI BHOOT.COM AUDIO",
                     fontFamily = BebasNeueFontFamily,
-                    fontSize = 21.sp,
+                    fontSize = 20.sp,
                     letterSpacing = 1.sp,
-                    color = Color.White
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             TextButton(
@@ -506,7 +508,7 @@ fun BhootAudioHubModal(
                         Spacer(Modifier.width(10.dp))
                         Column {
                             Text(
-                                text = "BHOOT.COM AUDIO HUB",
+                                text = "GUDDI BHOOT.COM AUDIO HUB",
                                 fontFamily = BebasNeueFontFamily,
                                 fontSize = 22.sp,
                                 color = Color.White
@@ -956,7 +958,7 @@ fun BhootAudioMiniPlayer(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = state.errorMessage ?: story.artistName.ifBlank { "Bhoot.com Audio" },
+                            text = state.errorMessage ?: story.artistName.ifBlank { "GUDDI Bhoot.com Audio" },
                             fontFamily = OutfitFontFamily,
                             fontSize = 10.sp,
                             color = if (state.errorMessage != null) Color(0xFFFF8A80) else GuddiTextMuted,

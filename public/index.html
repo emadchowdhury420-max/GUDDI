@@ -1775,7 +1775,7 @@
       <section class="section-shelf" id="shelf-audio">
         <div class="shelf-header">
           <div>
-            <h2 class="shelf-title">Bhoot.com Audio Stories</h2>
+            <h2 class="shelf-title">GUDDI Bhoot.com Audio</h2>
             <div class="shelf-subtitle">Free midnight horror audio dramas &bull; No login required &bull; Live synced</div>
           </div>
         </div>
@@ -2102,43 +2102,51 @@
           </a>
           <a class="admin-nav-item" onclick="switchAdminTab('movies')" id="tab-btn-movies">
             <span class="material-icons-round">movie</span>
-            <span>Movies CMS</span>
+            <span>Movie Management</span>
           </a>
           <a class="admin-nav-item" onclick="switchAdminTab('series')" id="tab-btn-series">
             <span class="material-icons-round">tv</span>
-            <span>Web Series CMS</span>
-          </a>
-          <a class="admin-nav-item" onclick="switchAdminTab('episodes')" id="tab-btn-episodes">
-            <span class="material-icons-round">video_library</span>
-            <span>Episodes Manager</span>
+            <span>Web Series Management</span>
           </a>
           <a class="admin-nav-item" onclick="switchAdminTab('audio')" id="tab-btn-audio">
             <span class="material-icons-round">headphones</span>
-            <span>Bhoot Audio CMS</span>
+            <span>Audio Management</span>
           </a>
-          <a class="admin-nav-item" onclick="switchAdminTab('sports')" id="tab-btn-sports">
-            <span class="material-icons-round">sports_soccer</span>
-            <span>Sports Zone CMS</span>
+          <a class="admin-nav-item" onclick="switchAdminTab('categories')" id="tab-btn-categories">
+            <span class="material-icons-round">category</span>
+            <span>Category Management</span>
+          </a>
+          <a class="admin-nav-item" onclick="switchAdminTab('homepage')" id="tab-btn-homepage">
+            <span class="material-icons-round">home</span>
+            <span>Homepage Management</span>
           </a>
           <a class="admin-nav-item" onclick="switchAdminTab('ads')" id="tab-btn-ads">
             <span class="material-icons-round">ad_units</span>
-            <span>Ad Management</span>
+            <span>Advertisement Management</span>
           </a>
-          <a class="admin-nav-item" onclick="switchAdminTab('logs')" id="tab-btn-logs">
-            <span class="material-icons-round">history</span>
-            <span>Audit Logs</span>
+          <a class="admin-nav-item" onclick="switchAdminTab('analytics')" id="tab-btn-analytics">
+            <span class="material-icons-round">analytics</span>
+            <span>User Activity &amp; Analytics</span>
           </a>
-          <a class="admin-nav-item" onclick="switchAdminTab('support')" id="tab-btn-support">
-            <span class="material-icons-round">support_agent</span>
-            <span>Support &amp; Channels</span>
+          <a class="admin-nav-item" onclick="switchAdminTab('income')" id="tab-btn-income">
+            <span class="material-icons-round">payments</span>
+            <span>Income Tracking</span>
           </a>
-          <a class="admin-nav-item" onclick="switchAdminTab('staff')" id="tab-btn-staff">
-            <span class="material-icons-round">badge</span>
-            <span>Staff &amp; Payroll</span>
+          <a class="admin-nav-item" onclick="switchAdminTab('community')" id="tab-btn-community">
+            <span class="material-icons-round">groups</span>
+            <span>Community Management</span>
+          </a>
+          <a class="admin-nav-item" onclick="switchAdminTab('settings')" id="tab-btn-settings">
+            <span class="material-icons-round">settings</span>
+            <span>Website &amp; App Settings</span>
           </a>
           <a class="admin-nav-item" onclick="switchAdminTab('security')" id="tab-btn-security">
             <span class="material-icons-round">lock_reset</span>
-            <span>Security &amp; Password</span>
+            <span>Security Settings</span>
+          </a>
+          <a class="admin-nav-item" onclick="executeOwnerSignOut()" id="tab-btn-logout" style="color: #fca5a5;">
+            <span class="material-icons-round">logout</span>
+            <span>Logout</span>
           </a>
         </div>
 
@@ -2167,22 +2175,41 @@
 
         <!-- TAB: DASHBOARD -->
         <div id="admin-tab-dashboard" class="admin-tab-pane">
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; align-items:center;">
+            <span style="font-size:12px; color:var(--text-muted);">Range:</span>
+            <select id="s02-dash-range" class="form-control" style="width:auto; padding:6px 10px;" onchange="s02RefreshAllDashViews()">
+              <option value="TODAY">Today</option>
+              <option value="YESTERDAY">Yesterday</option>
+              <option value="LAST_7_DAYS">Last 7 Days</option>
+              <option value="LAST_30_DAYS" selected>Last 30 Days</option>
+              <option value="YEARLY">Yearly</option>
+              <option value="ALL_TIME">All Time</option>
+            </select>
+            <button class="btn btn-secondary" style="padding:6px 12px; font-size:12px;" onclick="s02LoadStep02Data()">Refresh Live Data</button>
+            <span style="font-size:11px; color:var(--text-muted); margin-left:auto;">Real Firestore records only • Visitors estimated via anonymous token</span>
+          </div>
           <div class="admin-stats-grid">
-            <div class="stat-card">
-              <div class="stat-label">Total Central Titles</div>
-              <div class="stat-value" id="stat-total-titles">0</div>
+            <div class="stat-card"><div class="stat-label">Total Central Titles</div><div class="stat-value" id="stat-total-titles">0</div></div>
+            <div class="stat-card"><div class="stat-label">Published Movies</div><div class="stat-value" id="stat-movies-count" style="color: #38bdf8;">0</div></div>
+            <div class="stat-card"><div class="stat-label">Published Web Series</div><div class="stat-value" id="stat-series-count" style="color: #a855f7;">0</div></div>
+            <div class="stat-card"><div class="stat-label">Draft / Unpublished</div><div class="stat-value" id="stat-drafts-count" style="color: var(--accent-gold);">0</div></div>
+            <div class="stat-card"><div class="stat-label">Active Now (Est.)</div><div class="stat-value" id="s02-stat-active" style="color: #4ade80;">0</div></div>
+            <div class="stat-card"><div class="stat-label">Today's Visitors (Est.)</div><div class="stat-value" id="s02-stat-today-vis">0</div></div>
+            <div class="stat-card"><div class="stat-label">Weekly Visitors (Est.)</div><div class="stat-value" id="s02-stat-weekly-vis">0</div></div>
+            <div class="stat-card"><div class="stat-label">Monthly Visitors (Est.)</div><div class="stat-value" id="s02-stat-monthly-vis">0</div></div>
+            <div class="stat-card"><div class="stat-label">Total Video Views</div><div class="stat-value" id="s02-stat-video-views">0</div></div>
+            <div class="stat-card"><div class="stat-label">Total Downloads</div><div class="stat-value" id="s02-stat-downloads">0</div></div>
+            <div class="stat-card"><div class="stat-label">Ad Impressions</div><div class="stat-value" id="s02-stat-ad-imp">0</div></div>
+            <div class="stat-card"><div class="stat-label">Confirmed Income</div><div class="stat-value" id="s02-stat-income-conf" style="color:#4ade80;">$0.00</div></div>
+          </div>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px,1fr)); gap:16px; margin-bottom:18px;">
+            <div class="admin-card" style="margin:0;">
+              <h4 style="margin-bottom:8px;">Activity Events Graph</h4>
+              <div id="s02-dash-activity-chart" style="min-height:140px;"></div>
             </div>
-            <div class="stat-card">
-              <div class="stat-label">Published Movies</div>
-              <div class="stat-value" id="stat-movies-count" style="color: #38bdf8;">0</div>
-            </div>
-            <div class="stat-card">
-              <div class="stat-label">Published Web Series</div>
-              <div class="stat-value" id="stat-series-count" style="color: #a855f7;">0</div>
-            </div>
-            <div class="stat-card">
-              <div class="stat-label">Draft / Unpublished</div>
-              <div class="stat-value" id="stat-drafts-count" style="color: var(--accent-gold);">0</div>
+            <div class="admin-card" style="margin:0;">
+              <h4 style="margin-bottom:8px;">Confirmed Income Trend</h4>
+              <div id="s02-dash-income-chart" style="min-height:140px;"></div>
             </div>
           </div>
 
@@ -2200,13 +2227,17 @@
                 <span class="material-icons-round">playlist_add</span>
                 <span>Add Web Series</span>
               </button>
-              <button class="btn btn-secondary" onclick="openAddEpisodeModal()">
+              <button class="btn btn-secondary" onclick="switchAdminTab('episodes')">
                 <span class="material-icons-round">post_add</span>
-                <span>Add New Episode</span>
+                <span>Manage Episodes</span>
               </button>
               <button class="btn btn-secondary" onclick="switchAdminTab('ads')">
                 <span class="material-icons-round">tune</span>
-                <span>Configure Ads</span>
+                <span>Advertisement Settings</span>
+              </button>
+              <button class="btn btn-secondary" onclick="switchAdminTab('logs')">
+                <span class="material-icons-round">history</span>
+                <span>Audit Logs</span>
               </button>
               <button class="btn btn-secondary" onclick="returnToPublicSite()">
                 <span class="material-icons-round">visibility</span>
@@ -2322,62 +2353,76 @@
         <!-- TAB: ADS MANAGEMENT -->
         <div id="admin-tab-ads" class="admin-tab-pane" style="display: none;">
           <div class="admin-card">
-            <h3 style="font-size: 18px; margin-bottom: 16px;">Central Advertising Configuration</h3>
-            <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 24px;">
-              Configures Start.io, Advertica, and Adsterra ad slots stored in <code>ad_settings/global_config</code>. Changes apply immediately to both Android and Web.
+            <h3 style="font-size: 18px; margin-bottom: 8px;">Global Advertisement Rules (Synced Web &amp; Android)</h3>
+            <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 16px;">
+              <strong>Mandatory Video Playback Ad Count: 2 ads</strong> before every movie/episode playback (no daily unlock). Zero ad codes or smartlinks are hardcoded — enter your own provider codes below.
             </p>
+            <div style="display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap; margin-bottom:14px;">
+              <div class="form-group" style="margin:0; min-width:220px;">
+                <label class="form-label">Download Ad Count (Independent: 0 to 5)</label>
+                <select id="s02-download-ad-count" class="form-control">
+                  <option value="0">0 Ads (Direct Download)</option>
+                  <option value="1" selected>1 Ad</option>
+                  <option value="2">2 Ads</option>
+                  <option value="3">3 Ads</option>
+                  <option value="4">4 Ads</option>
+                  <option value="5">5 Ads</option>
+                </select>
+              </div>
+              <button class="btn btn-primary" onclick="s02SaveGlobalAdRules()">Save Global Ad Rules</button>
+            </div>
+            <div style="font-size:11px; color:#fbbf24;">Note: Completion relies solely on provider-supported callbacks/signals or viewer acknowledgement where a provider does not expose an API.</div>
+          </div>
 
+          <div class="admin-card">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
+              <h3 style="font-size: 18px;">Ad Networks Manager</h3>
+              <button class="btn btn-primary" onclick="s02ResetNetworkForm()">+ New Ad Network</button>
+            </div>
+            <form id="s02-ad-network-form" onsubmit="s02SaveAdNetwork(event)" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:10px; margin-bottom:16px; background:var(--bg-surface); padding:14px; border-radius:8px;">
+              <input type="hidden" id="s02-net-id">
+              <div class="form-group" style="margin:0;"><label class="form-label">Network Name *</label><input id="s02-net-name" class="form-control" required placeholder="e.g. Custom Network"></div>
+              <div class="form-group" style="margin:0;"><label class="form-label">Format</label><select id="s02-net-format" class="form-control"><option value="BANNER">Banner Ad</option><option value="DISPLAY">Display Ad</option><option value="NATIVE">Native Ad</option><option value="IN_FEED">In-Feed Ad</option><option value="SMARTLINK">Smartlink Ad</option><option value="INTERSTITIAL">Interstitial Ad</option><option value="REWARDED">Rewarded Ad</option><option value="POP">Pop Ad (Where Permitted)</option></select></div>
+              <div class="form-group" style="margin:0;"><label class="form-label">Platform</label><select id="s02-net-platform" class="form-control"><option value="ALL">All Platforms</option><option value="WEB">Website Only</option><option value="ANDROID">Android Only</option></select></div>
+              <div class="form-group" style="margin:0;"><label class="form-label">Placement Key</label><input id="s02-net-placement" class="form-control" value="homepage_banner_ad"></div>
+              <div class="form-group" style="margin:0;"><label class="form-label">Priority (1-100)</label><input type="number" id="s02-net-priority" class="form-control" value="1" min="1" max="100"></div>
+              <div class="form-group" style="margin:0;"><label class="form-label">Rotation Weight</label><input type="number" id="s02-net-weight" class="form-control" value="1" min="1" max="100"></div>
+              <div class="form-group" style="margin:0;"><label class="form-label">Freq / Session (0=Unlimited)</label><input type="number" id="s02-net-freq" class="form-control" value="0" min="0" max="100"></div>
+              <div class="form-group" style="margin:0;"><label class="form-label">Schedule Start (Optional)</label><input type="date" id="s02-net-start" class="form-control"></div>
+              <div class="form-group" style="margin:0;"><label class="form-label">Schedule End (Optional)</label><input type="date" id="s02-net-end" class="form-control"></div>
+              <div class="form-group" style="margin:0; grid-column:1 / -1;"><label class="form-label">Ad Script / Code (Optional)</label><textarea id="s02-net-code" class="form-control" rows="2" placeholder="Paste provider ad code here (no hardcoded defaults)"></textarea></div>
+              <div class="form-group" style="margin:0; grid-column:1 / -1;"><label class="form-label">Smartlink / Direct URL (Optional)</label><input type="url" id="s02-net-url" class="form-control" placeholder="https://..."></div>
+              <div style="grid-column:1 / -1; display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+                <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="s02-net-enabled"> Enabled</label>
+                <button type="submit" class="btn btn-primary">Save Ad Network</button>
+              </div>
+            </form>
+            <div style="overflow-x:auto;"><table class="admin-table"><thead><tr><th>Name</th><th>Format</th><th>Platform</th><th>Placement</th><th>Priority</th><th>Status</th><th>Actions</th></tr></thead><tbody id="s02-ad-networks-body"></tbody></table></div>
+          </div>
+
+          <div class="admin-card">
+            <h3 style="font-size: 18px; margin-bottom: 12px;">22 Predefined Ad Placements</h3>
+            <div style="overflow-x:auto;"><table class="admin-table"><thead><tr><th>Placement</th><th>Key</th><th>Format</th><th>Platform</th><th>Code / URL</th><th>Enabled</th><th>Save</th></tr></thead><tbody id="s02-ad-placements-body"></tbody></table></div>
+          </div>
+
+          <div class="admin-card">
+            <h3 style="font-size: 18px; margin-bottom: 12px;">Legacy SDK Config (ad_settings/global_config)</h3>
             <form id="ad-config-form" onsubmit="saveAdSettings(event)">
-              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; margin-bottom: 24px;">
-                
-                <div style="background: var(--bg-surface); padding: 18px; border-radius: var(--radius-sm);">
-                  <h4 style="margin-bottom: 12px; color: #38bdf8;">Network Activations</h4>
-                  <label style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px; cursor: pointer;">
-                    <input type="checkbox" id="ad-startio-toggle" checked>
-                    <span>Start.io SDK Active</span>
-                  </label>
-                  <label style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px; cursor: pointer;">
-                    <input type="checkbox" id="ad-advertica-toggle" checked>
-                    <span>Advertica Network Active</span>
-                  </label>
-                  <label style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
-                    <input type="checkbox" id="ad-adsterra-toggle" checked>
-                    <span>Adsterra Smartlinks Active</span>
-                  </label>
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-bottom: 16px;">
+                <div style="background: var(--bg-surface); padding: 14px; border-radius: var(--radius-sm);">
+                  <label style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px; cursor: pointer;"><input type="checkbox" id="ad-startio-toggle"><span>Start.io SDK Active</span></label>
+                  <label style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px; cursor: pointer;"><input type="checkbox" id="ad-advertica-toggle"><span>Advertica Network Active</span></label>
+                  <label style="display: flex; align-items: center; gap: 10px; cursor: pointer;"><input type="checkbox" id="ad-adsterra-toggle"><span>Adsterra Smartlinks Active</span></label>
                 </div>
-
-                <div style="background: var(--bg-surface); padding: 18px; border-radius: var(--radius-sm);">
-                  <h4 style="margin-bottom: 12px; color: #4ade80;">Emergency &amp; Fallback</h4>
-                  <label style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px; cursor: pointer;">
-                    <input type="checkbox" id="ad-fallback-toggle" checked>
-                    <span>Provider Fallback Enabled</span>
-                  </label>
-                  <label style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px; cursor: pointer;">
-                    <input type="checkbox" id="ad-testmode-toggle">
-                    <span>Test Mode Simulation</span>
-                  </label>
-                  <label style="display: flex; align-items: center; gap: 10px; color: #EF4444; font-weight: 700; cursor: pointer;">
-                    <input type="checkbox" id="ad-suppress-toggle">
-                    <span>EMERGENCY: Suppress All Ads</span>
-                  </label>
+                <div style="background: var(--bg-surface); padding: 14px; border-radius: var(--radius-sm);">
+                  <label style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px; cursor: pointer;"><input type="checkbox" id="ad-fallback-toggle" checked><span>Provider Fallback Enabled</span></label>
+                  <label style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px; cursor: pointer;"><input type="checkbox" id="ad-testmode-toggle"><span>Test Mode Simulation</span></label>
+                  <label style="display: flex; align-items: center; gap: 10px; color: #EF4444; font-weight: 700; cursor: pointer;"><input type="checkbox" id="ad-suppress-toggle"><span>EMERGENCY: Suppress All Ads</span></label>
                 </div>
-
               </div>
-
-              <div class="form-group">
-                <label class="form-label">Advertica Smartlink URL</label>
-                <input type="text" id="ad-advertica-smartlink" class="form-control" value="https://bonepa.com/026057eb111e9503375e/6a3c32485a/?placementName=GUDDI">
-              </div>
-
-              <div class="form-group">
-                <label class="form-label">Adsterra Smartlink 2 URL</label>
-                <input type="text" id="ad-adsterra-smartlink" class="form-control" value="https://partners.adsterra.com/32678615">
-              </div>
-
-              <button type="submit" class="btn btn-primary">
-                <span class="material-icons-round">save</span>
-                <span>Save Ad Configuration (Sync Both)</span>
-              </button>
+              <div class="form-group"><label class="form-label">Advertica Smartlink URL (Optional — enter your own)</label><input type="text" id="ad-advertica-smartlink" class="form-control" value="" placeholder="https://..."></div>
+              <div class="form-group"><label class="form-label">Adsterra Smartlink URL (Optional — enter your own)</label><input type="text" id="ad-adsterra-smartlink" class="form-control" value="" placeholder="https://..."></div>
+              <button type="submit" class="btn btn-secondary">Save Legacy SDK Settings</button>
             </form>
           </div>
         </div>
@@ -2480,31 +2525,6 @@
                 <span>Save New Password</span>
               </button>
             </form>
-          </div>
-        </div>
-
-        <!-- TAB: STAFF -->
-        <div id="admin-tab-staff" class="admin-tab-pane" style="display: none;">
-          <div class="admin-card">
-            <h3 style="font-size: 18px; margin-bottom: 16px;">Staff Candidates &amp; Applications (Shared Backend)</h3>
-            <div style="overflow-x: auto;">
-              <table class="admin-table">
-                <thead>
-                  <tr>
-                    <th>Applicant Name</th>
-                    <th>Applied Role</th>
-                    <th>Phone</th>
-                    <th>Status</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody id="admin-staff-table-body">
-                  <tr>
-                    <td colspan="5" style="text-align: center; color: var(--text-muted);">No pending employee applications.</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
           </div>
         </div>
 
@@ -2807,6 +2827,170 @@
           </div>
         </div>
 
+        <!-- TAB: CATEGORY MANAGEMENT (STEP 02) -->
+        <div id="admin-tab-categories" class="admin-tab-pane" style="display: none;">
+          <div class="admin-card">
+            <h3 style="font-size:18px; margin-bottom:10px;">Category Management (Synced to Firestore <code>genres</code>)</h3>
+            <p style="font-size:12px; color:var(--text-muted); margin-bottom:14px;">Clicking any category on the public site applies the category filter to the existing Search Results feed.</p>
+            <form onsubmit="s02SaveCategory(event)" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px; margin-bottom:16px;">
+              <input type="hidden" id="s02-cat-id">
+              <div class="form-group" style="margin:0;"><label class="form-label">Category Name *</label><input id="s02-cat-name" class="form-control" required placeholder="e.g. Thriller"></div>
+              <div class="form-group" style="margin:0;"><label class="form-label">Icon / Emoji</label><input id="s02-cat-emoji" class="form-control" placeholder="🎬"></div>
+              <div class="form-group" style="margin:0;"><label class="form-label">Cover Image URL</label><input id="s02-cat-cover" class="form-control" placeholder="https://..."></div>
+              <div class="form-group" style="margin:0;"><label class="form-label">Order</label><input type="number" id="s02-cat-order" class="form-control" value="1" min="1" max="999"></div>
+              <label style="display:flex; align-items:center; gap:6px; font-size:13px; cursor:pointer; align-self:flex-end; height:40px;"><input type="checkbox" id="s02-cat-enabled" checked> Enabled</label>
+              <div style="display:flex; align-items:flex-end; gap:8px;">
+                <button type="submit" class="btn btn-primary">Save Category</button>
+                <button type="button" class="btn btn-secondary" onclick="s02ResetCategoryForm()">Reset</button>
+              </div>
+            </form>
+            <div style="overflow-x:auto;"><table class="admin-table"><thead><tr><th>Order</th><th>Name</th><th>Icon</th><th>Status</th><th>Cover</th><th>Actions</th></tr></thead><tbody id="s02-categories-body"></tbody></table></div>
+          </div>
+        </div>
+
+        <!-- TAB: HOMEPAGE MANAGEMENT (STEP 02) -->
+        <div id="admin-tab-homepage" class="admin-tab-pane" style="display: none;">
+          <div class="admin-card">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
+              <div>
+                <h3 style="font-size:18px;">Homepage Section Order &amp; Visibility</h3>
+                <div style="font-size:12px; color:var(--text-muted);">Synced live via <code>platform_settings/global_config</code></div>
+              </div>
+              <button class="btn btn-primary" onclick="s02SaveHomepageSections()">Save Homepage Layout</button>
+            </div>
+            <div id="s02-homepage-sections-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+          </div>
+        </div>
+
+        <!-- TAB: ANALYTICS (STEP 02) -->
+        <div id="admin-tab-analytics" class="admin-tab-pane" style="display: none;">
+          <div class="admin-card">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+              <div>
+                <h3 style="font-size:18px;">User Activity &amp; Analytics</h3>
+                <div style="font-size:11px; color:#fbbf24;">Estimated visitor counts use anonymous local tokens (no login or PII). Event counts are verified Firestore records.</div>
+              </div>
+              <select id="s02-analytics-range" class="form-control" style="width:auto;" onchange="s02RenderAnalytics()">
+                <option value="TODAY">Today</option>
+                <option value="YESTERDAY">Yesterday</option>
+                <option value="LAST_7_DAYS">Last 7 Days</option>
+                <option value="LAST_30_DAYS" selected>Last 30 Days</option>
+                <option value="YEARLY">Yearly</option>
+                <option value="ALL_TIME">All Time</option>
+              </select>
+            </div>
+            <div class="admin-stats-grid" id="s02-analytics-stats-grid"></div>
+            <div id="s02-analytics-chart" style="margin:16px 0;"></div>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px;">
+              <div style="background:var(--bg-surface); padding:12px; border-radius:8px;"><h4>Top Content</h4><div id="s02-top-content" style="font-size:12px; margin-top:8px;"></div></div>
+              <div style="background:var(--bg-surface); padding:12px; border-radius:8px;"><h4>Top Downloads</h4><div id="s02-top-downloads" style="font-size:12px; margin-top:8px;"></div></div>
+              <div style="background:var(--bg-surface); padding:12px; border-radius:8px;"><h4>Top Categories</h4><div id="s02-top-categories" style="font-size:12px; margin-top:8px;"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB: INCOME TRACKING (STEP 02 - OWNER ONLY) -->
+        <div id="admin-tab-income" class="admin-tab-pane" style="display: none;">
+          <div class="admin-card">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+              <div>
+                <h3 style="font-size:18px;">Income Tracking (Owner/Admin Only)</h3>
+                <div style="font-size:11px; color:var(--text-muted);">Estimated, Confirmed, Pending, and Received totals are strictly separated. Zero fabricated revenue.</div>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <select id="s02-income-range" class="form-control" style="width:auto;" onchange="s02RenderIncome()">
+                  <option value="TODAY">Today</option>
+                  <option value="YESTERDAY">Yesterday</option>
+                  <option value="LAST_7_DAYS">Last 7 Days</option>
+                  <option value="LAST_30_DAYS" selected>Last 30 Days</option>
+                  <option value="YEARLY">Yearly</option>
+                  <option value="ALL_TIME">All Time</option>
+                </select>
+                <button class="btn btn-secondary" onclick="s02ExportIncomeCsv()">Export CSV</button>
+                <button class="btn btn-secondary" onclick="s02ExportIncomePdf()">Print / PDF</button>
+              </div>
+            </div>
+            <div id="s02-income-currency-warn" style="display:none; background:rgba(120,53,15,0.35); border:1px solid rgba(251,191,36,0.6); color:#FEF3C7; padding:10px 12px; border-radius:8px; font-size:12px; margin-bottom:12px;"></div>
+            <div class="admin-stats-grid" id="s02-income-stats-grid"></div>
+            <div id="s02-income-chart" style="margin:14px 0;"></div>
+            <div style="background:var(--bg-surface); padding:12px; border-radius:8px; margin-bottom:16px;">
+              <h4 style="margin-bottom:8px;">Add Income Record</h4>
+              <form onsubmit="s02SaveIncomeRecord(event)" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:8px;">
+                <input type="hidden" id="s02-inc-id">
+                <input id="s02-inc-net" class="form-control" required placeholder="Ad Network *">
+                <input type="date" id="s02-inc-date" class="form-control" required>
+                <input id="s02-inc-cur" class="form-control" value="USD" placeholder="Currency">
+                <input type="number" step="0.01" id="s02-inc-est" class="form-control" value="0" placeholder="Estimated">
+                <input type="number" step="0.01" id="s02-inc-conf" class="form-control" value="0" placeholder="Confirmed">
+                <input id="s02-inc-notes" class="form-control" placeholder="Notes">
+                <button type="submit" class="btn btn-primary">Save Income</button>
+              </form>
+            </div>
+            <div style="overflow-x:auto; margin-bottom:18px;"><table class="admin-table"><thead><tr><th>Date</th><th>Network</th><th>Estimated</th><th>Confirmed</th><th>Notes</th><th>Actions</th></tr></thead><tbody id="s02-income-records-body"></tbody></table></div>
+
+            <div style="background:var(--bg-surface); padding:12px; border-radius:8px; margin-bottom:12px;">
+              <h4 style="margin-bottom:8px;">Add Payment Record</h4>
+              <form onsubmit="s02SaveIncomePayment(event)" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:8px;">
+                <input type="hidden" id="s02-pay-id">
+                <input id="s02-pay-net" class="form-control" required placeholder="Ad Network *">
+                <input type="date" id="s02-pay-date" class="form-control" required>
+                <input type="number" step="0.01" id="s02-pay-amt" class="form-control" value="0" placeholder="Amount">
+                <input id="s02-pay-cur" class="form-control" value="USD" placeholder="Currency">
+                <select id="s02-pay-status" class="form-control"><option value="PENDING">PENDING</option><option value="RECEIVED">RECEIVED</option></select>
+                <input id="s02-pay-notes" class="form-control" placeholder="Notes">
+                <button type="submit" class="btn btn-primary">Save Payment</button>
+              </form>
+            </div>
+            <div style="overflow-x:auto;"><table class="admin-table"><thead><tr><th>Date</th><th>Network</th><th>Amount</th><th>Status</th><th>Notes</th><th>Actions</th></tr></thead><tbody id="s02-income-payments-body"></tbody></table></div>
+          </div>
+        </div>
+
+        <!-- TAB: COMMUNITY MANAGEMENT (STEP 02) -->
+        <div id="admin-tab-community" class="admin-tab-pane" style="display: none;">
+          <div class="admin-card">
+            <h3 style="font-size:18px; margin-bottom:12px;">Official Community Links</h3>
+            <form onsubmit="s02SaveCommunitySettings(event)" style="display:flex; flex-direction:column; gap:14px;">
+              <div style="background:var(--bg-surface); padding:14px; border-radius:8px;">
+                <label style="display:flex; align-items:center; gap:8px; margin-bottom:8px; font-weight:600;"><input type="checkbox" id="s02-comm-fb-enabled" checked> Facebook Group Enabled</label>
+                <div class="form-group"><label class="form-label">Facebook Group Name</label><input id="s02-comm-fb-name" class="form-control" value="GUDDI Movie Reviews & Requests"></div>
+                <div class="form-group" style="margin:0;"><label class="form-label">Facebook Group URL</label><input type="url" id="s02-comm-fb-url" class="form-control" placeholder="https://facebook.com/groups/..."></div>
+              </div>
+              <div style="background:var(--bg-surface); padding:14px; border-radius:8px;">
+                <label style="display:flex; align-items:center; gap:8px; margin-bottom:8px; font-weight:600;"><input type="checkbox" id="s02-comm-tg-enabled" checked> Telegram Community Enabled</label>
+                <div class="form-group"><label class="form-label">Telegram Community Name</label><input id="s02-comm-tg-name" class="form-control" value="GUDDI Official Community"></div>
+                <div class="form-group" style="margin:0;"><label class="form-label">Telegram Community URL</label><input type="url" id="s02-comm-tg-url" class="form-control" placeholder="https://t.me/..."></div>
+              </div>
+              <button type="submit" class="btn btn-primary" style="align-self:flex-start;">Save Community Links</button>
+            </form>
+          </div>
+        </div>
+
+        <!-- TAB: WEBSITE & APP SETTINGS (STEP 02) -->
+        <div id="admin-tab-settings" class="admin-tab-pane" style="display: none;">
+          <div class="admin-card">
+            <h3 style="font-size:18px; margin-bottom:12px;">Website &amp; App Settings (Synced Live)</h3>
+            <form onsubmit="s02SavePlatformSettings(event)" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:12px;">
+              <div class="form-group"><label class="form-label">Platform Name</label><input id="s02-set-platform-name" class="form-control" value="GUDDI Official"></div>
+              <div class="form-group"><label class="form-label">Website Name</label><input id="s02-set-website-name" class="form-control" value="GUDDI Official"></div>
+              <div class="form-group"><label class="form-label">Logo URL (Optional — keeps original logo if empty)</label><input id="s02-set-logo-url" class="form-control" placeholder="https://..."></div>
+              <div class="form-group"><label class="form-label">Android App Version</label><input id="s02-set-app-version" class="form-control" value="1.0.0"></div>
+              <div class="form-group"><label class="form-label">App Download URL (APK / Store)</label><input id="s02-set-app-dl-url" class="form-control" placeholder="https://..."></div>
+              <div class="form-group"><label class="form-label">Contact Info / Email</label><input id="s02-set-contact" class="form-control" value="emadchowdhury420@gmail.com"></div>
+              <div class="form-group" style="grid-column:1 / -1;"><label class="form-label">Platform Description</label><textarea id="s02-set-desc" class="form-control" rows="2"></textarea></div>
+              <div style="grid-column:1 / -1; display:flex; align-items:center; justify-content:space-between; background:var(--bg-surface); padding:12px; border-radius:8px;">
+                <div><strong>Maintenance Mode</strong><div style="font-size:11px; color:var(--text-muted);">Shows maintenance notice to public viewers on Web &amp; Android</div></div>
+                <input type="checkbox" id="s02-set-maint">
+              </div>
+              <div style="grid-column:1 / -1; display:flex; gap:10px; flex-wrap:wrap;">
+                <button type="submit" class="btn btn-primary">Save Platform Settings</button>
+                <button type="button" class="btn btn-secondary" onclick="switchAdminTab('sports')">Open Sports Zone CMS</button>
+                <button type="button" class="btn btn-secondary" onclick="switchAdminTab('support')">Support &amp; Channels</button>
+                <button type="button" class="btn btn-secondary" onclick="switchAdminTab('logs')">Audit Logs</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
       </main>
     </div>
   </div>
@@ -2865,6 +3049,11 @@
           </div>
 
           <div class="form-group">
+            <label class="form-label">Download URL (Optional)</label>
+            <input type="url" id="cms-download-url" class="form-control" placeholder="https://cdn.example.com/download.mp4">
+          </div>
+
+          <div class="form-group">
             <label class="form-label">Official Trailer URL</label>
             <input type="url" id="cms-trailer-url" class="form-control" placeholder="https://cdn.example.com/trailer.mp4">
           </div>
@@ -2874,10 +3063,14 @@
             <input type="text" id="cms-genres" class="form-control" value="Action, Drama">
           </div>
 
-          <div style="display: flex; gap: 20px; margin: 18px 0;">
+          <div style="display: flex; gap: 20px; margin: 18px 0; flex-wrap: wrap;">
             <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
               <input type="checkbox" id="cms-is-published" checked>
               <span>Publish Live Immediately</span>
+            </label>
+            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+              <input type="checkbox" id="cms-is-featured">
+              <span>Featured Title</span>
             </label>
             <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
               <input type="checkbox" id="cms-is-original">
@@ -4320,7 +4513,18 @@
     function promptOfflineDownload() {
       if (!selectedActiveItem) return;
       closeModal("media-detail-modal");
-      GuddiWebDownloader.enqueue(selectedActiveItem);
+      const itemRef = selectedActiveItem;
+      s02TrackEvent("DOWNLOAD_CLICK", { contentId: itemRef.id || "", contentTitle: itemRef.title || "", categoryName: (itemRef.genres && itemRef.genres[0]) || "" });
+      const dlAds = Math.max(0, Math.min(5, Number((s02PlatformSettings && s02PlatformSettings.downloadAdCount) ?? 1)));
+      if (dlAds > 0) {
+        s02OpenMandatoryAdGate("DOWNLOAD", dlAds, itemRef.title || "Download", () => {
+          s02TrackEvent("DOWNLOAD_COMPLETED", { contentId: itemRef.id || "", contentTitle: itemRef.title || "" });
+          GuddiWebDownloader.enqueue(itemRef);
+        });
+      } else {
+        s02TrackEvent("DOWNLOAD_COMPLETED", { contentId: itemRef.id || "", contentTitle: itemRef.title || "" });
+        GuddiWebDownloader.enqueue(itemRef);
+      }
     }
 
     function playVideo(url, title = "Now Playing") {
@@ -4328,11 +4532,15 @@
         alert("Streaming URL not yet assigned by Admin. Please check back shortly!");
         return;
       }
-      const player = document.getElementById("html5-video-player");
-      player.src = url;
-      document.getElementById("player-title-display").innerText = title;
-      openModal("video-player-modal");
-      player.play().catch(e => console.log("Auto-play prevented:", e));
+      // Enforce mandatory 2 ads before every playback request (no daily unlock)
+      s02OpenMandatoryAdGate("VIDEO_PLAYBACK", 2, title, () => {
+        s02TrackEvent("MOVIE_VIEW", { contentTitle: title });
+        const player = document.getElementById("html5-video-player");
+        player.src = url;
+        document.getElementById("player-title-display").innerText = title;
+        openModal("video-player-modal");
+        player.play().catch(e => console.log("Auto-play prevented:", e));
+      });
     }
 
     function closeVideoPlayer() {
@@ -4776,18 +4984,26 @@
 
       const titleMap = {
         dashboard: "Dashboard Overview",
-        movies: "Movies CMS Management",
-        series: "Web Series CMS Management",
+        movies: "Movie Management",
+        series: "Web Series Management",
         episodes: "Episodes Manager (Live /episodes/)",
-        audio: "Bhoot.com Audio Stories CMS",
+        audio: "Audio Management (Bhoot.com)",
+        categories: "Category Management",
+        homepage: "Homepage Management",
         sports: "Sports Zone CMS (Football & Cricket)",
-        ads: "Advertising Configuration",
+        ads: "Advertisement Management",
+        analytics: "User Activity & Analytics",
+        income: "Income Tracking (Owner Only)",
+        community: "Community Management",
+        settings: "Website & App Settings",
         logs: "Security Audit Trail",
         support: "Official Channels & Help",
-        staff: "Staff & Payroll Management",
-        security: "Security & Admin Password"
+        security: "Security Settings"
       };
       document.getElementById("admin-current-section-title").innerText = titleMap[tabKey] || "Admin Control";
+      if (["dashboard", "categories", "homepage", "ads", "analytics", "income", "community", "settings"].includes(tabKey)) {
+        if (typeof s02LoadStep02Data === "function") s02LoadStep02Data();
+      }
     }
 
     function loadAdminDashboardStats() {
@@ -4963,9 +5179,11 @@
       document.getElementById("cms-poster-url").value = "";
       document.getElementById("cms-banner-url").value = "";
       document.getElementById("cms-video-url").value = "";
+      if (document.getElementById("cms-download-url")) document.getElementById("cms-download-url").value = "";
       document.getElementById("cms-trailer-url").value = "";
       document.getElementById("cms-genres").value = "Action, Drama";
       document.getElementById("cms-is-published").checked = true;
+      if (document.getElementById("cms-is-featured")) document.getElementById("cms-is-featured").checked = false;
       document.getElementById("cms-is-original").checked = false;
       openModal("admin-media-modal");
     }
@@ -4985,9 +5203,11 @@
       document.getElementById("cms-poster-url").value = item.posterUrl;
       document.getElementById("cms-banner-url").value = item.backdropUrl || item.posterUrl;
       document.getElementById("cms-video-url").value = item.videoUrl;
+      if (document.getElementById("cms-download-url")) document.getElementById("cms-download-url").value = item.downloadUrl || "";
       document.getElementById("cms-trailer-url").value = item.trailerUrl || "";
       document.getElementById("cms-genres").value = (item.genres || []).join(", ");
       document.getElementById("cms-is-published").checked = item.isPublished;
+      if (document.getElementById("cms-is-featured")) document.getElementById("cms-is-featured").checked = !!item.isFeatured;
       document.getElementById("cms-is-original").checked = item.isGuddiOriginal;
       openModal("admin-media-modal");
     }
@@ -5018,9 +5238,11 @@
       const posterUrl = document.getElementById("cms-poster-url").value.trim();
       const bannerUrl = document.getElementById("cms-banner-url").value.trim() || posterUrl;
       const videoUrl = document.getElementById("cms-video-url").value.trim();
+      const downloadUrl = (document.getElementById("cms-download-url")?.value || "").trim();
       const trailerUrl = document.getElementById("cms-trailer-url").value.trim();
       const genres = document.getElementById("cms-genres").value.split(",").map(g => g.trim()).filter(Boolean);
       const isPublished = document.getElementById("cms-is-published").checked;
+      const isFeatured = !!document.getElementById("cms-is-featured")?.checked;
       const isGuddiOriginal = document.getElementById("cms-is-original").checked;
 
       const docRef = db.collection("content").doc(finalId);
@@ -5035,6 +5257,7 @@
         posterUrl: posterUrl,
         bannerUrl: bannerUrl,
         videoUrl: videoUrl,
+        downloadUrl: downloadUrl,
         trailerUrl: trailerUrl,
         genres: genres,
         languages: ["Bangla"],
@@ -5045,7 +5268,7 @@
         quality: "4K WEB-DL",
         maturityRating: "U/A",
         isPublished: isPublished,
-        isFeatured: false,
+        isFeatured: isFeatured,
         isGuddiOriginal: isGuddiOriginal,
         isAdult18Plus: false,
         contentType: contentType,
@@ -6545,11 +6768,609 @@
       }
     }, 30000);
 
+    // ==================== STEP 02: UNIFIED ADMIN, ADS, ANALYTICS & INCOME ====================
+    const S02_DEFAULT_SECTIONS = [
+      { key: "hero_banner", title: "Hero Banner", enabled: true, order: 1 },
+      { key: "featured_movies", title: "Featured Movies", enabled: true, order: 2 },
+      { key: "featured_series", title: "Featured Web Series", enabled: true, order: 3 },
+      { key: "latest_movies", title: "Latest Movies", enabled: true, order: 4 },
+      { key: "popular_movies", title: "Popular Movies", enabled: true, order: 5 },
+      { key: "upcoming_movies", title: "Upcoming Movies", enabled: true, order: 6 },
+      { key: "audio_section", title: "GUDDI Bhoot.com Audio", enabled: true, order: 7 },
+      { key: "category_sections", title: "Category Sections", enabled: true, order: 8 }
+    ];
+    const S02_PREDEFINED_PLACEMENTS = [
+      ["header_ad", "Header Advertisement"], ["below_header_ad", "Below Header Advertisement"],
+      ["homepage_banner_ad", "Homepage Banner Advertisement"], ["hero_section_ad", "Hero Section Advertisement"],
+      ["featured_section_ad", "Featured Section Advertisement"], ["between_sections_ad", "Between Homepage Sections"],
+      ["movie_section_ad", "Movie Section Advertisement"], ["web_series_section_ad", "Web Series Section Advertisement"],
+      ["audio_section_ad", "Audio Section Advertisement"], ["category_page_ad", "Category Page Advertisement"],
+      ["search_results_ad", "Search Results Advertisement"], ["movie_details_ad", "Movie Details Advertisement"],
+      ["series_details_ad", "Web Series Details Advertisement"], ["episode_details_ad", "Episode Details Advertisement"],
+      ["video_player_ad", "Video Player Advertisement"], ["below_video_player_ad", "Below Video Player Advertisement"],
+      ["downloads_page_ad", "Downloads Page Advertisement"], ["my_guddi_page_ad", "My GUDDI Page Advertisement"],
+      ["footer_ad", "Footer Advertisement"], ["above_footer_ad", "Above Footer Advertisement"],
+      ["in_feed_ad", "In-feed Advertisement"], ["sidebar_ad", "Sidebar Advertisement"]
+    ];
+
+    let s02PlatformSettings = { platformName: "GUDDI Official", websiteName: "GUDDI Official", logoUrl: "", websiteDescription: "", appVersion: "1.0.0", appDownloadUrl: "", contactInfo: "", maintenanceMode: false, videoPlaybackAdCount: 2, downloadAdCount: 1, community: { facebookGroupName: "GUDDI Movie Reviews & Requests", facebookGroupUrl: "", facebookEnabled: true, telegramCommunityName: "GUDDI Official Community", telegramCommunityUrl: "", telegramEnabled: true }, homepageSections: S02_DEFAULT_SECTIONS.slice() };
+    let s02AdNetworks = [];
+    let s02AdPlacements = S02_PREDEFINED_PLACEMENTS.map(([id, label]) => ({ placementId: id, label, enabled: false, codeOrUrl: "", format: "BANNER", platform: "ALL", priority: 1, frequency: 0, responsive: true }));
+    let s02Categories = [];
+    let s02AnalyticsEvents = [];
+    let s02IncomeRecords = [];
+    let s02IncomePayments = [];
+    let s02AdGateTimer = null;
+    let s02AdGateState = null;
+
+    function s02GetVisitorToken() {
+      try {
+        let tok = localStorage.getItem("guddi_anon_visitor");
+        if (!tok) { tok = "web_" + Math.random().toString(36).slice(2, 12) + Date.now().toString(36); localStorage.setItem("guddi_anon_visitor", tok); }
+        return tok;
+      } catch { return "web_session"; }
+    }
+    function s02TodayKey(offsetDays = 0) {
+      const d = new Date(Date.now() + offsetDays * 86400000);
+      try {
+        return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+      } catch {
+        return d.toISOString().slice(0, 10);
+      }
+    }
+    function s02MatchesRange(dateKey, range) {
+      const dk = String(dateKey || "").slice(0, 10);
+      if (!dk) return false;
+      const today = s02TodayKey(0);
+      if (range === "TODAY") return dk === today;
+      if (range === "YESTERDAY") return dk === s02TodayKey(-1);
+      if (range === "LAST_7_DAYS") return dk >= s02TodayKey(-6) && dk <= today;
+      if (range === "LAST_30_DAYS") return dk >= s02TodayKey(-29) && dk <= today;
+      if (range === "YEARLY") return dk.slice(0, 4) === today.slice(0, 4);
+      return true;
+    }
+    function s02TrackEvent(eventType, meta = {}) {
+      if (typeof db === "undefined" || !db) return;
+      const id = `evt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      db.collection("analytics_events").doc(id).set({
+        eventId: id,
+        eventType: eventType,
+        platform: "WEB",
+        contentId: String(meta.contentId || "").slice(0, 120),
+        contentTitle: String(meta.contentTitle || "").slice(0, 200),
+        categoryName: String(meta.categoryName || "").slice(0, 100),
+        query: String(meta.query || "").slice(0, 120),
+        dateKey: s02TodayKey(0),
+        visitorToken: s02GetVisitorToken(),
+        timestampMs: Date.now()
+      }).catch(() => {});
+    }
+    function s02Money(v, c = "USD") { return (c === "BDT" ? "৳" : "$") + Number(v || 0).toFixed(2); }
+    function s02SvgBars(containerId, points, color = "#ef4444") {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      if (!points.length) { el.innerHTML = `<div style="font-size:12px;color:var(--text-muted);padding:24px;text-align:center;background:var(--bg-surface);border-radius:8px;">No data recorded yet.</div>`; return; }
+      const max = Math.max(1, ...points.map(p => p[1]));
+      const w = 420, h = 130, slot = w / points.length, bw = Math.max(8, slot * 0.62);
+      const bars = points.map((p, i) => {
+        const bh = Math.max(4, (p[1] / max) * (h - 24));
+        const x = i * slot + (slot - bw) / 2;
+        return `<rect x="${x.toFixed(1)}" y="${(h - 18 - bh).toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="${color}"></rect>`;
+      }).join("");
+      el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:140px;background:var(--bg-surface);border-radius:8px;">${bars}<text x="8" y="${h-4}" fill="#9ca3af" font-size="10">${points[0][0]}</text><text x="${w-42}" y="${h-4}" fill="#9ca3af" font-size="10">${points[points.length-1][0]}</text></svg>`;
+    }
+    function s02EnsureAdGateModal() {
+      if (document.getElementById("s02-ad-gate-modal")) return;
+      const div = document.createElement("div");
+      div.id = "s02-ad-gate-modal";
+      div.className = "modal-backdrop";
+      div.innerHTML = `<div class="modal-card" style="max-width:480px; padding:22px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <div><div id="s02-ad-gate-title" style="font-family:var(--font-display); font-size:22px; color:#ef4444;">AD 1 OF 2</div><div id="s02-ad-gate-sub" style="font-size:12px; color:var(--text-muted);"></div></div>
+          <button class="btn btn-secondary" style="padding:4px 10px;" onclick="s02CloseAdGate()">✕</button>
+        </div>
+        <div id="s02-ad-gate-body" style="min-height:170px; background:#09090b; border:1px solid var(--border-color); border-radius:10px; display:flex; align-items:center; justify-content:center; padding:16px; text-align:center; margin-bottom:14px;"></div>
+        <div style="display:flex; gap:8px;">
+          <button id="s02-ad-gate-fallback" class="btn btn-secondary" style="display:none;" onclick="s02FallbackAdGate()">Fallback</button>
+          <button id="s02-ad-gate-next" class="btn btn-primary" style="flex:1;" disabled onclick="s02AdvanceAdGate()">Please wait...</button>
+        </div>
+      </div>`;
+      document.body.appendChild(div);
+    }
+    function s02IsSafeHttpUrl(url) {
+      const s = String(url || "").trim();
+      return /^https?:\/\//i.test(s);
+    }
+    const s02SessionAdCounts = {};
+    let s02RotationCursor = 0;
+    function s02OpenMandatoryAdGate(purpose, count, title, onDone) {
+      s02EnsureAdGateModal();
+      const today = s02TodayKey(0);
+      const eligible = s02AdNetworks.filter(n => {
+        if (!n.enabled) return false;
+        if (!(n.platform === "ALL" || n.platform === "WEB")) return false;
+        if (n.scheduleStart && today < n.scheduleStart) return false;
+        if (n.scheduleEnd && today > n.scheduleEnd) return false;
+        const freq = Number(n.frequencyPerSession || 0);
+        if (freq > 0 && (s02SessionAdCounts[n.networkId] || 0) >= freq) return false;
+        return !!(n.adCode || s02IsSafeHttpUrl(n.smartlinkUrl));
+      }).sort((a, b) => (Number(a.priority || 1) - Number(b.priority || 1)) || (Number(b.rotationWeight || 1) - Number(a.rotationWeight || 1)));
+      let candidates = eligible;
+      if (eligible.length > 1) {
+        const shift = s02RotationCursor % eligible.length;
+        candidates = eligible.slice(shift).concat(eligible.slice(0, shift));
+      }
+      s02AdGateState = { purpose, total: count, step: 1, offset: 0, title, onDone, candidates, smartlinkOpened: false };
+      document.getElementById("s02-ad-gate-modal").classList.add("active");
+      s02RenderAdGateStep();
+    }
+    function s02MarkSmartlinkOpened(netName) {
+      s02TrackEvent("AD_CLICK", { contentTitle: netName || "Sponsor" });
+      if (s02AdGateState) {
+        s02AdGateState.smartlinkOpened = true;
+        s02StartAdGateCountdown(3);
+      }
+    }
+    function s02StartAdGateCountdown(seconds) {
+      clearInterval(s02AdGateTimer);
+      const st = s02AdGateState;
+      const btn = document.getElementById("s02-ad-gate-next");
+      if (!st || !btn) return;
+      let left = seconds;
+      btn.disabled = true;
+      btn.innerText = `Please wait (${left}s)`;
+      s02AdGateTimer = setInterval(() => {
+        left--;
+        if (left <= 0) {
+          clearInterval(s02AdGateTimer);
+          btn.disabled = false;
+          btn.innerText = st.step < st.total ? `Next Ad (${st.step + 1}/${st.total})` : (st.purpose === "DOWNLOAD" ? "Start Download" : "Play Video");
+        } else {
+          btn.innerText = `Please wait (${left}s)`;
+        }
+      }, 1000);
+    }
+    function s02RenderAdGateStep() {
+      const st = s02AdGateState;
+      if (!st) return;
+      clearInterval(s02AdGateTimer);
+      st.smartlinkOpened = false;
+      const cand = st.candidates.length ? st.candidates[(st.step - 1 + st.offset) % st.candidates.length] : null;
+      document.getElementById("s02-ad-gate-title").innerText = `${st.purpose === "DOWNLOAD" ? "DOWNLOAD AD" : "PRE-PLAYBACK AD"} • ${st.step} OF ${st.total}`;
+      document.getElementById("s02-ad-gate-sub").innerText = st.title;
+      document.getElementById("s02-ad-gate-fallback").style.display = st.candidates.length > 1 ? "inline-flex" : "none";
+      const body = document.getElementById("s02-ad-gate-body");
+      const btn = document.getElementById("s02-ad-gate-next");
+      if (cand && s02IsSafeHttpUrl(cand.smartlinkUrl)) {
+        const safeName = escapeHtml(cand.name || "Sponsor");
+        const safeUrl = escapeHtml(cand.smartlinkUrl.trim());
+        body.innerHTML = `<div><div style="font-weight:700;margin-bottom:6px;">${safeName}</div><div style="font-size:12px;color:var(--text-muted);margin-bottom:10px;">Open the Owner-configured sponsor ad to continue. Provider callback API is required for cryptographic completion verification.</div><a class="btn btn-primary" href="${safeUrl}" target="_blank" rel="noopener noreferrer" id="s02-ad-gate-sponsor-link">Open Sponsor Ad</a></div>`;
+        const link = document.getElementById("s02-ad-gate-sponsor-link");
+        if (link) link.addEventListener("click", () => s02MarkSmartlinkOpened(cand.name || "Sponsor"));
+        s02SessionAdCounts[cand.networkId] = (s02SessionAdCounts[cand.networkId] || 0) + 1;
+        s02RotationCursor++;
+        s02TrackEvent("AD_IMPRESSION", { contentTitle: `${st.purpose}: ${cand.name || "Sponsor"}` });
+        btn.disabled = true;
+        btn.innerText = "Open Ad First";
+      } else if (cand && cand.adCode) {
+        body.innerHTML = `<div style="width:100%;font-size:12px;color:#d4d4d8;">Ad slot active: <strong>${escapeHtml(cand.name || "Ad Network")}</strong><div style="margin-top:8px;opacity:0.9;">${cand.adCode}</div></div>`;
+        s02SessionAdCounts[cand.networkId] = (s02SessionAdCounts[cand.networkId] || 0) + 1;
+        s02RotationCursor++;
+        s02TrackEvent("AD_IMPRESSION", { contentTitle: `${st.purpose}: ${cand.name || "Ad Network"}` });
+        s02StartAdGateCountdown(3);
+      } else {
+        body.innerHTML = `<div><div style="font-weight:700;color:#ef4444;margin-bottom:6px;">BLOCKED — No Active Ad Network</div><div style="font-size:12px;color:var(--text-muted);">No enabled web ad code or valid https:// smartlink is configured in Admin &gt; Advertisement Management. Unconfigured slots cannot be marked as completed.</div></div>`;
+        btn.disabled = true;
+        btn.innerText = "Ad Not Configured";
+      }
+    }
+    function s02FallbackAdGate() { if (!s02AdGateState) return; s02AdGateState.offset++; s02RenderAdGateStep(); }
+    function s02AdvanceAdGate() {
+      const st = s02AdGateState;
+      const btn = document.getElementById("s02-ad-gate-next");
+      if (!st || !st.candidates.length || (btn && btn.disabled)) return;
+      s02TrackEvent("AD_COMPLETION", { contentTitle: `${st.purpose}_STEP_${st.step}` });
+      if (st.step < st.total) { st.step++; st.offset = 0; s02RenderAdGateStep(); }
+      else { const cb = st.onDone; s02CloseAdGate(); if (cb) cb(); }
+    }
+    function s02CloseAdGate() {
+      clearInterval(s02AdGateTimer);
+      s02AdGateState = null;
+      const el = document.getElementById("s02-ad-gate-modal");
+      if (el) el.classList.remove("active");
+    }
+
+    function s02ListenPublicSync() {
+      if (typeof db === "undefined" || !db) return;
+      db.collection("platform_settings").doc("global_config").onSnapshot(doc => {
+        if (!doc.exists) return;
+        const d = doc.data() || {};
+        s02PlatformSettings = Object.assign({}, s02PlatformSettings, d, {
+          videoPlaybackAdCount: 2,
+          downloadAdCount: Math.max(0, Math.min(5, Number(d.downloadAdCount ?? 1))),
+          homepageSections: Array.isArray(d.homepageSections) && d.homepageSections.length ? d.homepageSections.slice().sort((a,b)=>(a.order||0)-(b.order||0)) : S02_DEFAULT_SECTIONS.slice(),
+          community: Object.assign({}, s02PlatformSettings.community, d.community || {})
+        });
+        s02ApplyPublicSettings();
+        s02PopulateSettingsInputs();
+      }, () => {});
+      db.collection("ad_networks").onSnapshot(snap => {
+        s02AdNetworks = snap.docs.map(doc => Object.assign({ networkId: doc.id }, doc.data())).sort((a,b)=>(a.priority||1)-(b.priority||1));
+        s02RenderAdNetworks();
+      }, () => {});
+      db.collection("ad_placements").onSnapshot(snap => {
+        const byId = {}; snap.docs.forEach(d => { byId[d.id] = d.data(); });
+        s02AdPlacements = S02_PREDEFINED_PLACEMENTS.map(([id, label]) => Object.assign({ placementId: id, label, enabled: false, codeOrUrl: "", format: "BANNER", platform: "ALL", priority: 1, frequency: 0, responsive: true }, byId[id] || {}));
+        s02RenderAdPlacements();
+      }, () => {});
+      s02TrackEvent("VISITOR_PING");
+    }
+    function s02ApplyPublicSettings() {
+      const s = s02PlatformSettings;
+      if (s.websiteName) document.title = s.websiteName;
+      let banner = document.getElementById("s02-maintenance-banner");
+      if (s.maintenanceMode) {
+        if (!banner) {
+          banner = document.createElement("div");
+          banner.id = "s02-maintenance-banner";
+          banner.style.cssText = "background:#3b0d0d;color:#fecaca;text-align:center;padding:8px 14px;font-size:12px;font-weight:600;position:relative;z-index:999;";
+          document.body.prepend(banner);
+        }
+        banner.innerText = `Maintenance Mode Active — ${s.platformName || "GUDDI Official"} is currently updating.`;
+      } else if (banner) { banner.remove(); }
+    }
+    function s02PopulateSettingsInputs() {
+      const s = s02PlatformSettings;
+      const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v ?? ""; };
+      const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };
+      setVal("s02-download-ad-count", s.downloadAdCount ?? 1);
+      setVal("s02-set-platform-name", s.platformName); setVal("s02-set-website-name", s.websiteName);
+      setVal("s02-set-logo-url", s.logoUrl); setVal("s02-set-app-version", s.appVersion);
+      setVal("s02-set-app-dl-url", s.appDownloadUrl); setVal("s02-set-contact", s.contactInfo);
+      setVal("s02-set-desc", s.websiteDescription); setChk("s02-set-maint", s.maintenanceMode);
+      setChk("s02-comm-fb-enabled", s.community?.facebookEnabled ?? true);
+      setVal("s02-comm-fb-name", s.community?.facebookGroupName || "GUDDI Movie Reviews & Requests");
+      setVal("s02-comm-fb-url", s.community?.facebookGroupUrl || "");
+      setChk("s02-comm-tg-enabled", s.community?.telegramEnabled ?? true);
+      setVal("s02-comm-tg-name", s.community?.telegramCommunityName || "GUDDI Official Community");
+      setVal("s02-comm-tg-url", s.community?.telegramCommunityUrl || "");
+      s02RenderHomepageSections();
+    }
+    async function s02LoadStep02Data() {
+      if (typeof db === "undefined" || !db) return;
+      s02PopulateSettingsInputs();
+      try { const cSnap = await db.collection("genres").get(); s02Categories = cSnap.docs.map(d => Object.assign({ id: d.id }, d.data())); s02RenderCategories(); } catch {}
+      try { const aSnap = await db.collection("analytics_events").orderBy("timestampMs", "desc").limit(1000).get(); s02AnalyticsEvents = aSnap.docs.map(d => d.data()); } catch {}
+      try { const iSnap = await db.collection("income_records").orderBy("reportDate", "desc").limit(500).get(); s02IncomeRecords = iSnap.docs.map(d => Object.assign({ recordId: d.id }, d.data())); } catch {}
+      try { const pSnap = await db.collection("income_payments").orderBy("paymentDate", "desc").limit(500).get(); s02IncomePayments = pSnap.docs.map(d => Object.assign({ paymentId: d.id }, d.data())); } catch {}
+      s02RenderAdNetworks(); s02RenderAdPlacements(); s02RefreshAllDashViews();
+    }
+    function s02RefreshAllDashViews() { s02RenderAnalytics(); s02RenderIncome(); }
+    function s02SaveGlobalAdRules() {
+      const cnt = Math.max(0, Math.min(5, parseInt(document.getElementById("s02-download-ad-count").value, 10) || 0));
+      db.collection("platform_settings").doc("global_config").set({ videoPlaybackAdCount: 2, downloadAdCount: cnt, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true })
+        .then(() => alert(`Saved Global Ad Rules (Video: 2 mandatory, Download: ${cnt}).`)).catch(e => alert(e.message));
+    }
+    function s02ResetNetworkForm() {
+      ["s02-net-id","s02-net-name","s02-net-code","s02-net-url","s02-net-start","s02-net-end"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; });
+      document.getElementById("s02-net-placement").value = "homepage_banner_ad";
+      document.getElementById("s02-net-priority").value = "1"; document.getElementById("s02-net-weight").value = "1";
+      const fr = document.getElementById("s02-net-freq"); if (fr) fr.value = "0";
+      document.getElementById("s02-net-enabled").checked = false;
+    }
+    function s02SaveAdNetwork(e) {
+      e.preventDefault();
+      const id = document.getElementById("s02-net-id").value.trim() || `net_${Date.now()}`;
+      const smartlinkUrl = document.getElementById("s02-net-url").value.trim();
+      if (smartlinkUrl && !s02IsSafeHttpUrl(smartlinkUrl)) { alert("Smartlink URL must start with http:// or https://"); return; }
+      db.collection("ad_networks").doc(id).set({
+        networkId: id, name: document.getElementById("s02-net-name").value.trim(),
+        format: document.getElementById("s02-net-format").value, platform: document.getElementById("s02-net-platform").value,
+        placementKey: document.getElementById("s02-net-placement").value.trim() || "homepage_banner_ad",
+        priority: Math.max(1, Math.min(100, parseInt(document.getElementById("s02-net-priority").value, 10) || 1)),
+        rotationWeight: Math.max(1, Math.min(100, parseInt(document.getElementById("s02-net-weight").value, 10) || 1)),
+        frequencyPerSession: Math.max(0, Math.min(100, parseInt(document.getElementById("s02-net-freq")?.value, 10) || 0)),
+        scheduleStart: (document.getElementById("s02-net-start")?.value || "").trim(),
+        scheduleEnd: (document.getElementById("s02-net-end")?.value || "").trim(),
+        adCode: document.getElementById("s02-net-code").value.trim(), smartlinkUrl,
+        enabled: document.getElementById("s02-net-enabled").checked, updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      }).then(() => { s02ResetNetworkForm(); alert("Ad network saved."); }).catch(err => alert(err.message));
+    }
+    function s02EditAdNetwork(id) {
+      const n = s02AdNetworks.find(x => x.networkId === id); if (!n) return;
+      document.getElementById("s02-net-id").value = n.networkId; document.getElementById("s02-net-name").value = n.name || "";
+      document.getElementById("s02-net-format").value = n.format || "BANNER"; document.getElementById("s02-net-platform").value = n.platform || "ALL";
+      document.getElementById("s02-net-placement").value = n.placementKey || ""; document.getElementById("s02-net-priority").value = n.priority || 1;
+      document.getElementById("s02-net-weight").value = n.rotationWeight || 1;
+      if (document.getElementById("s02-net-freq")) document.getElementById("s02-net-freq").value = n.frequencyPerSession || 0;
+      if (document.getElementById("s02-net-start")) document.getElementById("s02-net-start").value = n.scheduleStart || "";
+      if (document.getElementById("s02-net-end")) document.getElementById("s02-net-end").value = n.scheduleEnd || "";
+      document.getElementById("s02-net-code").value = n.adCode || "";
+      document.getElementById("s02-net-url").value = n.smartlinkUrl || ""; document.getElementById("s02-net-enabled").checked = !!n.enabled;
+    }
+    function s02DeleteAdNetwork(id) { if (confirm("Delete ad network?")) db.collection("ad_networks").doc(id).delete().catch(e => alert(e.message)); }
+    function s02RenderAdNetworks() {
+      const tb = document.getElementById("s02-ad-networks-body"); if (!tb) return;
+      if (!s02AdNetworks.length) { tb.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);">No ad networks configured yet.</td></tr>`; return; }
+      tb.innerHTML = s02AdNetworks.map(n => {
+        const sid = escapeHtml(n.networkId);
+        return `<tr><td><strong>${escapeHtml(n.name||"")}</strong></td><td>${escapeHtml(n.format||"")}</td><td>${escapeHtml(n.platform||"ALL")}</td><td>${escapeHtml(n.placementKey||"")}</td><td>${n.priority||1}</td><td>${n.enabled?"<span class='status-badge status-published'>ON</span>":"<span class='status-badge status-draft'>OFF</span>"}</td><td><button class="btn btn-secondary" style="padding:3px 8px;font-size:11px;" onclick="s02EditAdNetwork('${sid}')">Edit</button> <button class="btn btn-danger" style="padding:3px 8px;font-size:11px;" onclick="s02DeleteAdNetwork('${sid}')">Del</button></td></tr>`;
+      }).join("");
+    }
+    function s02RenderAdPlacements() {
+      const tb = document.getElementById("s02-ad-placements-body"); if (!tb) return;
+      tb.innerHTML = s02AdPlacements.map(p => {
+        const sid = escapeHtml(p.placementId);
+        return `<tr>
+          <td>${escapeHtml(p.label)}</td><td><code>${sid}</code></td>
+          <td><select id="pl-fmt-${sid}" class="form-control" style="padding:4px;">${["BANNER","DISPLAY","NATIVE","IN_FEED","SMARTLINK","INTERSTITIAL","REWARDED","POP"].map(f=>`<option ${p.format===f?"selected":""}>${f}</option>`).join("")}</select></td>
+          <td><select id="pl-plat-${sid}" class="form-control" style="padding:4px;">${["ALL","WEB","ANDROID"].map(t=>`<option ${p.platform===t?"selected":""}>${t}</option>`).join("")}</select></td>
+          <td><input id="pl-code-${sid}" class="form-control" style="padding:4px;min-width:140px;" value="${escapeHtml(p.codeOrUrl||"")}" placeholder="Code or URL"></td>
+          <td><input type="checkbox" id="pl-en-${sid}" ${p.enabled?"checked":""}></td>
+          <td><button class="btn btn-primary" style="padding:4px 10px;font-size:11px;" onclick="s02SavePlacement('${sid}')">Save</button></td>
+        </tr>`;
+      }).join("");
+    }
+    function s02SavePlacement(id) {
+      const p = s02AdPlacements.find(x => x.placementId === id); if (!p) return;
+      db.collection("ad_placements").doc(id).set({
+        placementId: id, label: p.label,
+        format: document.getElementById(`pl-fmt-${id}`).value,
+        platform: document.getElementById(`pl-plat-${id}`).value,
+        codeOrUrl: document.getElementById(`pl-code-${id}`).value.trim(),
+        enabled: document.getElementById(`pl-en-${id}`).checked,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      }).then(() => alert(`Saved placement ${p.label}.`)).catch(e => alert(e.message));
+    }
+    function s02ResetCategoryForm() {
+      ["s02-cat-id","s02-cat-name","s02-cat-emoji","s02-cat-cover"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; });
+      if (document.getElementById("s02-cat-order")) document.getElementById("s02-cat-order").value = "1";
+      if (document.getElementById("s02-cat-enabled")) document.getElementById("s02-cat-enabled").checked = true;
+    }
+    function s02EditCategory(id) {
+      const c = s02Categories.find(x => x.id === id); if (!c) return;
+      document.getElementById("s02-cat-id").value = c.id;
+      document.getElementById("s02-cat-name").value = c.name || "";
+      document.getElementById("s02-cat-emoji").value = c.emoji || "";
+      document.getElementById("s02-cat-cover").value = c.coverUrl || "";
+      if (document.getElementById("s02-cat-order")) document.getElementById("s02-cat-order").value = c.order || 1;
+      if (document.getElementById("s02-cat-enabled")) document.getElementById("s02-cat-enabled").checked = c.enabled !== false;
+    }
+    function s02SaveCategory(e) {
+      e.preventDefault();
+      const id = document.getElementById("s02-cat-id").value.trim() || `genre_${Date.now()}`;
+      db.collection("genres").doc(id).set({
+        genreId: id,
+        name: document.getElementById("s02-cat-name").value.trim(),
+        emoji: document.getElementById("s02-cat-emoji").value.trim(),
+        coverUrl: document.getElementById("s02-cat-cover").value.trim(),
+        order: Math.max(1, parseInt(document.getElementById("s02-cat-order")?.value, 10) || 1),
+        enabled: document.getElementById("s02-cat-enabled") ? document.getElementById("s02-cat-enabled").checked : true,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      }).then(() => { s02ResetCategoryForm(); s02LoadStep02Data(); }).catch(err => alert(err.message));
+    }
+    function s02DeleteCategory(id) { if (confirm("Delete category?")) db.collection("genres").doc(id).delete().then(() => s02LoadStep02Data()).catch(e => alert(e.message)); }
+    function s02RenderCategories() {
+      const tb = document.getElementById("s02-categories-body"); if (!tb) return;
+      const sorted = s02Categories.slice().sort((a, b) => (Number(a.order || 999) - Number(b.order || 999)));
+      if (!sorted.length) { tb.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);">No categories yet.</td></tr>`; return; }
+      tb.innerHTML = sorted.map(c => {
+        const sid = escapeHtml(c.id);
+        return `<tr><td>${c.order || "-"}</td><td><strong>${escapeHtml(c.name||"")}</strong></td><td>${escapeHtml(c.emoji||"")}</td><td>${c.enabled === false ? "<span class='status-badge status-draft'>OFF</span>" : "<span class='status-badge status-published'>ON</span>"}</td><td style="font-size:11px;">${escapeHtml(c.coverUrl||"-")}</td><td><button class="btn btn-secondary" style="padding:3px 8px;font-size:11px;" onclick="s02EditCategory('${sid}')">Edit</button> <button class="btn btn-danger" style="padding:3px 8px;font-size:11px;" onclick="s02DeleteCategory('${sid}')">Del</button></td></tr>`;
+      }).join("");
+    }
+    function s02RenderHomepageSections() {
+      const box = document.getElementById("s02-homepage-sections-list"); if (!box) return;
+      const list = s02PlatformSettings.homepageSections || S02_DEFAULT_SECTIONS;
+      box.innerHTML = list.map((s, i) => `<div style="display:flex;align-items:center;gap:10px;background:var(--bg-surface);padding:10px;border-radius:8px;">
+        <span style="min-width:26px;font-weight:700;color:var(--accent-red);">#${i+1}</span>
+        <input class="form-control" style="flex:1;" value="${escapeHtml(s.title||s.key)}" onchange="s02PlatformSettings.homepageSections[${i}].title=this.value">
+        <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" ${s.enabled?"checked":""} onchange="s02PlatformSettings.homepageSections[${i}].enabled=this.checked"> Visible</label>
+        <button class="btn btn-secondary" style="padding:4px 8px;" onclick="s02MoveSection(${i},-1)">↑</button>
+        <button class="btn btn-secondary" style="padding:4px 8px;" onclick="s02MoveSection(${i},1)">↓</button>
+      </div>`).join("");
+    }
+    function s02MoveSection(i, dir) {
+      const list = s02PlatformSettings.homepageSections;
+      const j = i + dir; if (j < 0 || j >= list.length) return;
+      const tmp = list[i]; list[i] = list[j]; list[j] = tmp; s02RenderHomepageSections();
+    }
+    function s02SaveHomepageSections() {
+      const payload = s02PlatformSettings.homepageSections.map((s, i) => ({ key: s.key, title: s.title, enabled: !!s.enabled, order: i + 1 }));
+      db.collection("platform_settings").doc("global_config").set({ homepageSections: payload, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true })
+        .then(() => alert("Homepage layout saved & synced.")).catch(e => alert(e.message));
+    }
+    function s02SaveCommunitySettings(e) {
+      e.preventDefault();
+      const community = {
+        facebookEnabled: document.getElementById("s02-comm-fb-enabled").checked,
+        facebookGroupName: document.getElementById("s02-comm-fb-name").value.trim() || "GUDDI Movie Reviews & Requests",
+        facebookGroupUrl: document.getElementById("s02-comm-fb-url").value.trim(),
+        telegramEnabled: document.getElementById("s02-comm-tg-enabled").checked,
+        telegramCommunityName: document.getElementById("s02-comm-tg-name").value.trim() || "GUDDI Official Community",
+        telegramCommunityUrl: document.getElementById("s02-comm-tg-url").value.trim()
+      };
+      db.collection("platform_settings").doc("global_config").set({ community, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true })
+        .then(() => alert("Community links saved & synced.")).catch(err => alert(err.message));
+    }
+    function s02SavePlatformSettings(e) {
+      e.preventDefault();
+      db.collection("platform_settings").doc("global_config").set({
+        platformName: document.getElementById("s02-set-platform-name").value.trim() || "GUDDI Official",
+        websiteName: document.getElementById("s02-set-website-name").value.trim() || "GUDDI Official",
+        logoUrl: document.getElementById("s02-set-logo-url").value.trim(),
+        appVersion: document.getElementById("s02-set-app-version").value.trim() || "1.0.0",
+        appDownloadUrl: document.getElementById("s02-set-app-dl-url").value.trim(),
+        contactInfo: document.getElementById("s02-set-contact").value.trim(),
+        websiteDescription: document.getElementById("s02-set-desc").value.trim(),
+        maintenanceMode: document.getElementById("s02-set-maint").checked,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      }, { merge: true }).then(() => alert("Platform settings saved & synced.")).catch(err => alert(err.message));
+    }
+    function s02RenderAnalytics() {
+      const range = document.getElementById("s02-analytics-range")?.value || document.getElementById("s02-dash-range")?.value || "LAST_30_DAYS";
+      const filtered = s02AnalyticsEvents.filter(ev => s02MatchesRange(ev.dateKey, range));
+      const uniq = arr => new Set(arr.map(x => x.visitorToken).filter(Boolean)).size;
+      const nowCutoff = Date.now() - 15 * 60000;
+      const todayKey = s02TodayKey(0);
+      const totalVis = uniq(s02AnalyticsEvents);
+      const activeNow = uniq(s02AnalyticsEvents.filter(e => (e.timestampMs || 0) >= nowCutoff));
+      const todayVis = uniq(s02AnalyticsEvents.filter(e => e.dateKey === todayKey));
+      const yestVis = uniq(s02AnalyticsEvents.filter(e => e.dateKey === s02TodayKey(-1)));
+      const weekVis = uniq(s02AnalyticsEvents.filter(e => s02MatchesRange(e.dateKey, "LAST_7_DAYS")));
+      const monthVis = uniq(s02AnalyticsEvents.filter(e => s02MatchesRange(e.dateKey, "LAST_30_DAYS")));
+      const earliestByTok = {};
+      s02AnalyticsEvents.forEach(e => {
+        if (!e.visitorToken || !e.dateKey) return;
+        if (!earliestByTok[e.visitorToken] || e.dateKey < earliestByTok[e.visitorToken]) earliestByTok[e.visitorToken] = e.dateKey;
+      });
+      const filtToks = Array.from(new Set(filtered.map(x => x.visitorToken).filter(Boolean)));
+      const returningVis = filtToks.filter(t => earliestByTok[t] && earliestByTok[t] < todayKey).length;
+      const newVis = Math.max(0, filtToks.length - returningVis);
+      const vViews = filtered.filter(e => ["MOVIE_VIEW","SERIES_VIEW","EPISODE_VIEW"].includes(e.eventType)).length;
+      const catClicks = filtered.filter(e => e.eventType === "CATEGORY_CLICK").length;
+      const searches = filtered.filter(e => e.eventType === "SEARCH").length;
+      const dls = filtered.filter(e => e.eventType === "DOWNLOAD_CLICK").length;
+      const dlDone = filtered.filter(e => e.eventType === "DOWNLOAD_COMPLETED").length;
+      const adImp = filtered.filter(e => e.eventType === "AD_IMPRESSION").length;
+      const adClk = filtered.filter(e => e.eventType === "AD_CLICK").length;
+      const adComp = filtered.filter(e => e.eventType === "AD_COMPLETION").length;
+      const audioPlays = filtered.filter(e => e.eventType === "AUDIO_PLAY").length;
+      const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.innerText = v; };
+      setTxt("s02-stat-active", activeNow); setTxt("s02-stat-today-vis", todayVis); setTxt("s02-stat-weekly-vis", weekVis);
+      setTxt("s02-stat-monthly-vis", monthVis); setTxt("s02-stat-video-views", vViews); setTxt("s02-stat-downloads", dls); setTxt("s02-stat-ad-imp", adImp);
+      const grid = document.getElementById("s02-analytics-stats-grid");
+      if (grid) {
+        grid.innerHTML = [
+          ["Total Visitors (Est.)", totalVis], ["Active Now (Est.)", activeNow],
+          ["Today (Est.)", todayVis], ["Yesterday (Est.)", yestVis],
+          ["Weekly (Est.)", weekVis], ["Monthly (Est.)", monthVis],
+          ["Web Visitors (Est.)", uniq(filtered.filter(e=>e.platform==="WEB"))],
+          ["Android Visitors (Est.)", uniq(filtered.filter(e=>e.platform==="ANDROID"))],
+          ["New Visitors (Est.)", newVis], ["Returning (Est.)", returningVis],
+          ["Video Views", vViews], ["Audio Plays", audioPlays],
+          ["Category Clicks", catClicks], ["Searches", searches],
+          ["Downloads Clicked", dls], ["Downloads Completed", dlDone],
+          ["Ad Impressions", adImp], ["Ad Clicks", adClk], ["Ad Completions", adComp]
+        ].map(([l,v]) => `<div class="stat-card"><div class="stat-label">${l}</div><div class="stat-value">${v}</div></div>`).join("");
+      }
+      const daily = {}; filtered.forEach(e => { const k = (e.dateKey||"").slice(5); if (k) daily[k] = (daily[k]||0)+1; });
+      const pts = Object.entries(daily).sort((a,b)=>a[0].localeCompare(b[0])).slice(-14);
+      s02SvgBars("s02-dash-activity-chart", pts, "#ef4444");
+      s02SvgBars("s02-analytics-chart", pts, "#ef4444");
+      const rank = (arr, field) => {
+        const m = {}; arr.forEach(e => { const k = e[field]; if (k) m[k] = (m[k]||0)+1; });
+        const top = Object.entries(m).sort((a,b)=>b[1]-a[1]).slice(0,8);
+        return top.length ? top.map(([k,v],i)=>`<div style="display:flex;justify-content:space-between;padding:4px 0;"><span>${i+1}. ${escapeHtml(k)}</span><strong style="color:#ef4444;">${v}</strong></div>`).join("") : `<div style="color:var(--text-muted);">No events yet.</div>`;
+      };
+      const tc = document.getElementById("s02-top-content"); if (tc) tc.innerHTML = rank(filtered.filter(e=>["MOVIE_VIEW","SERIES_VIEW","EPISODE_VIEW","AUDIO_PLAY"].includes(e.eventType)), "contentTitle");
+      const td = document.getElementById("s02-top-downloads"); if (td) td.innerHTML = rank(filtered.filter(e=>e.eventType==="DOWNLOAD_CLICK"), "contentTitle");
+      const tcat = document.getElementById("s02-top-categories"); if (tcat) tcat.innerHTML = rank(filtered.filter(e=>e.eventType==="CATEGORY_CLICK"), "categoryName");
+    }
+    function s02EditIncomeRecord(id) {
+      const r = s02IncomeRecords.find(x => x.recordId === id); if (!r) return;
+      document.getElementById("s02-inc-id").value = r.recordId;
+      document.getElementById("s02-inc-net").value = r.networkName || "";
+      document.getElementById("s02-inc-date").value = r.reportDate || "";
+      document.getElementById("s02-inc-cur").value = r.currency || "USD";
+      document.getElementById("s02-inc-est").value = r.estimatedAmount ?? 0;
+      document.getElementById("s02-inc-conf").value = r.confirmedAmount ?? 0;
+      document.getElementById("s02-inc-notes").value = r.notes || "";
+    }
+    function s02SaveIncomeRecord(e) {
+      e.preventDefault();
+      const id = document.getElementById("s02-inc-id").value.trim() || `inc_${Date.now()}`;
+      db.collection("income_records").doc(id).set({
+        recordId: id, networkName: document.getElementById("s02-inc-net").value.trim(),
+        reportDate: document.getElementById("s02-inc-date").value, currency: (document.getElementById("s02-inc-cur").value||"USD").toUpperCase(),
+        estimatedAmount: Math.max(0, parseFloat(document.getElementById("s02-inc-est").value)||0),
+        confirmedAmount: Math.max(0, parseFloat(document.getElementById("s02-inc-conf").value)||0),
+        notes: document.getElementById("s02-inc-notes").value.trim(),
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      }).then(() => { document.getElementById("s02-inc-id").value=""; s02LoadStep02Data(); }).catch(err => alert(err.message));
+    }
+    function s02DeleteIncomeRecord(id) { if (confirm("Delete income record?")) db.collection("income_records").doc(id).delete().then(() => s02LoadStep02Data()).catch(e => alert(e.message)); }
+    function s02EditIncomePayment(id) {
+      const p = s02IncomePayments.find(x => x.paymentId === id); if (!p) return;
+      document.getElementById("s02-pay-id").value = p.paymentId;
+      document.getElementById("s02-pay-net").value = p.networkName || "";
+      document.getElementById("s02-pay-date").value = p.paymentDate || "";
+      document.getElementById("s02-pay-amt").value = p.amount ?? 0;
+      document.getElementById("s02-pay-cur").value = p.currency || "USD";
+      document.getElementById("s02-pay-status").value = p.status || "PENDING";
+      document.getElementById("s02-pay-notes").value = p.notes || "";
+    }
+    function s02SaveIncomePayment(e) {
+      e.preventDefault();
+      const id = document.getElementById("s02-pay-id").value.trim() || `pay_${Date.now()}`;
+      db.collection("income_payments").doc(id).set({
+        paymentId: id, networkName: document.getElementById("s02-pay-net").value.trim(),
+        paymentDate: document.getElementById("s02-pay-date").value, amount: Math.max(0, parseFloat(document.getElementById("s02-pay-amt").value)||0),
+        currency: (document.getElementById("s02-pay-cur").value||"USD").toUpperCase(),
+        status: document.getElementById("s02-pay-status").value, notes: document.getElementById("s02-pay-notes").value.trim(),
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      }).then(() => { document.getElementById("s02-pay-id").value=""; s02LoadStep02Data(); }).catch(err => alert(err.message));
+    }
+    function s02DeleteIncomePayment(id) { if (confirm("Delete payment record?")) db.collection("income_payments").doc(id).delete().then(() => s02LoadStep02Data()).catch(e => alert(e.message)); }
+    function s02RenderIncome() {
+      const range = document.getElementById("s02-income-range")?.value || "LAST_30_DAYS";
+      const recs = s02IncomeRecords.filter(r => s02MatchesRange(r.reportDate, range));
+      const pays = s02IncomePayments.filter(p => s02MatchesRange(p.paymentDate, range));
+      const currencies = Array.from(new Set(recs.map(r => (r.currency||"USD").toUpperCase()).concat(pays.map(p => (p.currency||"USD").toUpperCase()))));
+      const primaryCur = currencies.length === 1 ? currencies[0] : "USD";
+      const warn = document.getElementById("s02-income-currency-warn");
+      if (warn) {
+        if (currencies.length > 1) {
+          warn.style.display = "block";
+          warn.innerText = `Mixed currencies detected (${currencies.join(", ")}). KPI tiles show un-converted sums — review individual rows or keep entries in one currency for exact totals.`;
+        } else { warn.style.display = "none"; }
+      }
+      const todayInc = s02IncomeRecords.filter(r => s02MatchesRange(r.reportDate, "TODAY")).reduce((s,r)=>s+(Number(r.confirmedAmount)||0),0);
+      const monthInc = s02IncomeRecords.filter(r => s02MatchesRange(r.reportDate, "LAST_30_DAYS")).reduce((s,r)=>s+(Number(r.confirmedAmount)||0),0);
+      const yearInc = s02IncomeRecords.filter(r => s02MatchesRange(r.reportDate, "YEARLY")).reduce((s,r)=>s+(Number(r.confirmedAmount)||0),0);
+      const est = recs.reduce((s,r)=>s+(Number(r.estimatedAmount)||0),0);
+      const conf = recs.reduce((s,r)=>s+(Number(r.confirmedAmount)||0),0);
+      const pend = pays.filter(p=>p.status==="PENDING").reduce((s,p)=>s+(Number(p.amount)||0),0);
+      const rcv = pays.filter(p=>p.status==="RECEIVED").reduce((s,p)=>s+(Number(p.amount)||0),0);
+      const dashConf = document.getElementById("s02-stat-income-conf"); if (dashConf) dashConf.innerText = s02Money(conf, primaryCur);
+      const grid = document.getElementById("s02-income-stats-grid");
+      if (grid) {
+        grid.innerHTML = [
+          ["Estimated Revenue", s02Money(est, primaryCur), "#fbbf24"], ["Confirmed Income", s02Money(conf, primaryCur), "#4ade80"],
+          ["Pending Payments", s02Money(pend, primaryCur), "#fbbf24"], ["Received Payments", s02Money(rcv, primaryCur), "#4ade80"],
+          ["Today's Income", s02Money(todayInc, primaryCur), "#4ade80"], ["Monthly Income", s02Money(monthInc, primaryCur), "#4ade80"],
+          ["Yearly Income", s02Money(yearInc, primaryCur), "#4ade80"]
+        ].map(([l,v,c])=>`<div class="stat-card"><div class="stat-label">${l}</div><div class="stat-value" style="color:${c};">${v}</div></div>`).join("");
+      }
+      const daily = {}; recs.forEach(r => { const k = (r.reportDate||"").slice(5); if (k) daily[k]=(daily[k]||0)+(Number(r.confirmedAmount)||0); });
+      const pts = Object.entries(daily).sort((a,b)=>a[0].localeCompare(b[0])).slice(-14);
+      s02SvgBars("s02-dash-income-chart", pts, "#4ade80");
+      s02SvgBars("s02-income-chart", pts, "#4ade80");
+      const rb = document.getElementById("s02-income-records-body");
+      if (rb) rb.innerHTML = recs.length ? recs.map(r=>{ const sid = escapeHtml(r.recordId); return `<tr><td>${escapeHtml(r.reportDate||"")}</td><td>${escapeHtml(r.networkName||"")}</td><td>${s02Money(r.estimatedAmount,r.currency)}</td><td style="color:#4ade80;">${s02Money(r.confirmedAmount,r.currency)}</td><td>${escapeHtml(r.notes||"")}</td><td><button class="btn btn-secondary" style="padding:3px 8px;font-size:11px;" onclick="s02EditIncomeRecord('${sid}')">Edit</button> <button class="btn btn-danger" style="padding:3px 8px;font-size:11px;" onclick="s02DeleteIncomeRecord('${sid}')">Del</button></td></tr>`; }).join("") : `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);">No income records yet.</td></tr>`;
+      const pb = document.getElementById("s02-income-payments-body");
+      if (pb) pb.innerHTML = pays.length ? pays.map(p=>{ const sid = escapeHtml(p.paymentId); return `<tr><td>${escapeHtml(p.paymentDate||"")}</td><td>${escapeHtml(p.networkName||"")}</td><td>${s02Money(p.amount,p.currency)}</td><td><span class="status-badge ${p.status==="RECEIVED"?"status-published":"status-draft"}">${escapeHtml(p.status||"PENDING")}</span></td><td>${escapeHtml(p.notes||"")}</td><td><button class="btn btn-secondary" style="padding:3px 8px;font-size:11px;" onclick="s02EditIncomePayment('${sid}')">Edit</button> <button class="btn btn-danger" style="padding:3px 8px;font-size:11px;" onclick="s02DeleteIncomePayment('${sid}')">Del</button></td></tr>`; }).join("") : `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);">No payment records yet.</td></tr>`;
+    }
+    function s02CsvCell(val) {
+      let s = String(val ?? "");
+      if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+      return `"${s.replace(/"/g, '""')}"`;
+    }
+    function s02ExportIncomeCsv() {
+      const rows = ["Type,Network,Date,Currency,EstimatedOrAmount,Confirmed,Status,Notes"];
+      s02IncomeRecords.forEach(r => rows.push(`INCOME,${s02CsvCell(r.networkName)},${s02CsvCell(r.reportDate)},${s02CsvCell(r.currency)},${Number(r.estimatedAmount)||0},${Number(r.confirmedAmount)||0},RECORDED,${s02CsvCell(r.notes)}`));
+      s02IncomePayments.forEach(p => rows.push(`PAYMENT,${s02CsvCell(p.networkName)},${s02CsvCell(p.paymentDate)},${s02CsvCell(p.currency)},${Number(p.amount)||0},,${s02CsvCell(p.status)},${s02CsvCell(p.notes)}`));
+      const blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `guddi_income_${s02TodayKey(0)}.csv`; a.click();
+    }
+    function s02ExportIncomePdf() { window.print(); }
+
     // INITIALIZATION ON PAGE LOAD
     window.addEventListener("DOMContentLoaded", () => {
       checkAppRoute();
       GuddiWebDownloader.init();
       GuddiWebAudioPlayer.bindEvents();
+      s02ListenPublicSync();
     });
   </script>
 </body>

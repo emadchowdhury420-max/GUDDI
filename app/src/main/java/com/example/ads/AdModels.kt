@@ -71,13 +71,8 @@ enum class AdPlacement(
     }
 }
 
-enum class SubscriptionAdStatus(val label: String) {
-    FREE("Free All-Access (Ad-Supported)")
-}
-
 data class AdEligibilityState(
     val shouldShowAds: Boolean = true,
-    val subscriptionStatus: SubscriptionAdStatus = SubscriptionAdStatus.FREE,
     val planName: String = "Free Ad-Supported",
     val expiresAtMillis: Long? = null
 )

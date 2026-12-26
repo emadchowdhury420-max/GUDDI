@@ -29,6 +29,10 @@ data class AdminContentModel(
     val cast: List<String> = emptyList(),
     val director: String = "",
     val quality: String = "4K UHD",
+    val audioLanguage: String = "Bangla",
+    val category: String = "",
+    val imdbRating: Double = 0.0,
+    val downloadUrl: String = "",
     val maturityRating: String = "U/A",
     @get:PropertyName("isPublished") @PropertyName("isPublished") val isPublished: Boolean = true,
     @get:PropertyName("isFeatured") @PropertyName("isFeatured") val isFeatured: Boolean = false,
@@ -62,6 +66,10 @@ data class AdminContentModel(
             "cast" to cast.take(30),
             "director" to director.trim().take(120),
             "quality" to quality.trim().ifBlank { "HD" }.take(40),
+            "audioLanguage" to audioLanguage.trim().take(60),
+            "category" to category.trim().take(80),
+            "imdbRating" to imdbRating.coerceIn(0.0, 10.0),
+            "downloadUrl" to downloadUrl.trim().take(1500),
             "maturityRating" to maturityRating.trim().ifBlank { "U/A" }.take(20),
             "isPublished" to isPublished,
             "isFeatured" to isFeatured,
@@ -100,6 +108,10 @@ data class AdminContentModel(
                 cast = (doc.get("cast") as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
                 director = doc.getString("director") ?: "",
                 quality = doc.getString("quality") ?: "4K UHD",
+                audioLanguage = doc.getString("audioLanguage") ?: "",
+                category = doc.getString("category") ?: "",
+                imdbRating = (doc.get("imdbRating") as? Number)?.toDouble() ?: 0.0,
+                downloadUrl = doc.getString("downloadUrl") ?: "",
                 maturityRating = doc.getString("maturityRating") ?: "U/A",
                 isPublished = doc.getBoolean("isPublished") ?: true,
                 isFeatured = doc.getBoolean("isFeatured") ?: false,
@@ -131,7 +143,8 @@ data class AdminEpisodeModel(
     val thumbnailUrl: String = "",
     val durationMinutes: Int = 45,
     val releaseDate: String = "2026",
-    val videoUrl: String = ""
+    val videoUrl: String = "",
+    val downloadUrl: String = ""
 )
 
 data class AdminTaxonomyModel(
@@ -155,8 +168,7 @@ data class AdminUserOverview(
     val userId: String = "",
     val displayName: String = "",
     val email: String = "",
-    val phoneNumber: String = "",
-    val subscriptionTier: String = "FREE"
+    val phoneNumber: String = ""
 )
 
 data class AuditLogEntry(

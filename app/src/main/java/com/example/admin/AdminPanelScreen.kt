@@ -2,17 +2,18 @@ package com.example.admin
 
 import android.app.Application
 import androidx.activity.compose.BackHandler
-import com.example.staff.OwnerStaffAdminSection
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,15 +26,32 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Analytics
+import androidx.compose.material.icons.filled.AttachMoney
+import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -46,10 +64,11 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,9 +77,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -93,26 +115,21 @@ fun AdminPanelScreen(
         factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY]) as Application
+                val db = FirestoreProvider.getDatabase(app)
                 AdminViewModel(
-                    repository = AdminRepository(FirestoreProvider.getDatabase(app)),
-                    isPreviewMode = isReadOnlyPreview
+                    repository = AdminRepository(db),
+                    isPreviewMode = isReadOnlyPreview,
+                    step02Repository = Step02AdminRepository(db)
                 )
             }
         }
     )
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val staffViewModel: com.example.staff.StaffViewModel = viewModel()
-    val staffState by staffViewModel.uiState.collectAsStateWithLifecycle()
-
-    LaunchedEffect(state.isAdminAuthorized, state.isReadOnlyPreview, state.activeSection) {
-        if (state.isAdminAuthorized && !state.isReadOnlyPreview && state.activeSection == AdminSection.STAFF_MANAGEMENT) {
-            staffViewModel.ensureLoaded(currentUserId, includeAdminAuditLogs = true)
-        }
-    }
 
     var editingContent by remember { mutableStateOf<AdminContentModel?>(null) }
     var confirmDeleteContent by remember { mutableStateOf<AdminContentModel?>(null) }
+    var showLogoutDialog by remember { mutableStateOf(false) }
     var editingSeason by remember { mutableStateOf<AdminSeasonModel?>(null) }
     var showNewSeason by remember { mutableStateOf(false) }
     var editingEpisode by remember { mutableStateOf<AdminEpisodeModel?>(null) }
@@ -122,8 +139,20 @@ fun AdminPanelScreen(
     var editingBanner by remember { mutableStateOf<AdminBannerModel?>(null) }
     var showNewBanner by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = confirmDeleteContent != null) {
-        confirmDeleteContent = null
+    BackHandler(enabled = state.activeSubView != null || confirmDeleteContent != null || showLogoutDialog) {
+        when {
+            confirmDeleteContent != null -> confirmDeleteContent = null
+            showLogoutDialog -> showLogoutDialog = false
+            state.activeSubView != null -> viewModel.openSubView(null)
+        }
+    }
+
+    val handleSelectSection: (AdminSection) -> Unit = { section ->
+        if (section == AdminSection.LOGOUT) {
+            showLogoutDialog = true
+        } else {
+            viewModel.selectSection(section)
+        }
     }
 
     Box(
@@ -134,321 +163,407 @@ fun AdminPanelScreen(
             .navigationBarsPadding()
             .testTag("admin_panel_screen")
     ) {
-        if (state.isCheckingAuth) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = GuddiRedPrimary)
-            }
-        } else if (!state.isAdminAuthorized) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(24.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Icon(
-                    imageVector = Icons.Default.AdminPanelSettings,
-                    contentDescription = "Admin Restricted",
-                    tint = GuddiRedPrimary,
-                    modifier = Modifier.size(64.dp)
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = "ADMIN ACCESS RESTRICTED",
-                    fontFamily = BebasNeueFontFamily,
-                    fontSize = 24.sp,
-                    color = Color.White
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "This private panel requires an active administrator password session.",
-                    fontFamily = OutfitFontFamily,
-                    fontSize = 13.sp,
-                    color = GuddiTextSecondary,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(24.dp))
-                Button(
-                    onClick = onClose,
-                    colors = ButtonDefaults.buttonColors(containerColor = GuddiRedPrimary),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text("RETURN TO GUDDI", fontFamily = BebasNeueFontFamily, fontSize = 16.sp)
+        when {
+            state.isCheckingAuth -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = GuddiRedPrimary)
                 }
             }
-        } else {
-            Column(modifier = Modifier.fillMaxSize()) {
-                // Header
-                Row(
+
+            !state.isAdminAuthorized -> {
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .background(GuddiSurface)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = GuddiRedPrimary)
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = "GUDDI CMS & ADMIN PANEL",
-                            fontFamily = BebasNeueFontFamily,
-                            fontSize = 20.sp,
-                            color = Color.White
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(
-                            onClick = onExitAdmin,
-                            modifier = Modifier.testTag("admin_exit_session_btn")
-                        ) {
-                            Text(
-                                text = if (state.isReadOnlyPreview) "EXIT PREVIEW" else "EXIT ADMIN",
-                                fontFamily = OutfitFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
-                                color = GuddiRedPrimary
-                            )
-                        }
-                        IconButton(onClick = onClose) {
-                            Icon(Icons.Default.Close, contentDescription = "Close Admin", tint = Color.White)
-                        }
-                    }
-                }
-
-                if (state.isReadOnlyPreview) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Color(0xFF332200))
-                            .border(0.5.dp, Color(0xFFF59E0B).copy(alpha = 0.5f))
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
-                            .testTag("admin_readonly_preview_banner"),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Visibility,
-                            contentDescription = null,
-                            tint = Color(0xFFFBBF24),
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "READ-ONLY PREVIEW — Viewing Admin UI only. Uploads, edits, and deletes are disabled.",
-                            fontFamily = OutfitFontFamily,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFFEF3C7)
-                        )
-                    }
-                }
-
-                // Section Navigation Bar
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(GuddiSurfaceVariant)
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    AdminSection.values().forEach { section ->
-                        val selected = state.activeSection == section
-                        FilterChip(
-                            selected = selected,
-                            onClick = { viewModel.selectSection(section) },
-                            label = {
-                                Text(
-                                    text = section.label,
-                                    fontFamily = OutfitFontFamily,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 12.sp
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = GuddiRedPrimary,
-                                selectedLabelColor = Color.White,
-                                labelColor = GuddiTextSecondary
-                            )
-                        )
-                    }
-                }
-
-                if (state.isLoading) {
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = GuddiRedPrimary,
-                        trackColor = GuddiSurface
+                    Icon(
+                        imageVector = Icons.Default.AdminPanelSettings,
+                        contentDescription = "Admin Restricted",
+                        tint = GuddiRedPrimary,
+                        modifier = Modifier.size(64.dp)
                     )
-                }
-
-                if (state.errorMessage != null) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Color(0xFF330C10))
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text("ADMIN ACCESS RESTRICTED", fontFamily = BebasNeueFontFamily, fontSize = 24.sp, color = Color.White)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        "This private panel requires an active administrator password session.",
+                        fontFamily = OutfitFontFamily,
+                        fontSize = 13.sp,
+                        color = GuddiTextSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Button(
+                        onClick = onClose,
+                        colors = ButtonDefaults.buttonColors(containerColor = GuddiRedPrimary),
+                        shape = RoundedCornerShape(12.dp)
                     ) {
-                        Icon(Icons.Default.Error, contentDescription = null, tint = Color(0xFFFF5252))
-                        Spacer(Modifier.width(8.dp))
-                        Text(state.errorMessage ?: "", color = Color(0xFFFFCDD2), fontFamily = OutfitFontFamily, fontSize = 12.sp)
+                        Text("RETURN TO GUDDI", fontFamily = BebasNeueFontFamily, fontSize = 16.sp)
                     }
                 }
+            }
 
-                if (state.successMessage != null) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Color(0xFF0F2E1E))
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF00E676))
-                        Spacer(Modifier.width(8.dp))
-                        Text(state.successMessage ?: "", color = Color(0xFFC8E6C9), fontFamily = OutfitFontFamily, fontSize = 12.sp)
-                    }
-                }
+            else -> {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val isWide = maxWidth >= 840.dp
 
-                Box(modifier = Modifier.weight(1f)) {
-                    when (state.activeSection) {
-                        AdminSection.DASHBOARD -> DashboardSection(state, onNavigate = viewModel::selectSection)
-                        AdminSection.CONTENT -> ContentSection(
-                            items = state.contentList,
-                            onEdit = { editingContent = it },
-                            onTogglePublish = { viewModel.togglePublish(it) },
-                            onDeleteRequest = { confirmDeleteContent = it }
-                        )
-                        AdminSection.SERIES -> SeriesEpisodesSection(
-                            state = state,
-                            onSelectSeries = viewModel::selectSeriesForEpisodes,
-                            onAddSeason = { showNewSeason = true },
-                            onEditSeason = { editingSeason = it },
-                            onDeleteSeason = viewModel::deleteSeason,
-                            onAddEpisode = { showNewEpisode = true },
-                            onEditEpisode = { editingEpisode = it },
-                            onDeleteEpisode = viewModel::deleteEpisode
-                        )
-                        AdminSection.BHOOT_AUDIO -> {
-                            val appContext = androidx.compose.ui.platform.LocalContext.current
-                            val bhootRepo = remember { com.example.audio.BhootAudioRepository(appContext) }
-                            AdminBhootAudioSection(repository = bhootRepo)
-                        }
-                        AdminSection.SPORTS_ZONE -> {
-                            val appContext = androidx.compose.ui.platform.LocalContext.current
-                            val sportsRepo = remember { com.example.sports.SportsRepository(appContext) }
-                            AdminSportsZoneSection(repository = sportsRepo)
-                        }
-                        AdminSection.TAXONOMIES -> TaxonomiesSection(
-                            activeCollection = state.activeTaxonomyCollection,
-                            items = state.taxonomies,
-                            onSelectCollection = viewModel::selectTaxonomyCollection,
-                            onEdit = { editingTaxonomy = it },
-                            onDelete = { viewModel.deleteTaxonomy(state.activeTaxonomyCollection, it.id) }
-                        )
-                        AdminSection.BANNERS -> BannersSection(
-                            banners = state.banners,
-                            onEdit = { editingBanner = it },
-                            onDelete = { viewModel.deleteBanner(it.bannerId) }
-                        )
-                        AdminSection.ADS -> AdManagementSection(
-                            savedConfig = state.adSettings,
-                            persistedDiagnostics = state.adDiagnostics,
-                            revenueRecords = state.adRevenueRecords,
-                            onOpenRevenueSection = { viewModel.selectSection(AdminSection.REVENUE) },
-                            onSaveConfig = viewModel::saveAdSettings,
-                            onRefreshDiagnostics = viewModel::loadAdSettingsAndDiagnostics
-                        )
-                        AdminSection.REVENUE -> AdminRevenueSection(
-                            state = state,
-                            onSelectPeriod = viewModel::selectRevenuePeriod,
-                            onSyncNow = viewModel::syncAdRevenueFromBackend,
-                            onRefresh = viewModel::loadRevenueDashboardData,
-                            onSaveSettings = viewModel::saveRevenueSettings,
-                            onSaveManualRecord = viewModel::saveManualRevenueRecord,
-                            onCorrectManualRecord = viewModel::correctManualRevenueRecord
-                        )
-                        AdminSection.FINANCE -> AdminFinanceSection(
-                            state = state,
-                            onSelectPeriod = viewModel::selectFinancePeriod,
-                            onRefresh = viewModel::loadFinanceDashboardData,
-                            onSaveExpense = viewModel::saveBusinessExpense,
-                            onSaveFinanceSettings = viewModel::saveFinanceSettings
-                        )
-                        AdminSection.SUPPORT -> AdminSupportSection(
-                            state = state,
-                            onRefresh = viewModel::loadSupportManagement,
-                            onSelectTicket = viewModel::selectSupportTicket,
-                            onUpdateTicketStatus = viewModel::updateTicketStatus,
-                            onAssignStaff = viewModel::assignTicketStaff,
-                            onSendReply = viewModel::sendAdminSupportReply,
-                            onAddInternalNote = viewModel::addSupportInternalNote,
-                            onMarkNotificationRead = viewModel::markAdminSupportNotificationRead,
-                            onSaveFaq = viewModel::saveSupportFaq,
-                            onDeleteFaq = viewModel::deleteSupportFaq,
-                            onSeedOfficialFaqs = viewModel::seedOfficialSupportFaqs,
-                            onSaveSupportSettings = viewModel::saveSupportSettings
-                        )
-                        AdminSection.NOTIFICATIONS -> AdminNotificationSection(
-                            uiState = state,
-                            onRefresh = viewModel::loadNotificationsData,
-                            onSaveAnnouncement = viewModel::saveAnnouncement,
-                            onDeleteAnnouncement = viewModel::deleteAnnouncement,
-                            onPublishAnnouncement = viewModel::publishAnnouncement
-                        )
-                        AdminSection.USERS -> UsersAndLogsSection(users = state.users, logs = state.auditLogs)
-                        AdminSection.TELEGRAM -> AdminTelegramSection(
-                            state = state,
-                            onRefresh = viewModel::loadTelegramDashboardData,
-                            onLoadSeasonsAndEpisodes = viewModel::loadSeasonsAndEpisodesForPreview,
-                            onSaveSettings = viewModel::saveTelegramSettings,
-                            onTestConnection = viewModel::testTelegramBotConnection,
-                            onProcessQueueNow = viewModel::processTelegramQueueNow,
-                            onPublishNow = viewModel::publishToTelegramNow,
-                            onSchedulePublish = viewModel::scheduleTelegramPublish,
-                            onSyncUpdate = viewModel::syncTelegramPostUpdate,
-                            onRetryQueueItem = viewModel::retryTelegramQueueItem,
-                            onCancelQueueItem = viewModel::cancelTelegramQueueItem,
-                            onRescheduleQueueItem = viewModel::rescheduleTelegramQueueItem,
-                            onManualDeletePost = viewModel::manualDeleteTelegramPost
-                        )
-                        AdminSection.STAFF_MANAGEMENT -> OwnerStaffAdminSection(
-                            state = staffState,
-                            onPaySalary = staffViewModel::paySalary,
-                            onUpdateSubmission = staffViewModel::updateSubmission,
-                            onUpdateTicketStatus = staffViewModel::updateTicketStatus,
-                            onSeedStaffRoster = staffViewModel::seedOfficialStaffRoster
-                        )
-                        AdminSection.EMPLOYEE_APPLICATIONS -> AdminEmployeeApplicationsSection(
-                            applications = state.employeeApplications,
-                            onApprove = viewModel::approveEmployeeApplication,
-                            onReject = viewModel::rejectEmployeeApplication
-                        )
-                        AdminSection.SECURITY -> AdminChangePasswordSection(
-                            onPasswordChanged = onPasswordChanged,
-                            isReadOnlyPreview = state.isReadOnlyPreview
-                        )
-                    }
-
-                    // Contextual Add FAB (hidden in Read-Only Preview Mode)
-                    if (!state.isReadOnlyPreview && state.activeSection in listOf(AdminSection.CONTENT, AdminSection.TAXONOMIES, AdminSection.BANNERS)) {
-                        FloatingActionButton(
-                            onClick = {
-                                when (state.activeSection) {
-                                    AdminSection.CONTENT -> editingContent = AdminContentModel()
-                                    AdminSection.TAXONOMIES -> showNewTaxonomy = true
-                                    AdminSection.BANNERS -> showNewBanner = true
-                                    else -> Unit
-                                }
-                            },
-                            containerColor = GuddiRedPrimary,
-                            contentColor = Color.White,
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        // Top Header Bar
+                        Row(
                             modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(20.dp)
-                                .testTag("admin_add_fab")
+                                .fillMaxWidth()
+                                .background(GuddiSurface)
+                                .border(0.5.dp, GuddiBorder)
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = "Add Item")
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                if (state.activeSubView != null) {
+                                    IconButton(onClick = { viewModel.openSubView(null) }) {
+                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                                    }
+                                } else {
+                                    Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = GuddiRedPrimary)
+                                    Spacer(Modifier.width(10.dp))
+                                }
+                                Text(
+                                    text = when (state.activeSubView) {
+                                        "banners" -> "HERO BANNERS"
+                                        "legacy_ads" -> "LEGACY AD SDK CONFIG"
+                                        "telegram" -> "TELEGRAM AUTO-POST"
+                                        "sports" -> "SPORTS ZONE CMS"
+                                        else -> "GUDDI ADMIN PANEL"
+                                    },
+                                    fontFamily = BebasNeueFontFamily,
+                                    fontSize = 20.sp,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(
+                                    onClick = { showLogoutDialog = true },
+                                    modifier = Modifier.testTag("admin_exit_session_btn")
+                                ) {
+                                    Text(
+                                        text = if (state.isReadOnlyPreview) "EXIT PREVIEW" else "LOGOUT",
+                                        fontFamily = OutfitFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.sp,
+                                        color = GuddiRedPrimary
+                                    )
+                                }
+                                IconButton(onClick = onClose) {
+                                    Icon(Icons.Default.Close, contentDescription = "Close Admin", tint = Color.White)
+                                }
+                            }
+                        }
+
+                        if (state.isReadOnlyPreview) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(Color(0xFF332200))
+                                    .border(0.5.dp, Color(0xFFF59E0B).copy(alpha = 0.5f))
+                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                                    .testTag("admin_readonly_preview_banner"),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.Visibility, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    "READ-ONLY PREVIEW — Viewing Admin UI only. Edits and deletes are disabled.",
+                                    fontFamily = OutfitFontFamily,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFFFEF3C7)
+                                )
+                            }
+                        }
+
+                        Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            // Wide-screen 13-item left sidebar
+                            if (isWide) {
+                                Column(
+                                    modifier = Modifier
+                                        .width(236.dp)
+                                        .fillMaxHeight()
+                                        .background(GuddiSurface)
+                                        .border(0.5.dp, GuddiBorder)
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(vertical = 8.dp, horizontal = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    AdminSection.entries.forEach { section ->
+                                        val selected = state.activeSection == section && state.activeSubView == null
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(if (selected) GuddiRedPrimary else Color.Transparent)
+                                                .clickable { handleSelectSection(section) }
+                                                .padding(horizontal = 12.dp, vertical = 12.dp)
+                                                .testTag("sidebar_${section.name.lowercase()}"),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = sectionIcon(section),
+                                                contentDescription = section.label,
+                                                tint = when {
+                                                    section == AdminSection.LOGOUT -> Color(0xFFFF8A80)
+                                                    selected -> Color.White
+                                                    else -> GuddiTextSecondary
+                                                },
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(Modifier.width(10.dp))
+                                            Text(
+                                                text = section.label,
+                                                fontFamily = OutfitFontFamily,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                fontSize = 12.sp,
+                                                color = when {
+                                                    section == AdminSection.LOGOUT -> Color(0xFFFF8A80)
+                                                    selected -> Color.White
+                                                    else -> GuddiTextSecondary
+                                                },
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                // Compact phone 13-item horizontal menu
+                                if (!isWide) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(GuddiSurfaceVariant)
+                                            .horizontalScroll(rememberScrollState())
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        AdminSection.entries.forEach { section ->
+                                            val selected = state.activeSection == section && state.activeSubView == null
+                                            FilterChip(
+                                                selected = selected,
+                                                onClick = { handleSelectSection(section) },
+                                                label = {
+                                                    Text(
+                                                        text = section.label,
+                                                        fontFamily = OutfitFontFamily,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        fontSize = 12.sp
+                                                    )
+                                                },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    selectedContainerColor = GuddiRedPrimary,
+                                                    selectedLabelColor = Color.White,
+                                                    labelColor = if (section == AdminSection.LOGOUT) Color(0xFFFF8A80) else GuddiTextSecondary
+                                                )
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (state.isLoading) {
+                                    LinearProgressIndicator(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = GuddiRedPrimary,
+                                        trackColor = GuddiSurface
+                                    )
+                                }
+
+                                if (state.errorMessage != null) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(Color(0xFF330C10))
+                                            .padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Default.Error, contentDescription = null, tint = Color(0xFFFF5252))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(state.errorMessage ?: "", color = Color(0xFFFFCDD2), fontFamily = OutfitFontFamily, fontSize = 12.sp)
+                                    }
+                                }
+
+                                if (state.successMessage != null) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(Color(0xFF0F2E1E))
+                                            .padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF00E676))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(state.successMessage ?: "", color = Color(0xFFC8E6C9), fontFamily = OutfitFontFamily, fontSize = 12.sp)
+                                    }
+                                }
+
+                                Box(modifier = Modifier.weight(1f)) {
+                                    when (state.activeSubView) {
+                                        "banners" -> BannersSection(
+                                            banners = state.banners,
+                                            onEdit = { editingBanner = it },
+                                            onDelete = { viewModel.deleteBanner(it.bannerId) }
+                                        )
+                                        "legacy_ads" -> AdManagementSection(
+                                            savedConfig = state.adSettings,
+                                            persistedDiagnostics = state.adDiagnostics,
+                                            revenueRecords = state.adRevenueRecords,
+                                            onOpenRevenueSection = { viewModel.selectSection(AdminSection.INCOME) },
+                                            onSaveConfig = viewModel::saveAdSettings,
+                                            onRefreshDiagnostics = viewModel::loadAdSettingsAndDiagnostics
+                                        )
+                                        "telegram" -> AdminTelegramSection(
+                                            state = state,
+                                            onRefresh = viewModel::loadTelegramDashboardData,
+                                            onLoadSeasonsAndEpisodes = viewModel::loadSeasonsAndEpisodesForPreview,
+                                            onSaveSettings = viewModel::saveTelegramSettings,
+                                            onTestConnection = viewModel::testTelegramBotConnection,
+                                            onProcessQueueNow = viewModel::processTelegramQueueNow,
+                                            onPublishNow = viewModel::publishToTelegramNow,
+                                            onSchedulePublish = viewModel::scheduleTelegramPublish,
+                                            onSyncUpdate = viewModel::syncTelegramPostUpdate,
+                                            onRetryQueueItem = viewModel::retryTelegramQueueItem,
+                                            onCancelQueueItem = viewModel::cancelTelegramQueueItem,
+                                            onRescheduleQueueItem = viewModel::rescheduleTelegramQueueItem,
+                                            onManualDeletePost = viewModel::manualDeleteTelegramPost
+                                        )
+                                        "sports" -> {
+                                            val appContext = LocalContext.current
+                                            val sportsRepo = remember { com.example.sports.SportsRepository(appContext) }
+                                            AdminSportsZoneSection(repository = sportsRepo)
+                                        }
+                                        else -> when (state.activeSection) {
+                                            AdminSection.DASHBOARD -> AdminDashboardStep02Section(
+                                                state = state,
+                                                onSelectDateRange = viewModel::selectStep02DateRange,
+                                                onNavigate = handleSelectSection,
+                                                onQuickAddContent = { if (!state.isReadOnlyPreview) editingContent = AdminContentModel() },
+                                                onRefresh = viewModel::loadDashboardData
+                                            )
+                                            AdminSection.MOVIES -> MovieManagementSection(
+                                                items = state.contentList,
+                                                isReadOnlyPreview = state.isReadOnlyPreview,
+                                                onEdit = { editingContent = it },
+                                                onTogglePublish = { viewModel.togglePublish(it) },
+                                                onToggleFeatured = { viewModel.toggleFeatured(it) },
+                                                onDeleteRequest = { confirmDeleteContent = it }
+                                            )
+                                            AdminSection.SERIES -> SeriesEpisodesSection(
+                                                state = state,
+                                                onSelectSeries = viewModel::selectSeriesForEpisodes,
+                                                onAddSeason = { showNewSeason = true },
+                                                onEditSeason = { editingSeason = it },
+                                                onDeleteSeason = viewModel::deleteSeason,
+                                                onAddEpisode = { showNewEpisode = true },
+                                                onEditEpisode = { editingEpisode = it },
+                                                onDeleteEpisode = viewModel::deleteEpisode
+                                            )
+                                            AdminSection.AUDIO -> {
+                                                val appContext = LocalContext.current
+                                                val bhootRepo = remember { com.example.audio.BhootAudioRepository(appContext) }
+                                                AdminBhootAudioSection(repository = bhootRepo)
+                                            }
+                                            AdminSection.CATEGORIES -> TaxonomiesSection(
+                                                activeCollection = state.activeTaxonomyCollection,
+                                                items = state.taxonomies,
+                                                onSelectCollection = viewModel::selectTaxonomyCollection,
+                                                onEdit = { editingTaxonomy = it },
+                                                onDelete = { viewModel.deleteTaxonomy(state.activeTaxonomyCollection, it.id) }
+                                            )
+                                            AdminSection.HOMEPAGE -> AdminHomepageSection(
+                                                platformSettings = state.platformSettings,
+                                                isReadOnlyPreview = state.isReadOnlyPreview,
+                                                bannersCount = state.banners.size,
+                                                onSaveSections = viewModel::saveHomepageSections,
+                                                onOpenBanners = { viewModel.openSubView("banners") }
+                                            )
+                                            AdminSection.ADS -> AdminAdHubSection(
+                                                platformSettings = state.platformSettings,
+                                                adNetworks = state.adNetworks,
+                                                adPlacements = state.adPlacements,
+                                                isReadOnlyPreview = state.isReadOnlyPreview,
+                                                onSaveGlobalRules = viewModel::saveGlobalDownloadAdCount,
+                                                onSaveNetwork = viewModel::saveAdNetwork,
+                                                onDeleteNetwork = viewModel::deleteAdNetwork,
+                                                onSavePlacement = viewModel::saveAdPlacement,
+                                                onOpenLegacySdkAds = { viewModel.openSubView("legacy_ads") }
+                                            )
+                                            AdminSection.ANALYTICS -> AdminAnalyticsSection(
+                                                events = state.analyticsEvents,
+                                                selectedRange = state.step02DateRange,
+                                                onSelectRange = viewModel::selectStep02DateRange,
+                                                onRefresh = viewModel::loadStep02Analytics
+                                            )
+                                            AdminSection.INCOME -> AdminIncomeSection(
+                                                records = state.incomeRecords,
+                                                payments = state.incomePayments,
+                                                selectedRange = state.step02DateRange,
+                                                isReadOnlyPreview = state.isReadOnlyPreview,
+                                                onSelectRange = viewModel::selectStep02DateRange,
+                                                onSaveRecord = viewModel::saveIncomeRecord,
+                                                onDeleteRecord = viewModel::deleteIncomeRecord,
+                                                onSavePayment = viewModel::saveIncomePayment,
+                                                onDeletePayment = viewModel::deleteIncomePayment,
+                                                onExportStatus = viewModel::showInfoMessage
+                                            )
+                                            AdminSection.COMMUNITY -> AdminCommunitySection(
+                                                community = state.platformSettings.community,
+                                                isReadOnlyPreview = state.isReadOnlyPreview,
+                                                onSaveCommunity = viewModel::saveCommunitySettings
+                                            )
+                                            AdminSection.SETTINGS -> AdminPlatformSettingsSection(
+                                                settings = state.platformSettings,
+                                                isReadOnlyPreview = state.isReadOnlyPreview,
+                                                onSaveSettings = viewModel::savePlatformSettings,
+                                                onOpenTelegramTools = { viewModel.openSubView("telegram") },
+                                                onOpenSportsTools = { viewModel.openSubView("sports") }
+                                            )
+                                            AdminSection.SECURITY -> AdminChangePasswordSection(
+                                                onPasswordChanged = onPasswordChanged,
+                                                isReadOnlyPreview = state.isReadOnlyPreview
+                                            )
+                                            AdminSection.LOGOUT -> Unit
+                                        }
+                                    }
+
+                                    // Contextual Add FAB
+                                    val showFab = !state.isReadOnlyPreview && (
+                                        state.activeSubView == "banners" ||
+                                            (state.activeSubView == null && state.activeSection in listOf(AdminSection.MOVIES, AdminSection.CATEGORIES))
+                                        )
+                                    if (showFab) {
+                                        FloatingActionButton(
+                                            onClick = {
+                                                when {
+                                                    state.activeSubView == "banners" -> showNewBanner = true
+                                                    state.activeSection == AdminSection.MOVIES -> editingContent = AdminContentModel()
+                                                    state.activeSection == AdminSection.CATEGORIES -> showNewTaxonomy = true
+                                                }
+                                            },
+                                            containerColor = GuddiRedPrimary,
+                                            contentColor = Color.White,
+                                            modifier = Modifier
+                                                .align(Alignment.BottomEnd)
+                                                .padding(20.dp)
+                                                .testTag("admin_add_fab")
+                                        ) {
+                                            Icon(Icons.Default.Add, contentDescription = "Add Item")
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -481,12 +596,31 @@ fun AdminPanelScreen(
                         viewModel.deleteContent(target.contentId, target.title)
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = GuddiRedPrimary)
-                ) {
-                    Text("DELETE", fontFamily = BebasNeueFontFamily)
-                }
+                ) { Text("DELETE", fontFamily = BebasNeueFontFamily) }
             },
             dismissButton = {
                 TextButton(onClick = { confirmDeleteContent = null }) { Text("CANCEL", color = GuddiTextMuted) }
+            }
+        )
+    }
+
+    if (showLogoutDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogoutDialog = false },
+            containerColor = GuddiSurface,
+            title = { Text(if (state.isReadOnlyPreview) "Exit Preview?" else "Logout Admin Session?", fontFamily = BebasNeueFontFamily, color = Color.White) },
+            text = { Text("Close the private Owner Admin Panel and return to GUDDI viewer mode.", fontFamily = OutfitFontFamily, color = GuddiTextSecondary) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showLogoutDialog = false
+                        onExitAdmin()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = GuddiRedPrimary)
+                ) { Text("LOGOUT", fontFamily = BebasNeueFontFamily) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutDialog = false }) { Text("CANCEL", color = GuddiTextMuted) }
             }
         )
     }
@@ -497,10 +631,7 @@ fun AdminPanelScreen(
             SeasonEditorDialog(
                 contentId = seriesId,
                 existing = editingSeason,
-                onDismiss = {
-                    showNewSeason = false
-                    editingSeason = null
-                },
+                onDismiss = { showNewSeason = false; editingSeason = null },
                 onSave = { season ->
                     showNewSeason = false
                     editingSeason = null
@@ -517,10 +648,7 @@ fun AdminPanelScreen(
                 contentId = seriesId,
                 seasons = state.seasons,
                 existing = editingEpisode,
-                onDismiss = {
-                    showNewEpisode = false
-                    editingEpisode = null
-                },
+                onDismiss = { showNewEpisode = false; editingEpisode = null },
                 onSave = { ep ->
                     showNewEpisode = false
                     editingEpisode = null
@@ -534,10 +662,7 @@ fun AdminPanelScreen(
         TaxonomyEditorDialog(
             collection = state.activeTaxonomyCollection,
             existing = editingTaxonomy,
-            onDismiss = {
-                showNewTaxonomy = false
-                editingTaxonomy = null
-            },
+            onDismiss = { showNewTaxonomy = false; editingTaxonomy = null },
             onSave = { item ->
                 showNewTaxonomy = false
                 editingTaxonomy = null
@@ -549,10 +674,7 @@ fun AdminPanelScreen(
     if (showNewBanner || editingBanner != null) {
         BannerEditorDialog(
             existing = editingBanner,
-            onDismiss = {
-                showNewBanner = false
-                editingBanner = null
-            },
+            onDismiss = { showNewBanner = false; editingBanner = null },
             onSave = { banner ->
                 showNewBanner = false
                 editingBanner = null
@@ -562,138 +684,134 @@ fun AdminPanelScreen(
     }
 }
 
-@Composable
-private fun DashboardSection(state: AdminUiState, onNavigate: (AdminSection) -> Unit) {
-    val publishedCount = state.contentList.count { it.isPublished }
-    val draftCount = state.contentList.size - publishedCount
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Text("OVERVIEW METRICS", fontFamily = BebasNeueFontFamily, fontSize = 18.sp, color = Color.White)
-            Spacer(Modifier.height(8.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatCard("Published", "$publishedCount", Modifier.weight(1f)) { onNavigate(AdminSection.CONTENT) }
-                StatCard("Drafts", "$draftCount", Modifier.weight(1f)) { onNavigate(AdminSection.CONTENT) }
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatCard("Users", "${state.users.size}", Modifier.weight(1f)) { onNavigate(AdminSection.USERS) }
-                StatCard("Banners", "${state.banners.size}", Modifier.weight(1f)) { onNavigate(AdminSection.BANNERS) }
-            }
-            Spacer(Modifier.height(10.dp))
-            val confirmedAdUsd = state.adRevenueRecords
-                .filter { it.verificationStatus != RevenueVerificationStatus.ESTIMATED }
-                .sumOf { it.revenueUsd }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatCard(
-                    "Ad Revenue (USD)",
-                    RevenueAggregator.formatUsd(confirmedAdUsd),
-                    Modifier.weight(1f)
-                ) { onNavigate(AdminSection.REVENUE) }
-                StatCard(
-                    "Expenses",
-                    "${state.businessExpenses.size}",
-                    Modifier.weight(1f)
-                ) { onNavigate(AdminSection.FINANCE) }
-            }
-        }
-
-        item {
-            Spacer(Modifier.height(8.dp))
-            Text("RECENT AUDIT LOGS", fontFamily = BebasNeueFontFamily, fontSize = 18.sp, color = Color.White)
-        }
-
-        if (state.auditLogs.isEmpty()) {
-            item {
-                Text("No admin actions recorded yet.", fontFamily = OutfitFontFamily, fontSize = 12.sp, color = GuddiTextMuted)
-            }
-        } else {
-            items(state.auditLogs.take(10), key = { it.logId }) { log ->
-                AuditLogRow(log)
-            }
-        }
-    }
+private fun sectionIcon(section: AdminSection): ImageVector = when (section) {
+    AdminSection.DASHBOARD -> Icons.Default.Dashboard
+    AdminSection.MOVIES -> Icons.Default.Movie
+    AdminSection.SERIES -> Icons.Default.Tv
+    AdminSection.AUDIO -> Icons.Default.Headphones
+    AdminSection.CATEGORIES -> Icons.Default.Category
+    AdminSection.HOMEPAGE -> Icons.Default.Home
+    AdminSection.ADS -> Icons.Default.Campaign
+    AdminSection.ANALYTICS -> Icons.Default.Analytics
+    AdminSection.INCOME -> Icons.Default.AttachMoney
+    AdminSection.COMMUNITY -> Icons.Default.Groups
+    AdminSection.SETTINGS -> Icons.Default.Settings
+    AdminSection.SECURITY -> Icons.Default.Security
+    AdminSection.LOGOUT -> Icons.AutoMirrored.Filled.Logout
 }
 
 @Composable
-private fun StatCard(label: String, value: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(GuddiSurface)
-            .border(1.dp, GuddiBorder, RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(16.dp)
-    ) {
-        Text(value, fontFamily = BebasNeueFontFamily, fontSize = 28.sp, color = GuddiRedPrimary)
-        Text(label, fontFamily = OutfitFontFamily, fontSize = 12.sp, color = GuddiTextSecondary)
-    }
-}
-
-@Composable
-private fun ContentSection(
+private fun MovieManagementSection(
     items: List<AdminContentModel>,
+    isReadOnlyPreview: Boolean,
     onEdit: (AdminContentModel) -> Unit,
     onTogglePublish: (AdminContentModel) -> Unit,
+    onToggleFeatured: (AdminContentModel) -> Unit,
     onDeleteRequest: (AdminContentModel) -> Unit
 ) {
+    var searchQuery by remember { mutableStateOf("") }
+    var filterMode by remember { mutableStateOf("ALL") } // ALL, MOVIE, PUBLISHED, DRAFT, FEATURED
+
+    val filtered = remember(items, searchQuery, filterMode) {
+        items.filter { item ->
+            val matchesQuery = searchQuery.isBlank() ||
+                item.title.contains(searchQuery, ignoreCase = true) ||
+                item.category.contains(searchQuery, ignoreCase = true) ||
+                item.genres.any { it.contains(searchQuery, ignoreCase = true) }
+            val matchesFilter = when (filterMode) {
+                "MOVIE" -> item.contentType.equals("MOVIE", true)
+                "PUBLISHED" -> item.isPublished
+                "DRAFT" -> !item.isPublished
+                "FEATURED" -> item.isFeatured
+                else -> true
+            }
+            matchesQuery && matchesFilter
+        }
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 88.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
-            Text(
-                text = "CATALOG TITLES (${items.size})",
-                fontFamily = BebasNeueFontFamily,
-                fontSize = 16.sp,
-                color = GuddiTextMuted
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = GuddiTextMuted) },
+                placeholder = { Text("Search movies, genres, categories...", fontFamily = OutfitFontFamily, fontSize = 12.sp) },
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = GuddiRedPrimary,
+                    unfocusedBorderColor = GuddiBorder,
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("movie_search_input")
             )
+            Spacer(Modifier.height(8.dp))
+            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("ALL" to "All", "MOVIE" to "Movies", "PUBLISHED" to "Published", "DRAFT" to "Drafts", "FEATURED" to "Featured").forEach { (key, label) ->
+                    FilterChip(
+                        selected = filterMode == key,
+                        onClick = { filterMode = key },
+                        label = { Text(label, fontSize = 11.sp) },
+                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GuddiRedPrimary, selectedLabelColor = Color.White)
+                    )
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text("CATALOG TITLES (${filtered.size} / ${items.size})", fontFamily = BebasNeueFontFamily, fontSize = 16.sp, color = GuddiTextMuted)
         }
-        items(items, key = { it.contentId }) { item ->
+        items(filtered, key = { it.contentId }) { item ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .background(GuddiSurface)
                     .border(1.dp, GuddiBorder, RoundedCornerShape(12.dp))
-                    .padding(12.dp),
+                    .padding(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(40.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(GuddiSurfaceVariant),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(Icons.Default.Movie, contentDescription = null, tint = GuddiRedPrimary)
                 }
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(item.title, fontFamily = OutfitFontFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color.White)
+                    Text(item.title, fontFamily = OutfitFontFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        "${item.contentType} • ${if (item.isPublished) "PUBLISHED" else "DRAFT"} • ${item.genres.joinToString(", ")}",
+                        "${item.contentType} • ${if (item.isPublished) "PUBLISHED" else "DRAFT"} • ${item.releaseYear}${if (item.downloadUrl.isNotBlank()) " • DL" else ""}",
                         fontFamily = OutfitFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 10.sp,
                         color = if (item.isPublished) GuddiTextMuted else Color(0xFFFFB300)
                     )
                 }
-                IconButton(onClick = { onTogglePublish(item) }) {
+                IconButton(onClick = { onToggleFeatured(item) }, enabled = !isReadOnlyPreview) {
+                    Icon(
+                        imageVector = if (item.isFeatured) Icons.Default.Star else Icons.Default.StarBorder,
+                        contentDescription = "Feature Movie",
+                        tint = if (item.isFeatured) Color(0xFFFFB300) else GuddiTextMuted
+                    )
+                }
+                IconButton(onClick = { onTogglePublish(item) }, enabled = !isReadOnlyPreview) {
                     Icon(
                         imageVector = if (item.isPublished) Icons.Default.Visibility else Icons.Default.VisibilityOff,
                         contentDescription = "Toggle Publish",
                         tint = if (item.isPublished) Color(0xFF00E676) else Color(0xFFFFB300)
                     )
                 }
-                IconButton(onClick = { onEdit(item) }) {
+                IconButton(onClick = { onEdit(item) }, enabled = !isReadOnlyPreview) {
                     Icon(Icons.Default.Edit, contentDescription = "Edit", tint = Color.White)
                 }
-                IconButton(onClick = { onDeleteRequest(item) }) {
+                IconButton(onClick = { onDeleteRequest(item) }, enabled = !isReadOnlyPreview) {
                     Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color(0xFFFF5252))
                 }
             }
@@ -718,7 +836,7 @@ private fun SeriesEpisodesSection(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text("SELECT TITLE", fontFamily = BebasNeueFontFamily, fontSize = 16.sp, color = GuddiTextMuted)
+            Text("SELECT SERIES / TITLE", fontFamily = BebasNeueFontFamily, fontSize = 16.sp, color = GuddiTextMuted)
             Spacer(Modifier.height(6.dp))
             Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 state.contentList.forEach { content ->
@@ -735,7 +853,7 @@ private fun SeriesEpisodesSection(
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("SEASONS (${state.seasons.size})", fontFamily = BebasNeueFontFamily, fontSize = 16.sp, color = Color.White)
-                Button(onClick = onAddSeason, enabled = !state.selectedSeriesId.isNullOrBlank(), colors = ButtonDefaults.buttonColors(containerColor = GuddiRedPrimary)) {
+                Button(onClick = onAddSeason, enabled = !state.selectedSeriesId.isNullOrBlank() && !state.isReadOnlyPreview, colors = ButtonDefaults.buttonColors(containerColor = GuddiRedPrimary)) {
                     Text("+ SEASON", fontFamily = BebasNeueFontFamily)
                 }
             }
@@ -751,8 +869,8 @@ private fun SeriesEpisodesSection(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("S${season.seasonNumber} • ${season.title}", fontFamily = OutfitFontFamily, color = Color.White, modifier = Modifier.weight(1f))
-                IconButton(onClick = { onEditSeason(season) }) { Icon(Icons.Default.Edit, contentDescription = "Edit", tint = Color.White) }
-                IconButton(onClick = { onDeleteSeason(season.seasonId) }) { Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color(0xFFFF5252)) }
+                IconButton(onClick = { onEditSeason(season) }, enabled = !state.isReadOnlyPreview) { Icon(Icons.Default.Edit, contentDescription = "Edit", tint = Color.White) }
+                IconButton(onClick = { onDeleteSeason(season.seasonId) }, enabled = !state.isReadOnlyPreview) { Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color(0xFFFF5252)) }
             }
         }
 
@@ -760,7 +878,7 @@ private fun SeriesEpisodesSection(
             Spacer(Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("EPISODES (${state.episodes.size})", fontFamily = BebasNeueFontFamily, fontSize = 16.sp, color = Color.White)
-                Button(onClick = onAddEpisode, enabled = !state.selectedSeriesId.isNullOrBlank(), colors = ButtonDefaults.buttonColors(containerColor = GuddiRedPrimary)) {
+                Button(onClick = onAddEpisode, enabled = !state.selectedSeriesId.isNullOrBlank() && !state.isReadOnlyPreview, colors = ButtonDefaults.buttonColors(containerColor = GuddiRedPrimary)) {
                     Text("+ EPISODE", fontFamily = BebasNeueFontFamily)
                 }
             }
@@ -777,10 +895,10 @@ private fun SeriesEpisodesSection(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Ep ${ep.episodeNumber}: ${ep.title}", fontFamily = OutfitFontFamily, fontWeight = FontWeight.SemiBold, color = Color.White)
-                    Text("${ep.durationMinutes}m • ${ep.releaseDate}", fontFamily = OutfitFontFamily, fontSize = 11.sp, color = GuddiTextMuted)
+                    Text("${ep.durationMinutes}m • ${ep.releaseDate}${if (ep.downloadUrl.isNotBlank()) " • DL Ready" else ""}", fontFamily = OutfitFontFamily, fontSize = 11.sp, color = GuddiTextMuted)
                 }
-                IconButton(onClick = { onEditEpisode(ep) }) { Icon(Icons.Default.Edit, contentDescription = "Edit", tint = Color.White) }
-                IconButton(onClick = { onDeleteEpisode(ep.episodeId) }) { Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color(0xFFFF5252)) }
+                IconButton(onClick = { onEditEpisode(ep) }, enabled = !state.isReadOnlyPreview) { Icon(Icons.Default.Edit, contentDescription = "Edit", tint = Color.White) }
+                IconButton(onClick = { onDeleteEpisode(ep.episodeId) }, enabled = !state.isReadOnlyPreview) { Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color(0xFFFF5252)) }
             }
         }
     }
@@ -795,7 +913,7 @@ private fun TaxonomiesSection(
     onDelete: (AdminTaxonomyModel) -> Unit
 ) {
     val collections = listOf(
-        "genres" to "Genres",
+        "genres" to "Categories / Genres",
         "languages" to "Languages",
         "countries" to "Countries",
         "industries" to "Industries",
@@ -866,60 +984,5 @@ private fun BannersSection(
                 IconButton(onClick = { onDelete(banner) }) { Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color(0xFFFF5252)) }
             }
         }
-    }
-}
-
-@Composable
-private fun UsersAndLogsSection(users: List<AdminUserOverview>, logs: List<AuditLogEntry>) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        item {
-            Text("USERS (${users.size})", fontFamily = BebasNeueFontFamily, fontSize = 18.sp, color = Color.White)
-        }
-        items(users, key = { it.userId }) { user ->
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(GuddiSurface)
-                    .padding(12.dp)
-            ) {
-                Text(user.displayName, fontFamily = OutfitFontFamily, fontWeight = FontWeight.Bold, color = Color.White)
-                Text(
-                    listOf(user.email, user.phoneNumber, user.subscriptionTier).filter { it.isNotBlank() }.joinToString(" • "),
-                    fontFamily = OutfitFontFamily,
-                    fontSize = 11.sp,
-                    color = GuddiTextMuted
-                )
-            }
-        }
-        item {
-            Spacer(Modifier.height(10.dp))
-            Text("AUDIT TRAIL (${logs.size})", fontFamily = BebasNeueFontFamily, fontSize = 18.sp, color = Color.White)
-        }
-        items(logs, key = { it.logId }) { log ->
-            AuditLogRow(log)
-        }
-    }
-}
-
-@Composable
-private fun AuditLogRow(log: AuditLogEntry) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(GuddiSurfaceVariant)
-            .padding(10.dp)
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(log.action, fontFamily = OutfitFontFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = GuddiRedPrimary)
-            Text(log.timestampLabel, fontFamily = OutfitFontFamily, fontSize = 11.sp, color = GuddiTextMuted)
-        }
-        Text(log.details, fontFamily = OutfitFontFamily, fontSize = 12.sp, color = Color.White)
-        Text("By ${log.adminEmail}", fontFamily = OutfitFontFamily, fontSize = 10.sp, color = GuddiTextMuted)
     }
 }

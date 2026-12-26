@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -97,10 +99,11 @@ fun GuddiShortcutsAndSearch(
     onQuickGenreFilter: (String?) -> Unit = {},
     onQuickLanguageFilter: (String?) -> Unit = {},
     onClearAllFilters: () -> Unit = {},
+    onAudioClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val focusManager = LocalFocusManager.current
-    val contentTypes = listOf("All", "Movies", "Series", "Free")
+    val contentTypes = listOf("All", "Movies", "Series", "Free", "Audio")
     var showFilterDropdown by remember { mutableStateOf(false) }
 
     Column(
@@ -112,21 +115,33 @@ fun GuddiShortcutsAndSearch(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             contentTypes.forEach { type ->
                 val isSelected = type == selectedFilter
+                val isAudioPill = type == "Audio"
                 Surface(
-                    onClick = { onFilterSelected(type) },
+                    onClick = {
+                        if (isAudioPill) onAudioClick() else onFilterSelected(type)
+                    },
                     shape = RoundedCornerShape(20.dp),
-                    color = if (isSelected) Color.White else GuddiSurfaceVariant,
+                    color = when {
+                        isSelected -> Color.White
+                        isAudioPill -> GuddiRedPrimary.copy(alpha = 0.2f)
+                        else -> GuddiSurfaceVariant
+                    },
                     modifier = Modifier
                         .height(34.dp)
                         .clip(RoundedCornerShape(20.dp))
                         .border(
                             1.dp,
-                            if (isSelected) Color.White else GuddiBorder,
+                            when {
+                                isSelected -> Color.White
+                                isAudioPill -> GuddiRedPrimary
+                                else -> GuddiBorder
+                            },
                             RoundedCornerShape(20.dp)
                         )
                         .testTag("content_type_pill_$type")
@@ -140,7 +155,11 @@ fun GuddiShortcutsAndSearch(
                             fontFamily = OutfitFontFamily,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                             fontSize = 12.sp,
-                            color = if (isSelected) GuddiBlack else GuddiTextSecondary
+                            color = when {
+                                isSelected -> GuddiBlack
+                                isAudioPill -> Color.White
+                                else -> GuddiTextSecondary
+                            }
                         )
                     }
                 }

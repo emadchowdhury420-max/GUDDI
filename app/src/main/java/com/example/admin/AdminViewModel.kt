@@ -12,22 +12,18 @@ import kotlinx.coroutines.launch
 
 enum class AdminSection(val label: String) {
     DASHBOARD("Dashboard"),
-    CONTENT("Content"),
-    SERIES("Episodes"),
-    BHOOT_AUDIO("Bhoot Audio"),
-    SPORTS_ZONE("Sports Zone"),
-    TAXONOMIES("Categories"),
-    BANNERS("Banners"),
-    ADS("Ad Manager"),
-    REVENUE("Ad Revenue"),
-    FINANCE("Finance & Profit"),
-    SUPPORT("Support"),
-    NOTIFICATIONS("Notifications"),
-    USERS("Users & Logs"),
-    TELEGRAM("Telegram"),
-    STAFF_MANAGEMENT("Staff & Salary"),
-    EMPLOYEE_APPLICATIONS("Job Applications"),
-    SECURITY("Security")
+    MOVIES("Movie Management"),
+    SERIES("Web Series Management"),
+    AUDIO("Audio Management"),
+    CATEGORIES("Category Management"),
+    HOMEPAGE("Homepage Management"),
+    ADS("Advertisement Management"),
+    ANALYTICS("User Activity & Analytics"),
+    INCOME("Income Tracking"),
+    COMMUNITY("Community Management"),
+    SETTINGS("Website & App Settings"),
+    SECURITY("Security Settings"),
+    LOGOUT("Logout")
 }
 
 data class AdminUiState(
@@ -35,7 +31,6 @@ data class AdminUiState(
     val isReadOnlyPreview: Boolean = false,
     val isCheckingAuth: Boolean = true,
     val activeSection: AdminSection = AdminSection.DASHBOARD,
-    val employeeApplications: List<com.example.staff.EmployeeApplication> = emptyList(),
     val contentList: List<AdminContentModel> = emptyList(),
     val selectedSeriesId: String? = null,
     val seasons: List<AdminSeasonModel> = emptyList(),
@@ -74,6 +69,19 @@ data class AdminUiState(
     val telegramConnectionMessage: String? = null,
     val users: List<AdminUserOverview> = emptyList(),
     val auditLogs: List<AuditLogEntry> = emptyList(),
+    // Step 02 state
+    val step02DateRange: Step02DateRange = Step02DateRange.LAST_30_DAYS,
+    val platformSettings: PlatformSettingsConfig = PlatformSettingsConfig(),
+    val adNetworks: List<AdNetworkConfig> = emptyList(),
+    val adPlacements: List<AdPlacementConfig> = AdPlacementConfig.PREDEFINED.map { (id, label) -> AdPlacementConfig(placementId = id, label = label) },
+    val analyticsEvents: List<AnalyticsEventRecord> = emptyList(),
+    val incomeRecords: List<IncomeRecord> = emptyList(),
+    val incomePayments: List<IncomePaymentRecord> = emptyList(),
+    val allSeasonsCount: Int = 0,
+    val allEpisodesCount: Int = 0,
+    val bhootAudioCount: Int = 0,
+    val categoriesCount: Int = 0,
+    val activeSubView: String? = null, // null | "banners" | "legacy_ads" | "telegram" | "sports"
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
     val successMessage: String? = null
@@ -81,7 +89,8 @@ data class AdminUiState(
 
 class AdminViewModel(
     private val repository: AdminRepository,
-    private val isPreviewMode: Boolean = false
+    private val isPreviewMode: Boolean = false,
+    private val step02Repository: Step02AdminRepository? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AdminUiState())
@@ -128,36 +137,42 @@ class AdminViewModel(
     }
 
     fun selectSection(section: AdminSection) {
-        _uiState.update { it.copy(activeSection = section, errorMessage = null, successMessage = null) }
+        _uiState.update { it.copy(activeSection = section, activeSubView = null, errorMessage = null, successMessage = null) }
         if (isPreviewMode) {
             return
         }
         when (section) {
-            AdminSection.DASHBOARD, AdminSection.CONTENT -> loadContent()
+            AdminSection.DASHBOARD -> loadDashboardData()
+            AdminSection.MOVIES -> loadContent()
             AdminSection.SERIES -> loadSeriesAndEpisodes()
-            AdminSection.BHOOT_AUDIO -> Unit
-            AdminSection.SPORTS_ZONE -> Unit
-            AdminSection.TAXONOMIES -> loadTaxonomy(_uiState.value.activeTaxonomyCollection)
-            AdminSection.BANNERS -> loadBanners()
-            AdminSection.ADS -> loadAdSettingsAndDiagnostics()
-            AdminSection.REVENUE -> loadRevenueDashboardData()
-            AdminSection.FINANCE -> loadFinanceDashboardData()
-            AdminSection.SUPPORT -> loadSupportManagement()
-            AdminSection.NOTIFICATIONS -> loadNotificationsData()
-            AdminSection.USERS -> loadUsersAndLogs()
-            AdminSection.TELEGRAM -> loadTelegramDashboardData()
-            AdminSection.STAFF_MANAGEMENT -> Unit
-            AdminSection.EMPLOYEE_APPLICATIONS -> loadEmployeeApplications()
-            AdminSection.SECURITY -> Unit
+            AdminSection.AUDIO -> Unit
+            AdminSection.CATEGORIES -> loadTaxonomy(_uiState.value.activeTaxonomyCollection)
+            AdminSection.HOMEPAGE -> {
+                loadBanners()
+                loadStep02SettingsAndAds()
+            }
+            AdminSection.ADS -> {
+                loadAdSettingsAndDiagnostics()
+                loadStep02SettingsAndAds()
+            }
+            AdminSection.ANALYTICS -> loadStep02Analytics()
+            AdminSection.INCOME -> loadStep02Income()
+            AdminSection.COMMUNITY, AdminSection.SETTINGS -> loadStep02SettingsAndAds()
+            AdminSection.SECURITY, AdminSection.LOGOUT -> Unit
+        }
+    }
+
+    fun openSubView(subView: String?) {
+        _uiState.update { it.copy(activeSubView = subView, errorMessage = null, successMessage = null) }
+        if (isPreviewMode) return
+        when (subView) {
+            "banners" -> loadBanners()
+            "legacy_ads" -> loadAdSettingsAndDiagnostics()
+            "telegram" -> loadTelegramDashboardData()
         }
     }
 
     fun loadDashboardData() {
-        viewModelScope.launch {
-            repository.observeEmployeeApplications().collect { apps ->
-                _uiState.update { it.copy(employeeApplications = apps) }
-            }
-        }
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
             val content = repository.getAllContent()
@@ -175,6 +190,16 @@ class AdminViewModel(
             val adminSupportNotifications = repository.getAdminSupportNotifications()
             val telegramSettings = repository.getTelegramSettings()
             val telegramAnalytics = repository.getTelegramAnalytics()
+
+            val s02 = step02Repository
+            val pSettings = s02?.getPlatformSettings() ?: _uiState.value.platformSettings
+            val networks = s02?.getAdNetworks() ?: _uiState.value.adNetworks
+            val placements = s02?.getAdPlacements() ?: _uiState.value.adPlacements
+            val events = s02?.getAnalyticsEvents(1000) ?: _uiState.value.analyticsEvents
+            val incomeRecs = s02?.getIncomeRecords() ?: _uiState.value.incomeRecords
+            val incomePays = s02?.getIncomePayments() ?: _uiState.value.incomePayments
+            val counts = s02?.getCatalogCounts() ?: Step02AdminRepository.CatalogCounts()
+
             _uiState.update {
                 it.copy(
                     contentList = content,
@@ -192,6 +217,16 @@ class AdminViewModel(
                     adminSupportNotifications = adminSupportNotifications,
                     telegramSettings = telegramSettings,
                     telegramAnalytics = telegramAnalytics,
+                    platformSettings = pSettings,
+                    adNetworks = networks,
+                    adPlacements = placements,
+                    analyticsEvents = events,
+                    incomeRecords = incomeRecs,
+                    incomePayments = incomePays,
+                    allSeasonsCount = counts.seasonsCount,
+                    allEpisodesCount = counts.episodesCount,
+                    bhootAudioCount = counts.audioCount,
+                    categoriesCount = counts.categoriesCount,
                     isLoading = false
                 )
             }
@@ -876,60 +911,6 @@ class AdminViewModel(
         }
     }
 
-    fun loadEmployeeApplications() {
-        viewModelScope.launch {
-            repository.observeEmployeeApplications().collect { apps ->
-                _uiState.update { it.copy(employeeApplications = apps) }
-            }
-        }
-    }
-
-    fun approveEmployeeApplication(app: com.example.staff.EmployeeApplication) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
-            repository.approveEmployeeApplication(app)
-                .onSuccess {
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            successMessage = "Application for ${app.applicantName} APPROVED! Staff account activated."
-                        )
-                    }
-                }
-                .onFailure { e ->
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            errorMessage = e.localizedMessage ?: "Failed to approve employee application."
-                        )
-                    }
-                }
-        }
-    }
-
-    fun rejectEmployeeApplication(applicationId: String, notes: String) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
-            repository.rejectEmployeeApplication(applicationId, notes)
-                .onSuccess {
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            successMessage = "Employee application REJECTED."
-                        )
-                    }
-                }
-                .onFailure { e ->
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            errorMessage = e.localizedMessage ?: "Failed to reject employee application."
-                        )
-                    }
-                }
-        }
-    }
-
     // --- Telegram Automation & Official Channel Dashboard ---
 
     fun loadTelegramDashboardData() {
@@ -1240,5 +1221,202 @@ class AdminViewModel(
 
     fun clearMessages() {
         _uiState.update { it.copy(errorMessage = null, successMessage = null) }
+    }
+
+    fun showInfoMessage(message: String) {
+        _uiState.update { it.copy(successMessage = message, errorMessage = null) }
+    }
+
+    fun toggleFeatured(item: AdminContentModel) {
+        saveContent(item.copy(isFeatured = !item.isFeatured))
+    }
+
+    // --- Step 02 Admin Actions ---
+
+    fun selectStep02DateRange(range: Step02DateRange) {
+        _uiState.update { it.copy(step02DateRange = range) }
+    }
+
+    fun loadStep02SettingsAndAds() {
+        val s02 = step02Repository ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            val pSettings = s02.getPlatformSettings()
+            val networks = s02.getAdNetworks()
+            val placements = s02.getAdPlacements()
+            _uiState.update {
+                it.copy(
+                    platformSettings = pSettings,
+                    adNetworks = networks,
+                    adPlacements = placements,
+                    isLoading = false
+                )
+            }
+        }
+    }
+
+    fun loadStep02Analytics() {
+        val s02 = step02Repository ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            val events = s02.getAnalyticsEvents(1000)
+            _uiState.update { it.copy(analyticsEvents = events, isLoading = false) }
+        }
+    }
+
+    fun loadStep02Income() {
+        val s02 = step02Repository ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            val recs = s02.getIncomeRecords()
+            val pays = s02.getIncomePayments()
+            _uiState.update { it.copy(incomeRecords = recs, incomePayments = pays, isLoading = false) }
+        }
+    }
+
+    fun savePlatformSettings(config: PlatformSettingsConfig, successLabel: String = "Platform settings saved and synced!") {
+        val s02 = step02Repository ?: return
+        if (isPreviewMode) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
+            s02.savePlatformSettings(config)
+                .onSuccess {
+                    _uiState.update { it.copy(platformSettings = config, isLoading = false, successMessage = successLabel) }
+                }
+                .onFailure { e ->
+                    _uiState.update { it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Failed to save settings.") }
+                }
+        }
+    }
+
+    fun saveHomepageSections(sections: List<HomepageSectionConfig>) {
+        savePlatformSettings(
+            _uiState.value.platformSettings.copy(homepageSections = sections),
+            successLabel = "Homepage layout saved!"
+        )
+    }
+
+    fun saveCommunitySettings(community: CommunitySettingsConfig) {
+        savePlatformSettings(
+            _uiState.value.platformSettings.copy(community = community),
+            successLabel = "Community links saved!"
+        )
+    }
+
+    fun saveGlobalDownloadAdCount(count: Int) {
+        savePlatformSettings(
+            _uiState.value.platformSettings.copy(videoPlaybackAdCount = 2, downloadAdCount = count.coerceIn(0, 5)),
+            successLabel = "Global Ad Rules saved (Playback: 2 mandatory, Download: ${count.coerceIn(0, 5)})."
+        )
+    }
+
+    fun saveAdNetwork(network: AdNetworkConfig) {
+        val s02 = step02Repository ?: return
+        if (isPreviewMode) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
+            s02.saveAdNetwork(network)
+                .onSuccess {
+                    val refreshed = s02.getAdNetworks()
+                    _uiState.update { it.copy(adNetworks = refreshed, isLoading = false, successMessage = "Saved ad network '${network.name}'.") }
+                }
+                .onFailure { e ->
+                    _uiState.update { it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Failed to save ad network.") }
+                }
+        }
+    }
+
+    fun deleteAdNetwork(networkId: String) {
+        val s02 = step02Repository ?: return
+        if (isPreviewMode) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
+            s02.deleteAdNetwork(networkId)
+                .onSuccess {
+                    val refreshed = s02.getAdNetworks()
+                    _uiState.update { it.copy(adNetworks = refreshed, isLoading = false, successMessage = "Deleted ad network.") }
+                }
+                .onFailure { e ->
+                    _uiState.update { it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Failed to delete ad network.") }
+                }
+        }
+    }
+
+    fun saveAdPlacement(placement: AdPlacementConfig) {
+        val s02 = step02Repository ?: return
+        if (isPreviewMode) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
+            s02.saveAdPlacement(placement)
+                .onSuccess {
+                    val refreshed = s02.getAdPlacements()
+                    _uiState.update { it.copy(adPlacements = refreshed, isLoading = false, successMessage = "Updated '${placement.label}'.") }
+                }
+                .onFailure { e ->
+                    _uiState.update { it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Failed to save placement.") }
+                }
+        }
+    }
+
+    fun saveIncomeRecord(record: IncomeRecord) {
+        val s02 = step02Repository ?: return
+        if (isPreviewMode) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
+            s02.saveIncomeRecord(record)
+                .onSuccess {
+                    val refreshed = s02.getIncomeRecords()
+                    _uiState.update { it.copy(incomeRecords = refreshed, isLoading = false, successMessage = "Saved income record for ${record.networkName}.") }
+                }
+                .onFailure { e ->
+                    _uiState.update { it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Failed to save income record.") }
+                }
+        }
+    }
+
+    fun deleteIncomeRecord(recordId: String) {
+        val s02 = step02Repository ?: return
+        if (isPreviewMode) return
+        viewModelScope.launch {
+            s02.deleteIncomeRecord(recordId)
+                .onSuccess {
+                    val refreshed = s02.getIncomeRecords()
+                    _uiState.update { it.copy(incomeRecords = refreshed, successMessage = "Deleted income record.") }
+                }
+                .onFailure { e ->
+                    _uiState.update { it.copy(errorMessage = e.localizedMessage ?: "Failed to delete income record.") }
+                }
+        }
+    }
+
+    fun saveIncomePayment(payment: IncomePaymentRecord) {
+        val s02 = step02Repository ?: return
+        if (isPreviewMode) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
+            s02.saveIncomePayment(payment)
+                .onSuccess {
+                    val refreshed = s02.getIncomePayments()
+                    _uiState.update { it.copy(incomePayments = refreshed, isLoading = false, successMessage = "Saved payment (${payment.status}).") }
+                }
+                .onFailure { e ->
+                    _uiState.update { it.copy(isLoading = false, errorMessage = e.localizedMessage ?: "Failed to save payment.") }
+                }
+        }
+    }
+
+    fun deleteIncomePayment(paymentId: String) {
+        val s02 = step02Repository ?: return
+        if (isPreviewMode) return
+        viewModelScope.launch {
+            s02.deleteIncomePayment(paymentId)
+                .onSuccess {
+                    val refreshed = s02.getIncomePayments()
+                    _uiState.update { it.copy(incomePayments = refreshed, successMessage = "Deleted payment record.") }
+                }
+                .onFailure { e ->
+                    _uiState.update { it.copy(errorMessage = e.localizedMessage ?: "Failed to delete payment record.") }
+                }
+        }
     }
 }

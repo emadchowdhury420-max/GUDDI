@@ -385,6 +385,10 @@ object GuddiCatalogRepository {
         FaqItem(
             question = "How often is new content added to GUDDI?",
             answer = "New movies, trending web series, and exclusive GUDDI Originals are updated daily. Check the 'Recently Updated' section on the Home Dashboard for fresh releases as soon as they publish."
+        ),
+        FaqItem(
+            question = "Are Bangladeshi movies uploaded on GUDDI while running in theaters?",
+            answer = "No. GUDDI strictly respects filmmakers and copyright laws. While any Bangladeshi movie is running in cinema halls, it is never pirated or uploaded on the GUDDI platform.\n\nনা, হলে চলাকালীন অবস্থায় কোনো বাংলাদেশী মুভি GUDDI প্ল্যাটফর্মে পাইরেসি করা হয় না বা আপলোড করা হয় না।"
         )
     )
 
