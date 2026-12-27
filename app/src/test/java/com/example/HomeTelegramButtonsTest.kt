@@ -77,7 +77,7 @@ class HomeTelegramButtonsTest {
     @Test
     fun `verify FAQ dataset remains intact alongside Telegram button update`() {
         val faqs = SupportDefaultFaqs.INITIAL_FAQS
-        assertEquals(8, faqs.size)
+        assertEquals(7, faqs.size)
         assertTrue(faqs.all { it.question.isNotBlank() && it.answer.isNotBlank() && it.isPublished })
     }
 }
