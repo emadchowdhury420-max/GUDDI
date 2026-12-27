@@ -19,15 +19,16 @@ class GuddiApplication : Application(), ImageLoaderFactory {
         return ImageLoader.Builder(this)
             .memoryCache {
                 MemoryCache.Builder(this)
-                    .maxSizePercent(0.18)
+                    .maxSizePercent(0.12)
                     .build()
             }
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("image_cache"))
-                    .maxSizeBytes(80L * 1024L * 1024L)
+                    .maxSizeBytes(60L * 1024L * 1024L)
                     .build()
             }
+            .allowRgb565(true)
             .crossfade(true)
             .respectCacheHeaders(false)
             .build()

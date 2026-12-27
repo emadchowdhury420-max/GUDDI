@@ -51,6 +51,7 @@ class GuddiFirestoreRepository(
     fun observePublishedContent(): Flow<List<MediaItem>> =
         db.collection("content")
             .whereEqualTo("isPublished", true)
+            .limit(100)
             .snapshots()
             .map { snapshot ->
                 snapshot.documents.mapNotNull { docToMediaItem(it) }
